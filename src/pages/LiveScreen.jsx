@@ -1,10 +1,10 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BusFront, CalendarDays, FileCheck2, Route, ShieldCheck, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { api } from './api'
-import { PolicyList } from './auth'
-import { usePolicies } from './use-policies'
-import { Metrics, Notice, Panel, Status, Table } from './ui'
+import { api } from '../services/api'
+import { PolicyList } from '../components/PolicyList'
+import { usePolicies } from '../hooks/usePolicies'
+import { Metrics, Notice, Panel, Status, Table } from '../components/ui'
 
 const colones = new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', maximumFractionDigits: 2 })
 const months = new Intl.DateTimeFormat('es-CR', { month: 'long', year: 'numeric', timeZone: 'UTC' })

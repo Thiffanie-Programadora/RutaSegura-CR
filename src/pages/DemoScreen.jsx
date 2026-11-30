@@ -1,8 +1,8 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { BusFront, CalendarDays, CheckCircle2, CircleAlert, Clock, CreditCard, MapPin, Route, ScanLine, ShieldCheck, Sparkles, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { demoPath } from './portal-config'
-import { Metrics, Notice, Panel, Pin, RouteMap, Status, Table } from './ui'
+import { demoPath } from '../routes/portal-config'
+import { Metrics, Notice, Panel, Pin, RouteMap, Status, Table } from '../components/ui'
 
 const students = [
   { name: 'Estudiante Demo A', stop: 'Lomas de Santa Ana', level: '4.º grado', status: 'Pendiente' },

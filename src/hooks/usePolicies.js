@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api } from './api'
+import { api } from '../services/api'
 
 export function usePolicies() {
   const [state, setState] = useState({ loading: true, policies: [] })

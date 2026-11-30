@@ -1,7 +1,7 @@
 import { BusFront, ClipboardCheck, House, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Brand } from './ui'
-import './Home.css'
+import { Brand } from '../components/ui'
+import '../styles/Home.css'
 
 const profiles = [
   { title: 'Familias', Icon: House, description: 'Consulta los estudiantes vinculados a tu cuenta, los avisos de ausencia registrados y el historial de pagos.' },

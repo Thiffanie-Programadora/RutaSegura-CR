@@ -1,16 +1,10 @@
 import { useState } from 'react'
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { api } from './api'
-import { Brand, Notice, RouteMap } from './ui'
-import { usePolicies } from './use-policies'
-
-export function PolicyList({ policies }) {
-  return <div className="policies">{policies.map(policy => <details key={policy.id}>
-    <summary>{policy.tipo === 'privacidad' ? 'Política de privacidad' : 'Términos de uso'} · {policy.version}</summary>
-    <p>{policy.contenido}</p>
-  </details>)}</div>
-}
+import { PolicyList } from '../components/PolicyList'
+import { api } from '../services/api'
+import { Brand, Notice, RouteMap } from '../components/ui'
+import { usePolicies } from '../hooks/usePolicies'
 
 function Password({ newPassword = false }) {
   const [visible, setVisible] = useState(false)
