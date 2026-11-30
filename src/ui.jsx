@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 
 export function Brand({ to = '/', compact = false }) {
   return <Link to={to} className="brand" aria-label="RutaSegura CR, inicio">
-    <span className="brand-mark"><BusFront size={23} aria-hidden="true" /></span>
+    <span className="brand-mark"><img src="/rutasegura-logo.png" alt="" width="478" height="346" /></span>
     <span>RutaSegura <strong>CR</strong>{!compact && <small>Transporte estudiantil</small>}</span>
   </Link>
 }

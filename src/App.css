@@ -13,7 +13,8 @@
 .brand:hover { text-decoration: none !important; }
 .brand strong, .workspace-name strong { color: #856626; }
 .brand small { display: block; margin-top: .21rem; font-size: .74rem; color: var(--muted); letter-spacing: 0; font-weight: 500; }
-.brand-mark { flex-shrink: 0; display: grid; place-items: center; width: 43px; height: 43px; background: var(--navy); border-radius: 12px; color: #f5deb0; border: 1px solid #567491; }
+.brand-mark { flex-shrink: 0; display: grid; place-items: center; width: 43px; height: 43px; background: #f5f6f7; border-radius: 12px; border: 1px solid var(--line); overflow: hidden; }
+.brand-mark img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.2); }
 .public-header, .public-footer { width: min(100%, 1400px); margin: 0 auto; padding: 1.2rem clamp(1rem, 4vw, 4rem); display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
 .public-footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
 .auth-page, .preview-picker { min-height: 100svh; background: var(--canvas); }
@@ -60,7 +61,7 @@
 .sidebar nav a.active { background: var(--teal); color: #fff; font-weight: 740; }
 .sidebar-footer { font-size: .8rem; color: #c5d8e6; border-top: 1px solid #ffffff27; padding: .9rem .55rem 0; }
 .workspace-header { min-height: 71px; display: flex; align-items: center; gap: .85rem; justify-content: flex-end; background: #fff; border-bottom: 1px solid var(--line); padding: .65rem clamp(.85rem, 3.2vw, 3rem); }
-.workspace-name { color: var(--navy); font-weight: 800; margin-right: auto; white-space: nowrap; }
+.workspace-name { display: none; margin-right: auto; white-space: nowrap; }
 .profile-picker { position: relative; }
 .profile-picker select { min-width: 151px; background-image: none; font-size: .85rem; }
 .profile-picker svg { position: absolute; right: .65rem; top: calc(50% - 7px); pointer-events: none; }
@@ -124,6 +125,9 @@ tbody tr:nth-child(even) { background: #f7fafc; }
 .mobile-menu, .menu-overlay, .bottom-nav { display: none; }
 @media (max-width: 900px) {
   .portal { display: block; }
+  .workspace-name { display: block; min-width: 0; }
+  .workspace-name .brand { font-size: .9rem; gap: .35rem; }
+  .workspace-name .brand-mark { width: 34px; height: 34px; }
   .sidebar { position: fixed; inset: 0 auto 0 0; width: min(78vw, 280px); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
   .sidebar-open { visibility: visible; transform: translateX(0); }
   .menu-overlay { display: block; position: fixed; inset: 0; background: #122b4766; z-index: 4; }

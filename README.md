@@ -1,4 +1,4 @@
-﻿# RutaSegura CR
+# RutaSegura CR
 
 Portal responsive de transporte estudiantil para FWD Costa Rica. La interfaz usa React, Vite, Tailwind CSS y React Router. La API local usa Express, Sequelize y SQLite.
 
@@ -28,7 +28,7 @@ Vite informa la dirección local, normalmente http://localhost:5173. La API escu
 
 ## Acceso y demostración
 
-- /login permite iniciar sesión. En /registro se crea una cuenta familiar y se aceptan los documentos vigentes que devuelve la API.
+- / abre la portada pública de RutaSegura CR. /login permite iniciar sesión. En /registro se crea una cuenta familiar y se aceptan los documentos vigentes que devuelve la API.
 - /demo permite recorrer los módulos del catálogo por perfil sin iniciar sesión. Sus nombres, métricas y operaciones son ficticios.
 - Los portales autenticados consultan los listados administrativos, los indicadores de auditoría, los estudiantes, el historial familiar de pagos y los avisos de ausencia registrados.
 - La recuperación de contraseña, el seguimiento GPS, la custodia operativa, el escaneo NFC/QR, la inspección operativa, el envío de ausencias, las integraciones externas, los agentes de IA y la baja de cuenta tienen vista de demostración o de disponibilidad. Sus servicios siguen pendientes.

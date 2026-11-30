@@ -4,6 +4,7 @@ import { ChevronDown, LogOut, Menu, X } from 'lucide-react'
 import { api } from './api'
 import { AuthPage } from './auth'
 import { DemoScreen } from './demo'
+import { Home } from './Home'
 import { LiveScreen } from './live'
 import { demoPath, homeFor, pages, roles } from './portal-config'
 import { Brand, Notice, Status } from './ui'
@@ -34,7 +35,7 @@ function Portal({ page, demo, assignedRoles, role, user, token, onLogout }) {
       <header className="workspace-header">
         <button type="button" className="icon-button mobile-menu" aria-expanded={menu} aria-controls="portal-menu"
           aria-label={menu ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
-        <Link className="workspace-name" to={portalHome}>RutaSegura <strong>CR</strong></Link>
+        <div className="workspace-name"><Brand to={portalHome} compact /></div>
         {demo ? <><label className="profile-picker"><span className="sr-only">Perfil de demostración</span>
           <select value={role} onChange={event => navigate(demoPath(roles[event.target.value].home, true, event.target.value))}>
             {Object.entries(roles).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
@@ -138,7 +139,7 @@ function Application() {
   }
 
   return <Routes>
-    <Route path="/" element={<Navigate to={user && homeFor(user.roles) ? roles[homeFor(user.roles)].home : '/login'} replace />} />
+    <Route path="/" element={<Home portalPath={user && roles[homeFor(user.roles)]?.home} />} />
     <Route path="/login" element={<AuthPage key="login" mode="login" onLogin={onLogin} />} />
     <Route path="/registro" element={<AuthPage key="register" mode="register" />} />
     <Route path="/recuperar" element={<AuthPage key="recover" mode="recover" />} />
