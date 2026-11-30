@@ -29,10 +29,6 @@ export function Home({ portalPath }) {
           <p className="home-label">FWD Costa Rica</p>
           <h1>Transporte estudiantil en Costa Rica</h1>
           <p className="home-description">RutaSegura CR reúne la información del transporte escolar. Las familias pueden consultar a sus estudiantes, sus pagos y los avisos de ausencia registrados. Los operadores pueden consultar las rutas, las paradas y las unidades de su flota.</p>
-          <div className="home-actions">
-            <Link className="button button-primary" to={entry}>{entryLabel}</Link>
-            <Link className="button button-light" to="/demo">Ver demostración</Link>
-          </div>
         </div>
         <div className="home-logo-panel">
           <img src="/rutasegura-logo.png" alt="Logo de RutaSegura CR" width="478" height="346" fetchPriority="high" />
