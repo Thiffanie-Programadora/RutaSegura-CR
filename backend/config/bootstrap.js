@@ -34,6 +34,11 @@ export function initializeDatabase({ demo = false } = {}) {
         if (demo) db.exec(readBootstrap('seed.sql'))
         db.exec('PRAGMA user_version = 1')
       }
+      db.exec(`
+        INSERT OR IGNORE INTO roles(codigo,nombre) VALUES
+          ('admin','Administrador'), ('chofer','Chofer / Asistente'),
+          ('encargado','Padre / Encargado'), ('auditor','Auditor')
+      `)
       db.exec('COMMIT')
     } catch (error) {
       db.exec('ROLLBACK')

@@ -9,14 +9,25 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "dev": "node --watch --env-file-if-exists=.env server.js",
-    "db:init": "node --env-file-if-exists=.env config/init-db.js"
+    "db:init": "node --env-file-if-exists=.env config/init-db.js",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand"
   },
   "dependencies": {
+    "bcryptjs": "2.4.3",
     "express": "5.3.0",
+    "jsonwebtoken": "9.0.3",
     "sequelize": "6.37.8",
     "sqlite3": "5.1.7"
   },
   "overrides": {
     "@types/node": "26.6.10"
+  },
+  "devDependencies": {
+    "jest": "29.7.0"
+  },
+  "jest": {
+    "testMatch": [
+      "**/tests/**/*.test.cjs"
+    ]
   }
 }
