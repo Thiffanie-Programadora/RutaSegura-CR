@@ -1,4 +1,4 @@
-﻿const { DatabaseSync } = require('node:sqlite')
+const { DatabaseSync } = require('node:sqlite')
 const { mkdtempSync, rmSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
@@ -84,6 +84,13 @@ test('autentica con JWT de 30 minutos, aplica RBAC y revoca al cerrar sesión', 
   expect((await request('/auth/yo', { bearer: token + 'alterado' })).status).toBe(401)
   expect((await request('/auth/yo', { bearer: token })).status).toBe(200)
   expect((await request('/operaciones/resumen', { bearer: token })).status).toBe(403)
+
+  expect((await request('/operaciones/admin/flota', { bearer: token })).status).toBe(403)
+  for (const section of ['estudiantes', 'pagos', 'ausencias']) {
+    const family = await request('/operaciones/familia/' + section, { bearer: token })
+    expect(family.status).toBe(200)
+    expect(await family.json()).toEqual({ registros: [] })
+  }
 
   const db = new DatabaseSync(process.env.DATABASE_PATH)
   try {

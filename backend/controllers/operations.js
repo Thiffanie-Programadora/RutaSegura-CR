@@ -1,4 +1,5 @@
 ﻿import { sequelize } from '../config/database.js'
+import { adminList, auditCounts, familyAbsences, familyPayments, familyStudents } from '../models/operations.js'
 
 export async function operationsSummary(_request, response) {
   const [[summary]] = await sequelize.query(`
@@ -7,4 +8,25 @@ export async function operationsSummary(_request, response) {
            (SELECT count(*) FROM estudiantes WHERE anonimizado_en IS NULL) AS estudiantes
   `)
   response.json({ resumen: summary })
+}
+
+export function operationsList(module) {
+  return async (_request, response) => response.json({ registros: await adminList(module) })
+}
+
+export async function getFamilyStudents(request, response) {
+  response.json({ registros: await familyStudents(request.user.id) })
+}
+
+export async function getFamilyPayments(request, response) {
+  response.json({ registros: await familyPayments(request.user.id) })
+}
+
+export async function getFamilyAbsences(request, response) {
+  response.json({ registros: await familyAbsences(request.user.id) })
+}
+
+export async function getAuditCounts(_request, response) {
+  const [resumen] = await auditCounts()
+  response.json({ resumen })
 }

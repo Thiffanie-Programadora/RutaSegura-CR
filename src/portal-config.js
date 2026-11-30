@@ -1,0 +1,36 @@
+import { Activity, BusFront, CalendarDays, ClipboardCheck, CreditCard, FileCheck2, House, MapPin, Route, ScanLine, Settings, ShieldCheck, Sparkles, Users } from 'lucide-react'
+
+export const roles = {
+  admin: { label: 'Administración', home: '/admin', icon: Activity },
+  chofer: { label: 'Chofer / Asistente', home: '/chofer/en-ruta', icon: BusFront },
+  encargado: { label: 'Portal familiar', home: '/familia', icon: House },
+  auditor: { label: 'Auditoría', home: '/auditor', icon: ShieldCheck },
+}
+
+export const pages = [
+  ['/admin', 'Panel operativo', Activity, ['admin']],
+  ['/admin/flota', 'Microbuses', BusFront, ['admin']],
+  ['/admin/rutas', 'Rutas y paradas', Route, ['admin']],
+  ['/admin/estudiantes', 'Estudiantes', Users, ['admin']],
+  ['/admin/pagos', 'Mensualidades', CreditCard, ['admin']],
+  ['/admin/integraciones', 'APIs oficiales CR', Settings, ['admin']],
+  ['/chofer/en-ruta', 'En ruta', MapPin, ['chofer']],
+  ['/chofer/abordaje', 'Abordaje', ScanLine, ['chofer', 'admin']],
+  ['/chofer/custodia', 'Custodia', ShieldCheck, ['chofer', 'encargado']],
+  ['/chofer/mi-unidad', 'Mi unidad', ClipboardCheck, ['chofer', 'admin']],
+  ['/familia', 'Mi familia', House, ['encargado']],
+  ['/familia/ausencias', 'Ausencias', CalendarDays, ['encargado']],
+  ['/familia/pagos', 'Mis pagos', CreditCard, ['encargado']],
+  ['/auditor', 'Auditoría y gobernanza', FileCheck2, ['auditor']],
+  ['/ia/operacion', 'IA operativa', Sparkles, ['admin', 'chofer']],
+  ['/ia/asistentes', 'Asistentes IA', Sparkles, Object.keys(roles)],
+  ['/cuenta/gobernanza', 'Mi cuenta', ShieldCheck, Object.keys(roles)],
+].map(([path, title, Icon, allowed]) => ({ path, title, Icon, allowed }))
+
+export function homeFor(assignedRoles) {
+  return Object.keys(roles).find(role => assignedRoles.includes(role)) || null
+}
+
+export function demoPath(path, demo, role) {
+  return demo ? '/demo' + (role ? '/' + role : '') + path : path
+}

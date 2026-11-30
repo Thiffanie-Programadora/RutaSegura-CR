@@ -1,16 +1,44 @@
-# React + Vite
+﻿# RutaSegura CR
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Portal responsive de transporte estudiantil para FWD Costa Rica. La interfaz usa React, Vite, Tailwind CSS y React Router. La API local usa Express, Sequelize y SQLite.
 
-Currently, two official plugins are available:
+## Vista local
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Con Node.js 24, ejecuta en PowerShell desde la raíz:
 
-## React Compiler
+```powershell
+npm.cmd ci
+npm.cmd ci --prefix backend
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Para una primera instalación de desarrollo, copia backend/.env.example a backend/.env y configura un JWT_SECRET aleatorio de al menos 32 bytes. Para incluir los registros y documentos ficticios, ejecuta el seed una sola vez sobre un archivo nuevo:
 
-## Expanding the ESLint configuration
+```powershell
+npm.cmd --prefix backend run db:init -- --demo
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Abre dos terminales y ejecuta un comando en cada una:
+
+```powershell
+npm.cmd --prefix backend start
+npm.cmd run dev
+```
+
+Vite informa la dirección local, normalmente http://localhost:5173. La API escucha en 127.0.0.1:3001 y Vite le reenvía las solicitudes a /api.
+
+## Acceso y demostración
+
+- /login permite iniciar sesión. En /registro se crea una cuenta familiar y se aceptan los documentos vigentes que devuelve la API.
+- /demo permite recorrer los módulos del catálogo por perfil sin iniciar sesión. Sus nombres, métricas y operaciones son ficticios.
+- Los portales autenticados consultan los listados administrativos, los indicadores de auditoría, los estudiantes, el historial familiar de pagos y los avisos de ausencia registrados.
+- La recuperación de contraseña, el seguimiento GPS, la custodia operativa, el escaneo NFC/QR, la inspección operativa, el envío de ausencias, las integraciones externas, los agentes de IA y la baja de cuenta tienen vista de demostración o de disponibilidad. Sus servicios siguen pendientes.
+
+## Comprobar cambios
+
+```powershell
+npm.cmd run lint
+npm.cmd run build
+npm.cmd test
+```
+
+Consulta [la API del backend](backend/README.md) y [el modelo de datos](database/modelo-er.md).
