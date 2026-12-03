@@ -1,0 +1,217 @@
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
+import { HttpError } from '../middlewares/errors.js'
+import { authTransaction, select, write } from '../models/auth.js'
+import { nowInSeconds } from './auth.js'
+import { queueNotification } from './governance.js'
+
+const missing = () => new HttpError(404, 'recurso_no_encontrado', 'El recurso no está disponible.')
+const conflict = message => new HttpError(409, 'estado_invalido', message)
+const now = () => new Date().toISOString()
+const dateCR = () => new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10)
+const isAdmin = user => Number(user.roles.includes('admin'))
+
+export function driverRoutes(user) {
+  return select(`SELECT r.id,r.nombre,r.jornada,m.placa FROM rutas r JOIN microbuses m ON m.id=r.microbus_id
+    JOIN usuarios u ON u.id=m.chofer_id JOIN usuario_rol ur ON ur.usuario_id=u.id AND ur.rol='chofer'
+    WHERE u.estado='activo' AND (m.chofer_id=$id OR $admin=1)
+    ORDER BY r.nombre,r.id LIMIT 100`, { id: user.id, admin: isAdmin(user) })
+}
+
+export function tripLocations(user, trip, family = false) {
+  return authTransaction(async tx => {
+    if (family) {
+      const [access] = await select(`SELECT c.id FROM recorridos c JOIN pasajeros_recorrido p ON p.recorrido_id=c.id
+        JOIN estudiantes e ON e.id=p.estudiante_id
+        WHERE c.id=$trip AND c.inicio_en IS NOT NULL AND c.cierre_en IS NULL AND e.encargado_id=$owner LIMIT 1`,
+      { trip, owner: user.id }, tx)
+      if (!access) throw missing()
+    } else {
+      await authorizedTrip(user, trip, tx)
+    }
+    const positions = await select(`SELECT latitud,longitud,capturado_en FROM ubicaciones_recorrido
+      WHERE recorrido_id=$trip ORDER BY capturado_en DESC LIMIT 150`, { trip }, tx)
+    return positions.reverse()
+  })
+}
+
+export function driverTrips(user) {
+  return select(`SELECT c.id,c.fecha,c.inicio_en,c.cierre_en,r.nombre,m.placa FROM recorridos c
+    JOIN rutas r ON r.id=c.ruta_id JOIN microbuses m ON m.id=c.microbus_id
+    WHERE (c.operador_id=$id OR $admin=1) ORDER BY c.fecha DESC,c.id DESC LIMIT 100`, { id: user.id, admin: isAdmin(user) })
+}
+
+async function authorizedTrip(user, trip, tx, open = false) {
+  const [row] = await select(`SELECT id,ruta_id,inicio_en,cierre_en FROM recorridos
+    WHERE id=$trip AND (operador_id=$operator OR $admin=1)`,
+  { trip, operator: user.id, admin: isAdmin(user) }, tx)
+  if (!row) throw missing()
+  if (open && (!row.inicio_en || row.cierre_en)) throw conflict('El recorrido debe estar en curso.')
+  return row
+}
+
+export async function manifest(user, trip) {
+  return authTransaction(async tx => {
+    await authorizedTrip(user, trip, tx)
+    return select(`SELECT p.estudiante_id,p.orden_programado,e.nombre,
+      (SELECT group_concat(etapa) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
+        AND a.estudiante_id=p.estudiante_id AND a.resultado='confirmado') AS etapas,
+      (SELECT group_concat(etapa) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
+        AND a.estudiante_id=p.estudiante_id AND a.resultado='no_abordo') AS etapas_no_abordo
+      FROM pasajeros_recorrido p JOIN estudiantes e ON e.id=p.estudiante_id
+      WHERE p.recorrido_id=$trip AND e.anonimizado_en IS NULL ORDER BY p.orden_programado,p.estudiante_id`, { trip }, tx)
+  })
+}
+
+export function startTrip(user, { rutaId }) {
+  return authTransaction(async tx => {
+    const [route] = await select(`SELECT r.microbus_id,m.chofer_id FROM rutas r JOIN microbuses m ON m.id=r.microbus_id
+      JOIN usuarios u ON u.id=m.chofer_id JOIN usuario_rol ur ON ur.usuario_id=u.id AND ur.rol='chofer'
+      WHERE r.id=$rutaId AND (m.chofer_id=$id OR $admin=1) AND u.estado='activo'`,
+    { rutaId, id: user.id, admin: isAdmin(user) }, tx)
+    if (!route) throw missing()
+    const fecha = dateCR()
+    const [busy] = await select(`SELECT id FROM recorridos WHERE cierre_en IS NULL
+      AND (ruta_id=$rutaId OR microbus_id=$microbus_id OR operador_id=$chofer_id)`,
+    { rutaId, ...route }, tx)
+    if (busy) throw conflict('La ruta, la unidad o el chofer ya tiene un recorrido activo. Finalízalo antes de iniciar otro.')
+    await write(`INSERT INTO recorridos(ruta_id,microbus_id,operador_id,fecha,inicio_en)
+      VALUES ($rutaId,$microbus_id,$chofer_id,$fecha,$started)`, { rutaId, fecha, started: now(), ...route }, tx)
+    const [{ id }] = await select('SELECT last_insert_rowid() AS id', {}, tx)
+    await write(`INSERT INTO pasajeros_recorrido(recorrido_id,estudiante_id,orden_programado)
+      SELECT $id,a.estudiante_id,a.orden_parada FROM asignaciones a JOIN estudiantes e ON e.id=a.estudiante_id
+      WHERE a.ruta_id=$rutaId AND e.anonimizado_en IS NULL
+        AND NOT EXISTS (SELECT 1 FROM ausencias au WHERE au.fecha=$fecha AND au.ruta_id=a.ruta_id
+          AND au.estudiante_id=a.estudiante_id AND au.cancelado_en IS NULL)`, { id, rutaId, fecha }, tx)
+    return { id, fecha }
+  })
+}
+
+export function closeTrip(user, trip) {
+  return authTransaction(async tx => {
+    await authorizedTrip(user, trip, tx, true)
+    await write('UPDATE recorridos SET cierre_en=$now WHERE id=$trip', { trip, now: now() }, tx)
+    await write(`UPDATE custodia_pines SET revocado_en=max(emitido_en,$seconds)
+      WHERE recorrido_id=$trip AND usado_en IS NULL AND revocado_en IS NULL`, { trip, seconds: nowInSeconds() }, tx)
+  })
+}
+
+export function saveLocation(user, trip, { latitud, longitud }) {
+  return authTransaction(async tx => {
+    await authorizedTrip(user, trip, tx, true)
+    await write('INSERT OR REPLACE INTO ubicaciones_recorrido VALUES ($trip,$now,$latitud,$longitud)',
+      { trip, now: now(), latitud, longitud }, tx)
+  })
+}
+
+export function familyTrips(user) {
+  return select(`SELECT p.recorrido_id,p.estudiante_id,r.nombre AS ruta,r.jornada,c.fecha,
+    l.latitud,l.longitud,l.capturado_en FROM pasajeros_recorrido p
+    JOIN estudiantes e ON e.id=p.estudiante_id JOIN recorridos c ON c.id=p.recorrido_id
+    JOIN rutas r ON r.id=c.ruta_id LEFT JOIN ubicaciones_recorrido l
+      ON l.recorrido_id=c.id AND l.capturado_en=(SELECT max(capturado_en) FROM ubicaciones_recorrido WHERE recorrido_id=c.id)
+    WHERE e.encargado_id=$id AND c.inicio_en IS NOT NULL AND c.cierre_en IS NULL
+    ORDER BY p.recorrido_id LIMIT 100`, { id: user.id })
+}
+
+export function saveAbsence(user, { rutaId, estudianteId, fecha }, cancel = false) {
+  return authTransaction(async tx => {
+    const key = { rutaId, estudianteId, fecha }
+    const stamp = now()
+    const [assignment] = await select(`SELECT a.estudiante_id FROM asignaciones a
+      JOIN estudiantes e ON e.id=a.estudiante_id
+      WHERE a.ruta_id=$rutaId AND a.estudiante_id=$estudianteId AND e.encargado_id=$user`, { rutaId, estudianteId, user: user.id }, tx)
+    if (!assignment) throw missing()
+    const [started] = await select('SELECT id FROM recorridos WHERE ruta_id=$rutaId AND fecha=$fecha', { rutaId, fecha }, tx)
+    if (started || fecha < dateCR()) throw conflict('Solo se pueden cambiar ausencias antes del recorrido.')
+    if (cancel) {
+      await write(`UPDATE ausencias SET cancelado_en=$now
+        WHERE ruta_id=$rutaId AND estudiante_id=$estudianteId AND fecha=$fecha AND cancelado_en IS NULL`, { ...key, now: stamp }, tx)
+    } else {
+      await write(`INSERT INTO ausencias(ruta_id,estudiante_id,fecha,avisado_por,avisado_en)
+        VALUES ($rutaId,$estudianteId,$fecha,$user,$now)
+        ON CONFLICT(ruta_id,estudiante_id,fecha) DO UPDATE SET avisado_en=excluded.avisado_en,cancelado_en=NULL
+        WHERE ausencias.cancelado_en IS NOT NULL`, { ...key, user: user.id, now: stamp }, tx)
+    }
+  })
+}
+
+async function passenger(trip, student, tx) {
+  const [row] = await select(`SELECT e.encargado_id FROM pasajeros_recorrido p
+    JOIN estudiantes e ON e.id=p.estudiante_id
+    WHERE p.recorrido_id=$trip AND p.estudiante_id=$student AND e.anonimizado_en IS NULL`, { trip, student }, tx)
+  if (!row) throw missing()
+  return row
+}
+
+async function record(user, trip, student, etapa, resultado, tx) {
+  const { encargado_id: guardian } = await passenger(trip, student, tx)
+  const stages = await select('SELECT etapa,resultado FROM abordajes WHERE recorrido_id=$trip AND estudiante_id=$student', { trip, student }, tx)
+  const existing = stages.find(row => row.etapa === etapa)
+  if (existing?.resultado === resultado) return
+  const previous = { centro_educativo: 'casa', entrega_regreso: 'regreso' }[etapa]
+  if (existing || (previous && !stages.some(row => row.etapa === previous && row.resultado === 'confirmado'))) {
+    throw conflict('Revisa el orden de las etapas registradas.')
+  }
+  await write(`INSERT INTO abordajes(recorrido_id,estudiante_id,etapa,resultado,registrado_por)
+    VALUES ($trip,$student,$etapa,$resultado,$actor)`, { trip, student, etapa, resultado, actor: user.id }, tx)
+  const [{ id }] = await select('SELECT last_insert_rowid() AS id', {}, tx)
+  if (guardian) await queueNotification(guardian, id, 'abordaje', tx)
+}
+
+export function board(user, trip, { estudianteId, etapa, resultado }) {
+  return authTransaction(async tx => {
+    await authorizedTrip(user, trip, tx, true)
+    if (resultado === 'no_abordo' && etapa === 'centro_educativo') throw conflict('Selecciona un resultado válido para esta etapa.')
+    await record(user, trip, estudianteId, etapa, resultado, tx)
+  })
+}
+
+function pinHash(trip, student, pin) {
+  const secret = process.env.CUSTODY_SECRET
+  if (!secret || Buffer.byteLength(secret) < 32) throw new HttpError(503, 'custodia_no_disponible', 'El servicio de custodia no está configurado.')
+  return createHmac('sha256', secret).update([trip, student, pin].join(':')).digest('hex')
+}
+
+export function issuePin(user, trip, { estudianteId: student }) {
+  return authTransaction(async tx => {
+    const row = await passenger(trip, student, tx)
+    const [ride] = await select('SELECT id FROM recorridos WHERE id=$trip AND inicio_en IS NOT NULL AND cierre_en IS NULL', { trip }, tx)
+    if (!ride || row.encargado_id !== user.id) throw missing()
+    const [previous] = await select(`SELECT emitido_en FROM custodia_pines WHERE recorrido_id=$trip AND estudiante_id=$student
+      ORDER BY id DESC LIMIT 1`, { trip, student }, tx)
+    const issued = nowInSeconds()
+    if (previous && issued - previous.emitido_en < 60) throw conflict('Espera un minuto antes de emitir otro PIN.')
+    const [returned] = await select(`SELECT id FROM abordajes WHERE recorrido_id=$trip AND estudiante_id=$student
+      AND etapa='entrega_regreso'`, { trip, student }, tx)
+    if (returned) throw conflict('La entrega ya está confirmada.')
+    const pin = String(randomInt(1_000_000)).padStart(6, '0')
+    const expires = issued + 600
+    const bind = { trip, student, user: user.id, hash: pinHash(trip, student, pin), issued, expires }
+    await write(`UPDATE custodia_pines SET revocado_en=$issued
+      WHERE recorrido_id=$trip AND estudiante_id=$student AND revocado_en IS NULL AND usado_en IS NULL`, { trip, student, issued }, tx)
+    await write(`INSERT INTO custodia_pines(recorrido_id,estudiante_id,encargado_id,pin_hmac,emitido_en,vence_en)
+      VALUES ($trip,$student,$user,$hash,$issued,$expires)`, bind, tx)
+    return { pin, expiraEn: 600 }
+  })
+}
+
+export async function verifyPin(user, trip, { estudianteId: student, pin }) {
+  const accepted = await authTransaction(async tx => {
+    await authorizedTrip(user, trip, tx, true)
+    const seconds = nowInSeconds()
+    const [row] = await select(`SELECT id,pin_hmac,intentos_fallidos FROM custodia_pines
+      WHERE recorrido_id=$trip AND estudiante_id=$student AND usado_en IS NULL AND revocado_en IS NULL
+        AND vence_en>$seconds`, { trip, student, seconds }, tx)
+    if (!row) return false
+    const matches = timingSafeEqual(Buffer.from(row.pin_hmac, 'hex'), Buffer.from(pinHash(trip, student, pin), 'hex'))
+    if (!matches) {
+      await write(`UPDATE custodia_pines SET intentos_fallidos=intentos_fallidos+1,
+        revocado_en=CASE WHEN intentos_fallidos>=4 THEN $seconds END WHERE id=$id`, { id: row.id, seconds }, tx)
+      return false
+    }
+    await record(user, trip, student, 'entrega_regreso', 'confirmado', tx)
+    await write('UPDATE custodia_pines SET usado_en=$seconds WHERE id=$id', { id: row.id, seconds }, tx)
+    return true
+  })
+  if (!accepted) throw new HttpError(403, 'pin_invalido', 'El PIN no es válido o ya venció.')
+}

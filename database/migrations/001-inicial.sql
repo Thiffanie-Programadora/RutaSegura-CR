@@ -1,6 +1,3 @@
-PRAGMA foreign_keys = ON;
-BEGIN IMMEDIATE;
-
 CREATE TABLE usuarios (
   id INTEGER PRIMARY KEY,
   nombre TEXT,
@@ -386,5 +383,3 @@ BEGIN SELECT RAISE(ABORT,'Una política publicada requiere una nueva versión');
 CREATE TRIGGER consentimiento_publicado BEFORE INSERT ON consentimientos
 WHEN NOT EXISTS (SELECT 1 FROM politicas WHERE id=NEW.politica_id AND publicada_en<=NEW.aceptado_en)
 BEGIN SELECT RAISE(ABORT,'La política todavía no está publicada'); END;
-
-COMMIT;

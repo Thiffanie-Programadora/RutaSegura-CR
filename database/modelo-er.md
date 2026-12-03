@@ -43,6 +43,8 @@ erDiagram
     POLITICAS ||--o{ CONSENTIMIENTOS : version
     USUARIOS ||--o{ SOLICITUDES_BAJA : ejerce
     SOLICITUDES_BAJA ||--o{ RETENCIONES : justifica
+    SOLICITUDES_BAJA ||--o| COMPROBANTES_BAJA : acredita
+    SOLICITUDES_BAJA ||--o| CORREOS_BAJA : confirma
     USUARIOS o|--o{ BITACORAS : actor
     USUARIOS ||--o{ NOTIFICACIONES : destinatario
     ABORDAJES o|--o{ NOTIFICACIONES : origina
@@ -57,6 +59,11 @@ erDiagram
     DOCUMENTOS_RAG ||--o{ FRAGMENTOS_RAG : contiene
     FRAGMENTOS_RAG ||--o{ CITAS_IA : evidencia
     EJECUCIONES_IA ||--o{ CITAS_IA : cita
+    TASAS_REFERENCIA {
+        TEXT fecha PK
+        INTEGER tasa_millonimos
+        TEXT consultado_en
+    }
     TIPOS_CAMBIO {
         TEXT fecha PK
     }
@@ -91,7 +98,8 @@ Desde la raíz del proyecto con Node.js 24. La base vive en memoria durante la c
 const { DatabaseSync } = require('node:sqlite')
 const { readFileSync } = require('node:fs')
 const db = new DatabaseSync(':memory:')
-for (const file of ['schema.sql', 'seed.sql']) {
+db.exec('PRAGMA foreign_keys = ON;')
+for (const file of ['migrations/001-inicial.sql', 'seed.sql']) {
   db.exec(readFileSync('database/' + file, 'utf8'))
 }
 console.table(db.prepare('SELECT id, periodo, estado FROM estado_mensualidades').all())

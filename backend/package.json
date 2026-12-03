@@ -10,6 +10,10 @@
     "start": "node --env-file-if-exists=.env server.js",
     "dev": "node --watch --env-file-if-exists=.env server.js",
     "db:init": "node --env-file-if-exists=.env config/init-db.js",
+    "admin:crear": "node --env-file-if-exists=.env config/create-admin.js",
+    "db:migrate": "node --env-file-if-exists=.env config/init-db.js",
+    "ia:local": "node --env-file-if-exists=.env config/local-ai.js",
+    "test:ia:real": "node --env-file-if-exists=.env tests/smoke-ai.js",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand"
   },
   "dependencies": {

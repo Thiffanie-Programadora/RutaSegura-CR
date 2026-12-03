@@ -62,15 +62,11 @@
 .sidebar-footer { font-size: .8rem; color: #c5d8e6; border-top: 1px solid #ffffff27; padding: .9rem .55rem 0; }
 .workspace-header { min-height: 71px; display: flex; align-items: center; gap: .85rem; justify-content: flex-end; background: #fff; border-bottom: 1px solid var(--line); padding: .65rem clamp(.85rem, 3.2vw, 3rem); }
 .workspace-name { display: none; margin-right: auto; white-space: nowrap; }
-.profile-picker { position: relative; }
-.profile-picker select { min-width: 151px; background-image: none; font-size: .85rem; }
-.profile-picker svg { position: absolute; right: .65rem; top: calc(50% - 7px); pointer-events: none; }
 .account-name { font-size: .9rem; color: var(--muted); }
 .exit-link { color: var(--teal); display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; font-size: .9rem; font-weight: 700; white-space: nowrap; }
 .workspace-main { display: grid; gap: 1.1rem; width: min(100%, 1250px); margin: auto; padding: 1.6rem clamp(.9rem, 3.3vw, 3rem) 2.8rem; }
 .page-heading, .strip { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .breadcrumb { color: var(--teal); font-size: .86rem; font-weight: 700; margin-bottom: .35rem; }
-.demo-banner { display: flex; gap: .35rem .7rem; flex-wrap: wrap; padding: .72rem .9rem; background: #fbf4e7; border: 1px solid #e6d6ae; border-radius: 9px; color: #684f26; font-size: .87rem; }
 .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: clamp(.95rem, 2vw, 1.4rem); min-width: 0; box-shadow: 0 2px 4px #16365205; }
 .panel h2 { margin: 0 0 .7rem; }
 .panel .strip h2 { margin: 0; }
@@ -98,30 +94,8 @@ tbody tr:nth-child(even) { background: #f7fafc; }
 .direction { display: flex; gap: .8rem; align-items: center; background: var(--navy); color: #fff; padding: 1rem; border-radius: 12px; }
 .direction small { display: block; color: #dce9f1; font: .85rem var(--mono); }
 .direction strong { display: block; margin-top: .2rem; }
-.pin { display: flex; align-items: center; gap: .5rem; }
-.pin span { display: grid; place-items: center; width: 44px; height: 49px; border-radius: 9px; border: 1px solid var(--line); background: #edf4f7; font: bold 1.37rem var(--mono); color: var(--teal); }
 .agent-grid { margin: 0; }
 .agent-grid p { margin: .65rem 0; }
-.route-map { isolation: isolate; contain: layout paint; position: relative; overflow: hidden; min-height: 225px; border-radius: 13px; background: #e8f0e8; border: 1px solid #bdcfcd; }
-.route-map-decorative { min-height: 210px; background: #233f59; border-color: #527086; border-radius: 16px; }
-.map-block { position: absolute; border-radius: 20px; background: #d6e6d7; rotate: -18deg; }
-.block-one { width: 35%; height: 71%; left: -5%; top: -14%; }
-.block-two { width: 53%; height: 70%; right: -20%; top: 11%; rotate: -35deg; }
-.block-three { width: 28%; height: 55%; left: 40%; bottom: -26%; rotate: 14deg; }
-.route-map-decorative .map-block { background: #294c63; }
-.map-road { position: absolute; background: #fcfffe; width: 140%; height: 8px; left: -24%; top: 47%; rotate: -17deg; }
-.road-two { top: 52%; rotate: 34deg; }
-.road-three { top: 75%; rotate: -6deg; }
-.route-map-decorative .map-road { background: #3a5b70; }
-.route-line { position: absolute; inset: 0; background: var(--teal); clip-path: polygon(17% 69%, 48% 61%, 67% 46%, 82% 40%, 82% 42%, 68% 48%, 49% 63%, 17% 71%); }
-.route-map-decorative .route-line { background: #74d2d3; }
-.map-marker { position: absolute; display: grid; place-items: center; color: #fff; background: var(--teal); width: 36px; height: 36px; border-radius: 50%; border: 2px solid #fff; transform: translate(-50%, -50%); }
-.map-marker-bus { left: 17%; top: 70%; }
-.map-marker-school { left: 82%; top: 41%; background: var(--navy); }
-.map-label { position: absolute; color: var(--navy); font-size: .82rem; font-weight: 750; transform: translateX(-50%); }
-.map-label-bus { left: 17%; top: calc(70% + 20px); }
-.map-label-school { left: 82%; top: calc(41% + 20px); }
-.route-map-decorative .map-label { color: #e9f1f7; }
 .mobile-menu, .menu-overlay, .bottom-nav { display: none; }
 @media (max-width: 900px) {
   .portal { display: block; }
@@ -142,7 +116,6 @@ tbody tr:nth-child(even) { background: #f7fafc; }
   .auth-story h2 { font-size: 1.65rem; margin: .4rem 0; }
   .auth-story h2 br { display: none; }
   .auth-story p { font-size: .92rem; }
-  .route-map-decorative { display: none; }
   .auth-card { padding: 1.15rem; }
   .auth-card h1 { font-size: 1.8rem; }
   .auth-icon { width: 40px; height: 40px; margin-bottom: .7rem; }
@@ -154,7 +127,6 @@ tbody tr:nth-child(even) { background: #f7fafc; }
   .public-header .brand small, .account-name { display: none; }
   .workspace-header { gap: .45rem; }
   .workspace-name { font-size: .85rem; }
-  .profile-picker select { min-width: 0; max-width: 35vw; padding-left: .45rem; font-size: .76rem; text-overflow: ellipsis; }
   .workspace-main { padding-bottom: 1.6rem; }
 }
 @media (max-width: 380px) {
@@ -164,3 +136,16 @@ tbody tr:nth-child(even) { background: #f7fafc; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+.admin-form { display: grid; gap: 1rem; }
+.admin-roles, .admin-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+.admin-role-dialog { position: fixed; inset: 0; margin: auto; width: min(34rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); overflow: auto; padding: 1.25rem; border: 1px solid var(--line); border-radius: 14px; background: white; color: var(--ink); }
+.admin-role-dialog::backdrop { background: rgb(13 32 52 / 50%); }
+.admin-role-dialog h2 { margin: 0 0 .75rem; }
+.admin-roles label { display: flex; align-items: center; gap: .45rem; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 8px; }
+
+.live-map { isolation: isolate; z-index: 0; height: clamp(300px, 47vh, 520px); width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: #e7eff0; }
+.live-map-overview { height: 210px; }
+.tracking-details { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1.25rem; margin-top: .7rem; }
+.tracking-details label { display: flex; align-items: center; }
+@media (max-width: 760px) { .live-map-overview { display: none; } }

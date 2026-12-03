@@ -25,10 +25,12 @@ button, select, summary { cursor: pointer; }
 button:disabled { cursor: default; opacity: .53; }
 :focus-visible { outline: 3px solid #3b94a6; outline-offset: 3px; }
 a:not(.button):hover { text-decoration: underline; }
-input:not([type=checkbox]), select { width: 100%; min-height: 46px; border: 1px solid #c8d6e2; border-radius: 10px; background: #f8fafc; padding: .65rem .8rem; color: var(--ink); font-weight: 400; }
+input:not([type=checkbox]), select, textarea { width: 100%; min-height: 46px; border: 1px solid #c8d6e2; border-radius: 10px; background: #f8fafc; padding: .65rem .8rem; color: var(--ink); font-weight: 400; }
 select { appearance: none; padding-right: 2rem; background-image: linear-gradient(45deg, transparent 50%, var(--teal) 50%), linear-gradient(135deg, var(--teal) 50%, transparent 50%); background-position: calc(100% - 16px) center, calc(100% - 11px) center; background-size: 5px 5px; background-repeat: no-repeat; }
 label { display: grid; gap: .35rem; font-weight: 650; font-size: .92rem; color: var(--navy); }
 input::placeholder { color: #637487; opacity: 1; }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--teal); flex: 0 0 auto; }
 summary { min-height: 44px; padding: .65rem 0; color: var(--teal); font-weight: 650; }
 details p { white-space: pre-wrap; margin-bottom: .85rem; color: var(--muted); }
+
+textarea { resize: vertical; }

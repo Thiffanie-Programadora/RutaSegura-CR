@@ -4,8 +4,7 @@ import { Notice } from './components/ui'
 import { Portal } from './layouts/Portal'
 import { AuthPage } from './pages/AuthPage'
 import { Home } from './pages/Home'
-import { PreviewPicker } from './pages/PreviewPicker'
-import { demoPath, homeFor, pages, roles } from './routes/portal-config'
+import { homeFor, pages, roles } from './routes/portal-config'
 import { api } from './services/api'
 import './styles/App.css'
 
@@ -79,13 +78,7 @@ function Application() {
     <Route path="/login" element={<AuthPage key="login" mode="login" onLogin={onLogin} />} />
     <Route path="/registro" element={<AuthPage key="register" mode="register" />} />
     <Route path="/recuperar" element={<AuthPage key="recover" mode="recover" />} />
-    <Route path="/demo" element={<PreviewPicker />} />
     {pages.map(page => <Route key={page.path} path={page.path} element={portal(page)} />)}
-    {pages.map(page => <Route key={page.path} path={demoPath(page.path, true)}
-      element={<Navigate to={demoPath(page.path, true, page.allowed[0])} replace />} />)}
-    {Object.keys(roles).flatMap(role => pages.filter(page => page.allowed.includes(role)).map(page =>
-      <Route key={role + page.path} path={'/demo/' + role + page.path}
-        element={<Portal page={page} demo role={role} />} />))}
     <Route path="*" element={<main className="centered"><h1>Página no encontrada</h1><Link to="/">Volver al inicio</Link></main>} />
   </Routes>
 }

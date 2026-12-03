@@ -3,7 +3,8 @@ import { Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { PolicyList } from '../components/PolicyList'
 import { api } from '../services/api'
-import { Brand, Notice, RouteMap } from '../components/ui'
+import { LiveMap } from '../components/LiveMap'
+import { Brand, Notice } from '../components/ui'
 import { usePolicies } from '../hooks/usePolicies'
 
 function Password({ newPassword = false }) {
@@ -51,14 +52,14 @@ export function AuthPage({ mode, onLogin }) {
   }
 
   return <div className="auth-page">
-    <header className="public-header"><Brand /><Link to="/demo" className="button button-light">Ver demostración</Link></header>
+    <header className="public-header"><Brand /></header>
     <main className="auth-main">
       <section className="auth-story" aria-label="Transporte estudiantil">
         <div className="story-content">
           <h2>Transporte estudiantil en Costa Rica</h2>
           <p>Coordina recorridos, consulta abordajes y revisa la información de tu viaje desde tu portal.</p>
         </div>
-        <RouteMap decorative />
+        <LiveMap overview />
       </section>
       <section className="auth-card">
         <div className="auth-icon"><LockKeyhole size={22} /></div>
