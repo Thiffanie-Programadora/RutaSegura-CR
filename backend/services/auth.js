@@ -77,7 +77,7 @@ export async function login({ correo, clave }) {
     if (!roles.length) throw rejectedLogin()
     const jti = randomUUID()
     const iat = nowInSeconds()
-    const token = jwt.sign({ iat }, secret, {
+    const token = jwt.sign({ iat, roles }, secret, {
       algorithm: 'HS256', issuer, audience, subject: String(id), jwtid: jti, expiresIn: duration,
     })
     await write('INSERT INTO sesiones(jti,usuario_id,emitido_en) VALUES ($jti,$id,$iat)', { jti, id, iat }, transaction)
