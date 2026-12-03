@@ -1,0 +1,155 @@
+{
+  "name": "WF-04 Envio de correos",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Costa_Rica",
+    "saveDataSuccessExecution": "none"
+  },
+  "nodes": [
+    {
+      "id": "a4d91c18-5c41-4c2b-9e6a-1b7e8f3c2d01",
+      "name": "Recibir correo",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "7f4c9d2e-3b1a-4e85-9c6d-1a2b3c4d5e6f",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rutasegura-correo",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "b7e24d39-8f52-4a1c-8d9b-2c8f9e4d3e02",
+      "name": "Preparar correo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst body = input.body && typeof input.body === 'object' ? input.body : input;\nconst tipo = String(body.tipo || '').trim();\nconst para = String(body.para || '').trim();\n\nif (!para || !para.includes('@')) {\n  throw new Error('Destinatario de correo invalido');\n}\n\nconst state = $getWorkflowStaticData('global');\nif (!state.enviados || typeof state.enviados !== 'object') {\n  state.enviados = {};\n}\n\nconst now = Date.now();\nconst ttlMs = 48 * 60 * 60 * 1000;\nfor (const [key, timestamp] of Object.entries(state.enviados)) {\n  if (typeof timestamp !== 'number' || now - timestamp > ttlMs) {\n    delete state.enviados[key];\n  }\n}\n\nif (tipo === 'recuperar_clave') {\n  const token = String(body.token || '').trim();\n  const minutos = Math.max(1, Math.round((Number(body.expiraEn) || 900) / 60));\n  if (!token) {\n    throw new Error('Falta el token de recuperacion');\n  }\n  return [{\n    json: {\n      enviar: true,\n      tipo,\n      idempotencia: '',\n      para,\n      asunto: 'RutaSegura CR - Recuperacion de contrasena',\n      texto: [\n        'Hola,',\n        '',\n        'Recibimos una solicitud para restablecer tu contrasena en RutaSegura CR.',\n        '',\n        `Codigo de recuperacion: ${token}`,\n        '',\n        `Este codigo vence en ${minutos} minutos y solo se puede usar una vez.`,\n        'Si no realizaste esta solicitud, puedes ignorar este mensaje.',\n      ].join('\\n'),\n    },\n  }];\n}\n\nif (tipo === 'supresion_resuelta') {\n  const idempotencia = String(body.idempotencia || '').trim();\n  if (idempotencia && state.enviados[idempotencia]) {\n    return [{\n      json: {\n        enviar: false,\n        ok: true,\n        duplicado: true,\n        tipo,\n        idempotencia,\n      },\n    }];\n  }\n  return [{\n    json: {\n      enviar: true,\n      tipo,\n      idempotencia,\n      para,\n      asunto: 'RutaSegura CR - Solicitud de supresion resuelta',\n      texto: [\n        'Hola,',\n        '',\n        'Te confirmamos que tu solicitud de supresion de datos en RutaSegura CR ha sido procesada y resuelta.',\n        '',\n        'Gracias por utilizar RutaSegura CR.',\n      ].join('\\n'),\n    },\n  }];\n}\n\nthrow new Error(`Tipo de correo no soportado: ${tipo}`);"
+      }
+    },
+    {
+      "id": "c9f35e4a-9a63-4b2d-9e0c-3d9a0f5e4f03",
+      "name": "Debe enviar",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-enviar-correo",
+              "leftValue": "={{ $json.enviar }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d1a46f5b-0b74-4c3e-af1d-4e0b1a6f5a04",
+      "name": "Enviar correo",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        -60
+      ],
+      "parameters": {
+        "fromEmail": "tu-correo@gmail.com",
+        "toEmail": "={{ $json.para }}",
+        "subject": "={{ $json.asunto }}",
+        "emailFormat": "text",
+        "text": "={{ $json.texto }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "e2b57a6c-1c85-4d4f-b02e-5f1c2b7a6b05",
+      "name": "Confirmar envio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        -60
+      ],
+      "parameters": {
+        "jsCode": "const preparado = $('Preparar correo').first().json;\nif (preparado.idempotencia) {\n  const state = $getWorkflowStaticData('global');\n  if (!state.enviados || typeof state.enviados !== 'object') {\n    state.enviados = {};\n  }\n  state.enviados[preparado.idempotencia] = Date.now();\n}\nreturn [{\n  json: {\n    ok: true,\n    tipo: preparado.tipo,\n  },\n}];"
+      }
+    }
+  ],
+  "connections": {
+    "Recibir correo": {
+      "main": [
+        [
+          {
+            "node": "Preparar correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar correo": {
+      "main": [
+        [
+          {
+            "node": "Debe enviar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Debe enviar": {
+      "main": [
+        [
+          {
+            "node": "Enviar correo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Enviar correo": {
+      "main": [
+        [
+          {
+            "node": "Confirmar envio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "tags": []
+}
