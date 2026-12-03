@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { BusFront, CalendarDays, FileCheck2, Route, ShieldCheck, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { PolicyAdministration, UserAdministration } from './Administration'
+import { DriverBoarding, DriverTrips, FamilyTracking } from './Tracking'
+import { TransportSetup } from './TransportSetup'
 import { api } from '../services/api'
 import { PolicyList } from '../components/PolicyList'
 import { usePolicies } from '../hooks/usePolicies'
@@ -61,7 +64,7 @@ function OperationTable({ config, token }) {
 
 function FamilyHome({ token, user }) {
   const state = useOperations('/familia/estudiantes', token)
-  return <><Panel title={'Hola, ' + user.nombre}>
+  return <><FamilyTracking token={token} /><Panel title={'Hola, ' + user.nombre}>
     <DataState state={state}>{({ registros }) => registros.length ?
       <Table headers={['Estudiante', 'Institución']} rows={registros.map(r => [r.id, r.nombre, r.institucion])} /> :
       <p className="subtle">Todavía no hay estudiantes vinculados a tu cuenta.</p>}</DataState>
@@ -81,12 +84,16 @@ function Governance({ user }) {
 }
 
 export function LiveScreen({ path, token, user }) {
+  if (path === '/admin/transporte') return <TransportSetup token={token} />
+  if (path === '/admin/usuarios') return <UserAdministration token={token} />
+  if (path === '/admin/politicas') return <PolicyAdministration token={token} />
   if (path === '/cuenta/gobernanza') return <Governance user={user} />
+  if (path === '/chofer/en-ruta') return <DriverTrips token={token} />
+  if (path === '/chofer/abordaje') return <DriverBoarding token={token} />
   if (path === '/familia') return <FamilyHome token={token} user={user} />
   if (path === '/admin' || path === '/auditor') return <OperationCounts token={token} auditor={path === '/auditor'} />
   if (tables[path]) return <OperationTable config={tables[path]} token={token} />
   return <Panel title="Módulo en preparación">
-    <p className="subtle">Esta sección aún no consulta registros operativos. Puedes explorar sus pantallas con datos ficticios en la demostración.</p>
-    <Link className="button button-light top-gap" to="/demo">Abrir demostración</Link>
+    <p className="subtle">Esta sección aún no está disponible.</p>
   </Panel>
 }

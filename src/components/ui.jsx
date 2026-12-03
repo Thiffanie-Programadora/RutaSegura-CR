@@ -1,4 +1,3 @@
-import { BusFront, MapPin } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 export function Brand({ to = '/', compact = false }) {
@@ -32,23 +31,4 @@ export function Table({ headers, rows }) {
 
 export function Notice({ children, error = false }) {
   return <div className={'notice' + (error ? ' notice-error' : '')} role={error ? 'alert' : 'status'}>{children}</div>
-}
-
-export function RouteMap({ decorative = false }) {
-  return <div className={'route-map' + (decorative ? ' route-map-decorative' : '')}
-    role={decorative ? undefined : 'img'} aria-hidden={decorative || undefined}
-    aria-label={decorative ? undefined : 'Mapa esquemático de un recorrido de demostración entre Santa Ana y la escuela'}>
-    <div className="map-block block-one" /><div className="map-block block-two" /><div className="map-block block-three" />
-    <div className="map-road road-one" /><div className="map-road road-two" /><div className="map-road road-three" />
-    <div className="route-line" />
-    <div className="map-marker map-marker-bus"><BusFront size={19} /></div>
-    <div className="map-marker map-marker-school"><MapPin size={19} /></div>
-    <span className="map-label map-label-bus">Santa Ana</span><span className="map-label map-label-school">Escuela</span>
-
-  </div>
-}
-
-export function Pin({ value }) {
-  return <div className="pin" aria-label={'PIN ' + value.split('').join(' ')}>{[...value].map((digit, index) =>
-    <span key={index} aria-hidden="true">{digit}</span>)}</div>
 }

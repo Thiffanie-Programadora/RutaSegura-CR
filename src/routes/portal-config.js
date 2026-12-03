@@ -9,6 +9,9 @@ export const roles = {
 
 export const pages = [
   ['/admin', 'Panel operativo', Activity, ['admin']],
+  ['/admin/usuarios', 'Usuarios y roles', Users, ['admin']],
+  ['/admin/politicas', 'Políticas y términos', FileCheck2, ['admin']],
+  ['/admin/transporte', 'Configurar transporte', Route, ['admin']],
   ['/admin/flota', 'Microbuses', BusFront, ['admin']],
   ['/admin/rutas', 'Rutas y paradas', Route, ['admin']],
   ['/admin/estudiantes', 'Estudiantes', Users, ['admin']],
@@ -29,8 +32,4 @@ export const pages = [
 
 export function homeFor(assignedRoles) {
   return Object.keys(roles).find(role => assignedRoles.includes(role)) || null
-}
-
-export function demoPath(path, demo, role) {
-  return demo ? '/demo' + (role ? '/' + role : '') + path : path
 }
