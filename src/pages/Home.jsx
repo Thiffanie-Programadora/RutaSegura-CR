@@ -5,7 +5,7 @@ import '../styles/Home.css'
 
 const profiles = [
   { title: 'Familias', Icon: House, description: 'Consulta los estudiantes vinculados a tu cuenta, los avisos de ausencia registrados y el historial de pagos.' },
-  { title: 'Choferes y asistentes', Icon: BusFront, description: 'Explora cómo se organizan las paradas, el abordaje y la revisión de la unidad en la demostración.' },
+  { title: 'Choferes y asistentes', Icon: BusFront, description: 'Comparte la ubicación de la unidad durante los recorridos asignados.' },
   { title: 'Administración', Icon: ClipboardCheck, description: 'Revisa el resumen de operación y los listados de microbuses, rutas, estudiantes y mensualidades.' },
   { title: 'Auditoría', Icon: ShieldCheck, description: 'Consulta indicadores de consentimientos, bitácoras y solicitudes desde un perfil de solo lectura.' },
 ]
@@ -63,11 +63,6 @@ export function Home({ portalPath }) {
             <h3>Soy padre, madre o encargado</h3>
             <p>Crea tu cuenta con tu nombre, correo y cédula. Durante el registro podrás leer y aceptar la política de privacidad y los términos de uso.</p>
             <Link className="button button-light" to="/registro">Registrar encargado</Link>
-          </article>
-          <article>
-            <h3>Quiero conocer el portal</h3>
-            <p>Recorre las pantallas de cada perfil con datos ficticios. Puedes explorar el abordaje, la gestión de flota y el historial familiar sin crear una cuenta.</p>
-            <Link className="button button-light" to="/demo">Explorar demostración</Link>
           </article>
         </div>
       </section>
