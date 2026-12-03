@@ -1,39 +1,54 @@
 # RutaSegura CR
 
-Portal responsive de transporte estudiantil para FWD Costa Rica. La interfaz usa React, Vite, Tailwind CSS y React Router. La API local usa Express, Sequelize y SQLite.
+Portal de transporte estudiantil para Costa Rica. La interfaz usa React y Vite. La API usa Express, Sequelize y SQLite.
 
-## Vista local
+## Ejecutar en local
 
-Con Node.js 24, ejecuta en PowerShell desde la raíz:
+Con Node.js 24, instala las dependencias desde la raíz del repositorio.
 
 ```powershell
 npm.cmd ci
 npm.cmd ci --prefix backend
 ```
 
-Para una primera instalación de desarrollo, copia backend/.env.example a backend/.env y configura un JWT_SECRET aleatorio de al menos 32 bytes. Para incluir los registros y documentos ficticios, ejecuta el seed una sola vez sobre un archivo nuevo:
-
-```powershell
-npm.cmd --prefix backend run db:init -- --demo
-```
-
-Abre dos terminales y ejecuta un comando en cada una:
+Copia `backend/.env.example` a `backend/.env` si aún no lo tienes y configura las variables necesarias. Abre dos terminales y ejecuta un comando en cada una.
 
 ```powershell
 npm.cmd --prefix backend start
 npm.cmd run dev
 ```
 
-Vite informa la dirección local, normalmente http://localhost:5173. La API escucha en 127.0.0.1:3001 y Vite le reenvía las solicitudes a /api.
+Abre la dirección que muestra Vite, normalmente [http://localhost:5173](http://localhost:5173). Vite reenvía las solicitudes de `/api` al backend en el puerto `3001`. Consulta la [guía del backend](backend/README.md) para crear el primer administrador e iniciar el motor local de IA (`npm.cmd --prefix backend run ia:local`).
 
-## Acceso y demostración
+## Variables de entorno (`backend/.env`)
 
-- / abre la portada pública de RutaSegura CR. /login permite iniciar sesión. En /registro se crea una cuenta familiar y se aceptan los documentos vigentes que devuelve la API.
-- /demo permite recorrer los módulos del catálogo por perfil sin iniciar sesión. Sus nombres, métricas y operaciones son ficticios.
-- Los portales autenticados consultan los listados administrativos, los indicadores de auditoría, los estudiantes, el historial familiar de pagos y los avisos de ausencia registrados.
-- La recuperación de contraseña, el seguimiento GPS, la custodia operativa, el escaneo NFC/QR, la inspección operativa, el envío de ausencias, las integraciones externas, los agentes de IA y la baja de cuenta tienen vista de demostración o de disponibilidad. Sus servicios siguen pendientes.
+Usa [backend/.env.example](backend/.env.example) como plantilla (el archivo `.env` real está excluido de Git):
 
-## Comprobar cambios
+| Variable | Propósito |
+| --- | --- |
+| `PORT` | Puerto HTTP del backend Express (por defecto `3001`). |
+| `NODE_ENV` | Entorno de ejecución (`development` o `production`). |
+| `DATABASE_PATH` | Ruta al archivo SQLite (por defecto `data/rutasegura.sqlite`). |
+| `JWT_SECRET` | Secreto aleatorio (mínimo 32 bytes) para firmar los tokens JWT de sesión (expiración 30 min). |
+| `CUSTODY_SECRET` | Secreto aleatorio (mínimo 32 bytes) para proteger los PIN de custodia con `HMAC-SHA256`. |
+| `N8N_API_SECRET` | Secreto aleatorio (mínimo 32 bytes) para autenticar los workflows de n8n (`WF-01` a `WF-03`). |
+| `AI_API_URL`, `AI_API_KEY`, `AI_MODEL` | Endpoint, clave y modelo compatible con Chat Completions para los 8 agentes de IA (en local: `qwen2.5-1.5b-instruct` en `127.0.0.1:8089`). |
+| `AI_TIMEOUT_MS`, `AI_JSON_SCHEMA` | Tiempo máximo de espera y modo de respuesta JSON estricta para los agentes de IA. |
+| `MAIL_WEBHOOK_URL`, `MAIL_WEBHOOK_SECRET` | URL del webhook de correo en n8n (`WF-04`) y token Bearer de autorización. |
+| `MAIL_OUTBOX_KEY` | Clave de 64 caracteres hexadecimales para cifrar temporalmente el correo de confirmación de baja (`AES-256-GCM`). |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Variables temporales solo para ejecutar `npm.cmd --prefix backend run admin:crear` (retirarlas después). |
+
+## Configurar el transporte y compartir ubicación
+
+1. En **Políticas y términos**, publica los dos documentos vigentes para habilitar el registro familiar.
+2. Registra las cuentas del chofer y del encargado. Asigna el rol de chofer en **Usuarios y roles**.
+3. En **Configurar transporte**, agrega la institución, el microbús, la ruta, la parada y el estudiante. Vincula al estudiante con su encargado y asigna la parada de la ruta.
+4. Desde un dispositivo con GPS en la unidad, inicia sesión como chofer. En **En ruta**, selecciona la ruta, elige **Iniciar recorrido** y pulsa **Compartir ubicación**. Autoriza el GPS y mantén la página abierta en primer plano.
+5. Desde una cuenta familiar vinculada al recorrido, abre **Mi familia**. La ubicación y los puntos trazados por el GPS se consultan cada cinco segundos. La familia pierde acceso al mapa del recorrido cuando el chofer lo finaliza.
+
+En un teléfono, el navegador requiere HTTPS para acceder al GPS. `localhost` permite probarlo en el mismo dispositivo. El mapa muestra los puntos observados y utiliza [teselas de OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) por defecto. Para configurar otro proveedor de teselas, define `VITE_MAP_TILE_URL` con su plantilla y `VITE_MAP_ATTRIBUTION` con la atribución requerida.
+
+## Comprobar cambios y pruebas
 
 ```powershell
 npm.cmd run lint
@@ -41,4 +56,12 @@ npm.cmd run build
 npm.cmd test
 ```
 
-Consulta [la API del backend](backend/README.md) y [el modelo de datos](database/modelo-er.md).
+- `npm.cmd test` ejecuta la suite de pruebas unitarias y de integración en Jest (`backend/tests/`).
+- `npm.cmd --prefix backend run test:ia:real` valida los 8 agentes contra el motor local de IA.
+
+## Documentación del proyecto
+
+- [Guía del backend, 8 agentes de IA y APIs externas](backend/README.md)
+- [Modelo entidad–relación](database/modelo-er.md) y [diccionario de datos](database/diccionario.md)
+- [Política de privacidad y términos de uso](backend/POLITICAS.md)
+- [Workflows de automatización en n8n](n8n/README.md)
