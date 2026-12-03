@@ -2,7 +2,7 @@
 PRAGMA foreign_keys = ON;
 BEGIN IMMEDIATE;
 
-INSERT INTO roles VALUES
+INSERT OR IGNORE INTO roles VALUES
  ('admin','Administrador'), ('chofer','Chofer / Asistente'),
  ('encargado','Padre / Encargado'), ('auditor','Auditor');
 
@@ -40,28 +40,29 @@ INSERT INTO mensualidades VALUES
  (3,1,3,'2026-12-01','2026-12-10',3500000);
 INSERT INTO recibos VALUES (1,'DEMO-001','2026-10-09T15:00:00.000Z',NULL);
 
-INSERT INTO integraciones_api VALUES
+INSERT OR IGNORE INTO integraciones_api VALUES
  ('bccr','Banco Central de Costa Rica',0,4000),('hacienda','Ministerio de Hacienda',0,4000),
  ('ia','Proveedor de IA',0,12000),('smtp','Correo transaccional',0,5000);
 
-INSERT INTO agentes_ia VALUES
+INSERT OR IGNORE INTO agentes_ia VALUES
  ('ruta_optima','RutaOptima AI','1'), ('aviso_familia','AvisoFamilia AI','1'),
  ('cobro_amable','CobroAmable AI','1'), ('normativa_rag','NormativaRAG AI','1'),
  ('analista_flota','AnalistaFlota AI','1'), ('incidente_guard','IncidenteGuard AI','1'),
  ('asistente_padre','AsistentePadre AI','1'), ('auditor_privacidad','AuditorPrivacidad AI','1');
-INSERT INTO agente_rol VALUES
+INSERT OR IGNORE INTO agente_rol VALUES
  ('ruta_optima','admin'),('ruta_optima','chofer'),('aviso_familia','admin'),('aviso_familia','chofer'),
  ('cobro_amable','admin'),('normativa_rag','admin'),('normativa_rag','chofer'),
  ('normativa_rag','encargado'),('normativa_rag','auditor'),('analista_flota','admin'),
  ('analista_flota','auditor'),('incidente_guard','chofer'),('incidente_guard','admin'),
  ('asistente_padre','encargado'),('auditor_privacidad','admin'),('auditor_privacidad','auditor');
 
-INSERT INTO documentos_rag VALUES (1,'Reglamento de demostración','Operador ficticio','demo-1',NULL,'2026-11-01');
-INSERT INTO fragmentos_rag VALUES (1,1,'§ 1','Las ausencias se pueden indicar antes de iniciar el recorrido.');
+INSERT INTO documentos_rag(titulo,emisor,version,fuente_url,publicado_el) VALUES ('Reglamento de demostración','Operador ficticio','demo-1',NULL,'2026-11-01');
+INSERT INTO fragmentos_rag VALUES (last_insert_rowid(),1,'§ 1','Las ausencias se pueden indicar antes de iniciar el recorrido.');
 INSERT INTO ejecuciones_ia VALUES
  (1,'normativa_rag',4,'1',NULL,'2026-11-23T14:00:00.000Z',20,'degradado',
   '{"respuesta":"El reglamento de demostración permite avisar una ausencia antes del recorrido."}');
-INSERT INTO citas_ia VALUES (1,1,1);
+INSERT INTO citas_ia(ejecucion_id,documento_id,orden_fragmento)
+SELECT 1,id,1 FROM documentos_rag WHERE emisor='Operador ficticio' AND version='demo-1';
 
 INSERT INTO solicitudes_baja (id,titular_id,tipo,solicitada_en,reautenticado_en,estado) VALUES
  (1,3,'acceso','2026-11-24T17:00:00.000Z','2026-11-24T16:59:00.000Z','recibida');

@@ -2,7 +2,7 @@
 
 Los instantes TEXT se escriben en ISO 8601 UTC con milisegundos y sufijo Z. Los instantes INTEGER de sesiones, recuperaciones y PIN se guardan en segundos Unix. Las fechas sin hora usan AAAA-MM-DD en Costa Rica. Los intervalos de integración se miden en milisegundos.
 
-PK indica clave primaria. FK indica clave foránea y UQ indica unicidad. La numeración de PK y FK distingue componentes de una clave compuesta. Las restricciones CHECK, índices parciales y disparadores se especifican en schema.sql.
+PK indica clave primaria. FK indica clave foránea y UQ indica unicidad. La numeración de PK y FK distingue componentes de una clave compuesta. Las restricciones CHECK, índices parciales y disparadores se especifican en la [migración inicial](migrations/001-inicial.sql).
 
 ## usuarios
 
@@ -442,3 +442,27 @@ Vista de solo lectura. Devuelve los campos de mensualidades, el folio y el insta
 - El Índice parcial de custodia admite un PIN sin consumir ni revocar por pasajero. Para emitir otro, se revoca primero el anterior, incluso si ya venció.
 - La unicidad evita duplicar etapas de abordaje, ausencias por ruta y fecha, cobros por mes y claves de notificación.
 - Las fechas de conservación y las aprobaciones dependen del expediente. Las integraciones se configuran sin credenciales en la base.
+
+## tasas_referencia
+
+| Campo | Tipo | Propósito |
+| --- | --- | --- |
+| fecha | TEXT | PK. Fecha de la tasa publicada en formato ISO. |
+| tasa_millonimos | INTEGER | Colones por dólar en millonésimas, como referencia. |
+| consultado_en | TEXT | Fecha y hora UTC de la última actualización. |
+
+## comprobantes_baja
+
+| Campo | Tipo | Propósito |
+| --- | --- | --- |
+| token_hash | TEXT | PK. Hash SHA-256 del comprobante que recibe el titular. |
+| solicitud_id | INTEGER | FK única a la solicitud de supresión. |
+
+## correos_baja
+
+| Campo | Tipo | Propósito |
+| --- | --- | --- |
+| solicitud_id | INTEGER | PK y FK a la solicitud de supresión. |
+| contacto_cifrado | TEXT | Destinatario cifrado con AES-256-GCM para la confirmación. |
+| vence_en | INTEGER | Vencimiento del contacto temporal, en milisegundos Unix. |
+| procesar_desde | INTEGER | Inicio del siguiente intento de entrega, en milisegundos Unix. |
