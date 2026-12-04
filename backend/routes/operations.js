@@ -1,5 +1,5 @@
-﻿import { Router } from 'express'
-import { getAuditCounts, getFamilyAbsences, getFamilyPayments, getFamilyStudents, operationsList, operationsSummary } from '../controllers/operations.js'
+import { Router } from 'express'
+import { getAuditCounts, getFamilyAbsences, getFamilyAssignments, getFamilyPayments, getFamilyStudents, operationsList, operationsSummary } from '../controllers/operations.js'
 import { allowRoles, authenticate } from '../middlewares/auth.js'
 
 export const operationsRouter = Router()
@@ -12,4 +12,5 @@ for (const module of ['flota', 'rutas', 'estudiantes', 'pagos', 'integraciones']
 operationsRouter.get('/familia/estudiantes', allowRoles('encargado'), getFamilyStudents)
 operationsRouter.get('/familia/pagos', allowRoles('encargado'), getFamilyPayments)
 operationsRouter.get('/familia/ausencias', allowRoles('encargado'), getFamilyAbsences)
+operationsRouter.get('/familia/asignaciones', allowRoles('encargado'), getFamilyAssignments)
 operationsRouter.get('/auditoria', allowRoles('auditor'), getAuditCounts)
