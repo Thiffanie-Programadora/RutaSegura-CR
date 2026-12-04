@@ -1,14 +1,19 @@
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   BellRing,
   BusFront,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   CreditCard,
   Fingerprint,
   House,
   MapPin,
+  MessageCircle,
   ShieldCheck,
+  Sparkles,
+  Wrench,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Brand } from '../components/ui'
@@ -58,10 +63,10 @@ const profiles = [
   },
   {
     title: 'Administración',
-    tag: 'Flota',
+    tag: 'Transportista',
     Icon: ClipboardCheck,
-    description: 'Control centralizado de unidades, rutas, cobros y cumplimiento.',
-    items: ['Gestión de microbuses (hasta 50 plazas) y rutas', 'Control de mensualidades y tipo de cambio USD/CRC', 'Publicación de políticas, usuarios y roles'],
+    description: 'Control total de tu servicio de transporte: microbús, rutas, estudiantes y cobros.',
+    items: ['Gestión de tu microbús (hasta 50 plazas), rutas y paradas', 'Control de mensualidades y tipo de cambio USD/CRC', 'Publicación de políticas, cuentas y permisos'],
   },
   {
     title: 'Auditoría',
@@ -72,9 +77,101 @@ const profiles = [
   },
 ]
 
+const WHATSAPP_NUMBER = '50662074288'
+
+function whatsappUrl(message) {
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
+}
+
+const pricingItems = [
+  {
+    id: 'instalacion',
+    badge: 'Pago único · Implementación',
+    title: 'Instalación y equipo inicial',
+    price: '$100',
+    unit: 'USD pago único',
+    featured: false,
+    Icon: Wrench,
+    description:
+      'Incluye la implementación de tu sistema individual y los dispositivos necesarios en cabina para arrancar con control biométrico desde el primer día.',
+    features: [
+      'Lector de huellas dactilares y equipo necesario para abordaje',
+      'Configuración inicial de tu microbús, rutas, paradas y horarios',
+      'Alta de cuentas para administración, chofer y tus familias',
+      'Capacitación práctica de uso y acompañamiento de arranque',
+    ],
+    ctaLabel: 'Solicitar instalación por WhatsApp',
+    ctaHref: whatsappUrl(
+      'Hola, me interesa contratar RutaSegura CR para mi servicio de transporte estudiantil ($100 de instalación y equipo + $20 mensuales). ¿Podemos coordinar?'
+    ),
+  },
+  {
+    id: 'mensualidad',
+    badge: 'Suscripción activa · Recomendado',
+    title: 'Mensualidad de plataforma',
+    price: '$20',
+    unit: 'USD / mes',
+    featured: true,
+    Icon: Sparkles,
+    description:
+      'Mantiene activo tu sistema individual con seguimiento GPS en vivo, notificaciones y respaldo para la operación diaria de tu transporte.',
+    features: [
+      'Seguimiento GPS en tiempo real durante cada recorrido activo',
+      'Confirmaciones de abordaje, custodia por PIN y avisos de ausencia',
+      'Accesos independientes para tus familias, chofer y administración',
+      'Control de mensualidades, soporte técnico y actualizaciones continuas',
+    ],
+    ctaLabel: 'Contratar por WhatsApp',
+    ctaHref: whatsappUrl(
+      'Hola, deseo activar la mensualidad de RutaSegura CR ($20/mes) para mi transporte estudiantil. ¿Me brindan más información?'
+    ),
+  },
+]
+
+const loginProfiles = [
+  {
+    to: '/login?perfil=familia',
+    label: 'Familiares',
+    detail: 'Encargados, GPS en vivo y mensualidades',
+    Icon: House,
+  },
+  {
+    to: '/login?perfil=chofer',
+    label: 'Choferes',
+    detail: 'Recorridos, pase de lista y custodia',
+    Icon: BusFront,
+  },
+  {
+    to: '/login?perfil=admin',
+    label: 'Administración',
+    detail: 'Tu unidad, rutas, estudiantes y cobros',
+    Icon: ClipboardCheck,
+  },
+]
+
 export function Home({ portalPath }) {
   const entry = portalPath || '/login'
   const entryLabel = portalPath ? 'Ir a mi portal' : 'Iniciar sesión'
+  const [loginMenuOpen, setLoginMenuOpen] = useState(false)
+  const loginMenuRef = useRef(null)
+
+  useEffect(() => {
+    if (!loginMenuOpen) return
+    function handleOutside(event) {
+      if (loginMenuRef.current && !loginMenuRef.current.contains(event.target)) {
+        setLoginMenuOpen(false)
+      }
+    }
+    function handleKey(event) {
+      if (event.key === 'Escape') setLoginMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [loginMenuOpen])
 
   return (
     <div className="home">
@@ -84,18 +181,60 @@ export function Home({ portalPath }) {
           <nav className="home-nav" aria-label="Navegación principal">
             <a className="home-nav-link" href="#funciones">Funciones</a>
             <a className="home-nav-link" href="#portales">Portales</a>
+            <a className="home-nav-link" href="#precios">Precios</a>
             <a className="home-nav-link" href="#como-empezar">Cómo empezar</a>
             <a className="home-nav-link" href="#preguntas">Preguntas</a>
           </nav>
           <div className="home-header-actions">
             {!portalPath && (
               <Link className="button button-light home-register-btn" to="/registro">
-                Registrar encargado
+                Registro
               </Link>
             )}
-            <Link className="button button-primary" to={entry}>
-              {entryLabel}
-            </Link>
+            {portalPath ? (
+              <Link className="button button-primary" to={entry}>
+                {entryLabel}
+              </Link>
+            ) : (
+              <div className="home-login-menu" ref={loginMenuRef}>
+                <button
+                  type="button"
+                  className="button button-primary home-login-trigger"
+                  aria-expanded={loginMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setLoginMenuOpen(open => !open)}
+                >
+                  Iniciar sesión
+                  <ChevronDown
+                    size={16}
+                    aria-hidden="true"
+                    className={loginMenuOpen ? 'home-chevron-open' : ''}
+                  />
+                </button>
+                {loginMenuOpen && (
+                  <div className="home-login-dropdown" role="menu" aria-label="Iniciar sesión por perfil">
+                    <span className="home-login-dropdown-title">Selecciona tu perfil</span>
+                    {loginProfiles.map(({ to, label, detail, Icon }) => (
+                      <Link
+                        key={to}
+                        to={to}
+                        role="menuitem"
+                        className="home-login-option"
+                        onClick={() => setLoginMenuOpen(false)}
+                      >
+                        <span className="home-login-option-icon">
+                          <Icon size={18} aria-hidden="true" />
+                        </span>
+                        <span className="home-login-option-copy">
+                          <strong>{label}</strong>
+                          <small>{detail}</small>
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -112,19 +251,23 @@ export function Home({ portalPath }) {
                 Transporte estudiantil <span>claro y seguro</span> en tiempo real.
               </h1>
               <p className="home-description">
-                RutaSegura CR centraliza el seguimiento GPS en vivo, el control de abordajes con
-                custodia por PIN, la gestión de mensualidades y la protección de datos bajo la Ley
-                N.º 8968.
+                Acompaña cada recorrido escolar desde casa hasta el centro educativo con ubicación
+                GPS en vivo, confirmaciones inmediatas de abordaje y entrega, avisos de ausencia en
+                un toque y control claro de mensualidades para familias y transportistas.
               </p>
               <div className="home-hero-cta">
-                <Link className="button home-cta-primary" to={entry}>
-                  {entryLabel} <ArrowRight size={18} aria-hidden="true" />
-                </Link>
-                {!portalPath && (
-                  <Link className="button button-light home-cta-secondary" to="/registro">
-                    Crear cuenta familiar
-                  </Link>
-                )}
+                <a
+                  className="button home-cta-primary"
+                  href={whatsappUrl(
+                    'Hola, me gustaría solicitar información sobre RutaSegura CR para transporte estudiantil.'
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <MessageCircle size={18} aria-hidden="true" />
+                  Solicitar información
+                  <ArrowRight size={18} aria-hidden="true" />
+                </a>
               </div>
             </div>
 
@@ -197,6 +340,86 @@ export function Home({ portalPath }) {
                 </article>
               ))}
             </div>
+          </div>
+        </section>
+
+        <section className="home-section" id="precios" aria-labelledby="precios-titulo">
+          <div className="home-section-heading">
+            <span className="home-kicker">Planes y precios</span>
+            <h2 id="precios-titulo">Precios claros para tu servicio de transporte</h2>
+            <p>
+              RutaSegura CR se entrega como un sistema individual para cada transportista en Costa
+              Rica: inversión única de instalación con lector de huellas y una mensualidad accesible
+              para operar tu servicio día a día.
+            </p>
+          </div>
+
+          <div className="home-pricing-grid">
+            {pricingItems.map(plan => (
+              <article
+                key={plan.id}
+                className={'home-price-card' + (plan.featured ? ' home-price-card-featured' : '')}
+              >
+                <div className="home-price-head">
+                  <span className="home-price-icon">
+                    <plan.Icon size={20} aria-hidden="true" />
+                  </span>
+                  <span className="home-price-badge">{plan.badge}</span>
+                </div>
+
+                <h3>{plan.title}</h3>
+                <div className="home-price-figure">
+                  <strong>{plan.price}</strong>
+                  <span>{plan.unit}</span>
+                </div>
+                <p className="home-price-desc">{plan.description}</p>
+
+                <ul className="home-price-list">
+                  {plan.features.map(item => (
+                    <li key={item}>
+                      <CheckCircle2 size={16} aria-hidden="true" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="home-price-cta">
+                  <a
+                    className={
+                      'button ' +
+                      (plan.featured ? 'home-price-btn-featured' : 'home-cta-primary')
+                    }
+                    href={plan.ctaHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <MessageCircle size={17} aria-hidden="true" />
+                    {plan.ctaLabel}
+                    <ArrowRight size={17} aria-hidden="true" />
+                  </a>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="home-pricing-note">
+            <div>
+              <strong>¿Quieres ver una demostración antes de instalarlo en tu microbús?</strong>
+              <p>
+                Cada transportista cuenta con su propio sistema independiente. Escríbenos y
+                coordinamos una prueba guiada sin compromiso.
+              </p>
+            </div>
+            <a
+              className="button button-light home-pricing-contact"
+              href={whatsappUrl(
+                'Hola, soy transportista estudiantil y me gustaría agendar una demostración de RutaSegura CR.'
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <MessageCircle size={16} aria-hidden="true" /> Agendar demo por WhatsApp
+            </a>
           </div>
         </section>
 

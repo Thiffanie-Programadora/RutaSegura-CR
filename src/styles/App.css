@@ -215,3 +215,7 @@ tbody tr:nth-child(even) { background: #f7fafc; }
 .custody-pin-box { padding: .85rem 1rem; border-radius: 12px; background: #fcf6e6; border: 1px solid #ead8aa; text-align: center; }
 .custody-pin-box span { display: block; font-size: .8rem; color: #7c5c1c; font-weight: 600; }
 .custody-pin-box strong { display: block; margin-top: .25rem; font-family: var(--mono); font-size: 1.9rem; letter-spacing: .24em; color: var(--navy); }
+.auth-role-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin: .85rem 0 1rem; padding: .28rem; border-radius: 12px; background: #eff5f8; border: 1px solid #d9e5ed; }
+.auth-role-tab { text-align: center; padding: .48rem .4rem; border-radius: 9px; font-size: .84rem; font-weight: 700; color: var(--navy); transition: background .15s, color .15s; }
+.auth-role-tab:hover { background: #e1eef2; text-decoration: none; }
+.auth-role-tab.active { background: var(--navy); color: #fff; box-shadow: 0 4px 12px rgba(29, 62, 96, .16); }

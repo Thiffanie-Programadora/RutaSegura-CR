@@ -137,6 +137,24 @@ function RecoveryFlow({ onSuccess }) {
   )
 }
 
+const loginProfilesMeta = {
+  familia: {
+    label: 'Familiares',
+    title: 'Inicio de sesión · Familiares',
+    description: 'Ingresa con tu cuenta de encargado para ver recorridos GPS, avisos y mensualidades.',
+  },
+  chofer: {
+    label: 'Choferes',
+    title: 'Inicio de sesión · Choferes',
+    description: 'Ingresa con tu cuenta de cabina para abrir recorridos, pasar lista y confirmar entregas.',
+  },
+  admin: {
+    label: 'Administración',
+    title: 'Inicio de sesión · Administración',
+    description: 'Ingresa con tu cuenta de administración para gestionar tu microbús, rutas, estudiantes y mensualidades.',
+  },
+}
+
 export function AuthPage({ mode, onLogin }) {
   const location = useLocation()
   const navigate = useNavigate()
@@ -144,7 +162,13 @@ export function AuthPage({ mode, onLogin }) {
   const [error, setError] = useState('')
   const registration = mode === 'register'
   const recovery = mode === 'recover'
-  const title = registration ? 'Registro familiar' : recovery ? 'Recuperar acceso' : 'Iniciar sesión'
+  const requestedProfile = new URLSearchParams(location.search).get('perfil') || ''
+  const activeProfile = !registration && !recovery ? loginProfilesMeta[requestedProfile] : null
+  const title = registration
+    ? 'Registro familiar'
+    : recovery
+      ? 'Recuperar acceso'
+      : activeProfile?.title || 'Iniciar sesión'
   const { policies, loading, error: policyError } = usePolicies()
 
   async function submit(event) {
@@ -199,8 +223,21 @@ export function AuthPage({ mode, onLogin }) {
               ? 'Crea tu cuenta de padre, madre o encargado.'
               : recovery
                 ? 'Te enviaremos un código temporal de un solo uso válido por 15 minutos.'
-                : 'Ingresa tus credenciales para acceder a tu portal.'}
+                : activeProfile?.description || 'Ingresa tus credenciales para acceder a tu portal.'}
           </p>
+          {!registration && !recovery && (
+            <div className="auth-role-tabs" role="navigation" aria-label="Tipo de acceso">
+              {Object.entries(loginProfilesMeta).map(([key, item]) => (
+                <Link
+                  key={key}
+                  to={'/login?perfil=' + key}
+                  className={'auth-role-tab' + (requestedProfile === key ? ' active' : '')}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          )}
           {location.state?.registered && !registration && !recovery && (
             <Notice>Tu cuenta está lista. Inicia sesión para continuar.</Notice>
           )}
