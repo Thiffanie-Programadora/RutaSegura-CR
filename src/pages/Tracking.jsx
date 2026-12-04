@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { BellRing, CheckCircle2 } from 'lucide-react'
 import { LiveMap } from '../components/LiveMap'
-import { Notice, Panel, Table } from '../components/ui'
+import { Notice, Panel, Status, Table } from '../components/ui'
 import { api } from '../services/api'
 
 const interval = 5000
@@ -51,12 +52,44 @@ function TrackingMap({ token, path }) {
   </>
 }
 
+const arrivalMessages = {
+  llegada_recoger: '¡La microbús está llegando! Sal a entregar a tu estudiante en la parada.',
+  llegada_entregar: '¡La microbús está llegando de regreso! Sal a recoger a tu estudiante.',
+}
+
 export function FamilyTracking({ token }) {
   const { data, error } = useFeed('/operaciones/familia/recorridos', token)
+  const notifications = useFeed('/cuenta/notificaciones', token)
   const [selection, setSelection] = useState('')
+  const notifiedIds = useRef(new Set())
   const trips = [...new Map((data ?? []).map(row => [row.recorrido_id, row])).values()]
   const trip = trips.find(item => String(item.recorrido_id) === selection) ?? trips[0]
+  const recentArrivals = (notifications.data ?? []).filter(item => {
+    if (!arrivalMessages[item.tipo]) return false
+    const ageMs = (notifications.checkedAt ?? 0) - Date.parse(item.enviado_en || item.creado_en)
+    return Number.isFinite(ageMs) && ageMs >= -60_000 && ageMs <= 45 * 60_000
+  })
+
+  useEffect(() => {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+    for (const item of recentArrivals) {
+      if (notifiedIds.current.has(item.id)) continue
+      notifiedIds.current.add(item.id)
+      new Notification('RutaSegura CR · Aviso de llegada', { body: arrivalMessages[item.tipo] })
+    }
+  }, [recentArrivals])
+
   return <Panel title="Seguimiento del transporte">
+    {recentArrivals.length > 0 && (
+      <div className="arrival-banner" role="alert">
+        <BellRing size={20} aria-hidden="true" />
+        <div>
+          <strong>Aviso del chofer en tiempo real</strong>
+          <p>{arrivalMessages[recentArrivals[0].tipo]}</p>
+          <small>Enviado: {formatDate.format(new Date(recentArrivals[0].enviado_en || recentArrivals[0].creado_en))}</small>
+        </div>
+      </div>
+    )}
     {error && <Notice error>{error}</Notice>}
     {!data && !error && <Notice>Cargando recorridos…</Notice>}
     {data?.length === 0 && <p className="subtle">No hay recorridos activos vinculados a tu cuenta.</p>}
@@ -76,10 +109,38 @@ function DriverTracking({ token, trip, onClose }) {
   const [error, setError] = useState('')
   const [sharing, setSharing] = useState(false)
   const [closing, setClosing] = useState(false)
+  const [alertBusy, setAlertBusy] = useState('')
+  const [alertFeedback, setAlertFeedback] = useState(null)
+  const [manifestRefresh, reloadManifest] = useState(0)
   const stopCurrent = useRef(null)
   const tripPath = '/operaciones/chofer/recorridos/' + trip.id
+  const passengers = useFeed(tripPath + '/pasajeros', token, manifestRefresh)
 
   useEffect(() => () => stopCurrent.current?.(), [])
+
+  async function notifyArrival(student, motivo) {
+    const key = student.estudiante_id + ':' + motivo
+    setAlertBusy(key)
+    setAlertFeedback(null)
+    try {
+      await api(tripPath + '/llegada', {
+        token,
+        method: 'POST',
+        body: { estudianteId: student.estudiante_id, motivo },
+      })
+      setAlertFeedback({
+        message:
+          motivo === 'recoger'
+            ? `Aviso enviado al encargado de ${student.nombre} para que salga a entregarlo.`
+            : `Aviso enviado al encargado de ${student.nombre} para que salga a recogerlo.`,
+      })
+      reloadManifest(v => v + 1)
+    } catch (failure) {
+      setAlertFeedback({ error: true, message: failure.message })
+    } finally {
+      setAlertBusy('')
+    }
+  }
 
   function stop() {
     stopCurrent.current?.()
@@ -157,6 +218,55 @@ function DriverTracking({ token, trip, onClose }) {
           {closing ? 'Cerrando…' : 'Finalizar recorrido'}
         </button>
       </div>
+    </div>
+
+    <div className="driver-arrival-section">
+      <div className="driver-arrival-head">
+        <h3>Avisar llegada al encargado</h3>
+        <p className="subtle">
+          Cuando te acerques a la parada (250 m por GPS) la app avisa automáticamente, o puedes notificar con un toque para que salgan a entregar o recoger al estudiante.
+        </p>
+      </div>
+      {alertFeedback && <Notice error={alertFeedback.error}>{alertFeedback.message}</Notice>}
+      {passengers.data?.length > 0 ? (
+        <div className="driver-arrival-list">
+          {passengers.data.map(student => (
+            <div key={student.estudiante_id} className="driver-arrival-row">
+              <div>
+                <strong>{student.nombre}</strong>
+                <span className="subtle">
+                  Parada #{student.orden_programado}{student.parada ? ' · ' + student.parada : ''}
+                </span>
+              </div>
+              <div className="driver-arrival-actions">
+                {student.aviso_llegada && (
+                  <Status tone="teal"><CheckCircle2 size={14} aria-hidden="true" /> Aviso enviado</Status>
+                )}
+                <button
+                  type="button"
+                  className="button button-primary"
+                  disabled={Boolean(alertBusy)}
+                  onClick={() => notifyArrival(student, 'recoger')}
+                >
+                  <BellRing size={15} aria-hidden="true" />
+                  {alertBusy === student.estudiante_id + ':recoger' ? 'Avisando…' : 'Salir a entregar'}
+                </button>
+                <button
+                  type="button"
+                  className="button button-light"
+                  disabled={Boolean(alertBusy)}
+                  onClick={() => notifyArrival(student, 'entregar')}
+                >
+                  <BellRing size={15} aria-hidden="true" />
+                  {alertBusy === student.estudiante_id + ':entregar' ? 'Avisando…' : 'Salir a recoger'}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="subtle">No hay pasajeros programados en este recorrido.</p>
+      )}
     </div>
   </Panel>
 }

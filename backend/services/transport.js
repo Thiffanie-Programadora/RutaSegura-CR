@@ -1,14 +1,35 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 import { HttpError } from '../middlewares/errors.js'
 import { authTransaction, select, write } from '../models/auth.js'
+import { audit } from './accounts.js'
+import { saveAssignment, saveResource } from './administration.js'
 import { nowInSeconds } from './auth.js'
 import { queueNotification } from './governance.js'
 
 const missing = () => new HttpError(404, 'recurso_no_encontrado', 'El recurso no está disponible.')
 const conflict = message => new HttpError(409, 'estado_invalido', message)
+const forbidden = message => new HttpError(403, 'acceso_denegado', message)
 const now = () => new Date().toISOString()
 const dateCR = () => new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10)
 const isAdmin = user => Number(user.roles.includes('admin'))
+
+function metersBetween(lat1, lon1, lat2, lon2) {
+  const rad = Math.PI / 180
+  const dLat = (lat2 - lat1) * rad
+  const dLon = (lon2 - lon1) * rad
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2
+  return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+async function queueArrivalNotification(guardian, trip, studentId, motivo, tx) {
+  const tipo = motivo === 'recoger' ? 'llegada_recoger' : 'llegada_entregar'
+  const key = `llegada:${trip}:${studentId}:${motivo}`
+  const stamp = now()
+  await write(`INSERT OR IGNORE INTO notificaciones(destinatario_id,abordaje_id,solicitud_id,clave_idempotencia,tipo,estado,intentos,creado_en,enviado_en)
+    VALUES ($destinatario,NULL,NULL,$key,$tipo,'enviada',1,$stamp,$stamp)`,
+  { destinatario: guardian, key, tipo, stamp }, tx)
+  return tipo
+}
 
 export function driverRoutes(user) {
   return select(`SELECT r.id,r.codigo,r.nombre,r.jornada,m.placa,m.capacidad_max FROM rutas r JOIN microbuses m ON m.id=r.microbus_id
@@ -51,14 +72,17 @@ async function authorizedTrip(user, trip, tx, open = false) {
 
 export async function manifest(user, trip) {
   return authTransaction(async tx => {
-    await authorizedTrip(user, trip, tx)
+    const ride = await authorizedTrip(user, trip, tx)
     return select(`SELECT p.estudiante_id,p.orden_programado,e.nombre,
+      (SELECT pa.nombre FROM paradas pa WHERE pa.ruta_id=$ruta AND pa.orden=p.orden_programado LIMIT 1) AS parada,
       (SELECT group_concat(etapa) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
         AND a.estudiante_id=p.estudiante_id AND a.resultado='confirmado') AS etapas,
       (SELECT group_concat(etapa) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
-        AND a.estudiante_id=p.estudiante_id AND a.resultado='no_abordo') AS etapas_no_abordo
+        AND a.estudiante_id=p.estudiante_id AND a.resultado='no_abordo') AS etapas_no_abordo,
+      (SELECT max(n.tipo) FROM notificaciones n WHERE n.clave_idempotencia LIKE ('llegada:' || p.recorrido_id || ':' || p.estudiante_id || ':%')) AS aviso_llegada
       FROM pasajeros_recorrido p JOIN estudiantes e ON e.id=p.estudiante_id
-      WHERE p.recorrido_id=$trip AND e.anonimizado_en IS NULL ORDER BY p.orden_programado,p.estudiante_id`, { trip }, tx)
+      WHERE p.recorrido_id=$trip AND e.anonimizado_en IS NULL ORDER BY p.orden_programado,p.estudiante_id`,
+    { trip, ruta: ride.ruta_id }, tx)
   })
 }
 
@@ -97,9 +121,33 @@ export function closeTrip(user, trip) {
 
 export function saveLocation(user, trip, { latitud, longitud }) {
   return authTransaction(async tx => {
-    await authorizedTrip(user, trip, tx, true)
+    const ride = await authorizedTrip(user, trip, tx, true)
     await write('INSERT OR REPLACE INTO ubicaciones_recorrido VALUES ($trip,$now,$latitud,$longitud)',
       { trip, now: now(), latitud, longitud }, tx)
+    const stops = await select(`SELECT p.estudiante_id, e.encargado_id, r.jornada, pa.latitud, pa.longitud
+      FROM pasajeros_recorrido p
+      JOIN estudiantes e ON e.id=p.estudiante_id
+      JOIN rutas r ON r.id=$ruta
+      JOIN paradas pa ON pa.ruta_id=r.id AND pa.orden=p.orden_programado
+      WHERE p.recorrido_id=$trip AND e.anonimizado_en IS NULL AND e.encargado_id IS NOT NULL
+        AND pa.latitud IS NOT NULL AND pa.longitud IS NOT NULL`, { trip, ruta: ride.ruta_id }, tx)
+    for (const row of stops) {
+      if (metersBetween(latitud, longitud, row.latitud, row.longitud) <= 250) {
+        const motivo = row.jornada === 'tarde' ? 'entregar' : 'recoger'
+        await queueArrivalNotification(row.encargado_id, trip, row.estudiante_id, motivo, tx)
+      }
+    }
+  })
+}
+
+export function sendArrivalAlert(user, trip, { estudianteId, motivo }) {
+  return authTransaction(async tx => {
+    await authorizedTrip(user, trip, tx, true)
+    const { encargado_id: guardian } = await passenger(trip, estudianteId, tx)
+    if (!guardian) throw conflict('El estudiante no tiene un encargado activo vinculado.')
+    const tipo = await queueArrivalNotification(guardian, trip, estudianteId, motivo, tx)
+    await audit(user.id, 'aviso_llegada', 'notificaciones', `${trip}:${estudianteId}:${motivo}`, tx)
+    return { notificado: true, tipo }
   })
 }
 
@@ -214,4 +262,97 @@ export async function verifyPin(user, trip, { estudianteId: student, pin }) {
     return true
   })
   if (!accepted) throw new HttpError(403, 'pin_invalido', 'El PIN no es válido o ya venció.')
+}
+
+async function assertOwnedMicrobus(user, microbusId) {
+  if (isAdmin(user)) return
+  const [row] = await select('SELECT id FROM microbuses WHERE id=$id AND chofer_id=$chofer', { id: microbusId, chofer: user.id })
+  if (!row) throw forbidden('Solo puedes administrar las rutas de tu propia unidad.')
+}
+
+async function assertOwnedRoute(user, routeId) {
+  if (isAdmin(user)) return
+  const [row] = await select(`SELECT r.id FROM rutas r JOIN microbuses m ON m.id=r.microbus_id
+    WHERE r.id=$id AND m.chofer_id=$chofer`, { id: routeId, chofer: user.id })
+  if (!row) throw forbidden('Solo puedes modificar rutas y paradas asignadas a tu unidad.')
+}
+
+async function assertOwnedStudent(user, studentId) {
+  if (isAdmin(user)) return
+  const [row] = await select(`SELECT a.estudiante_id FROM asignaciones a
+    JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
+    WHERE a.estudiante_id=$student AND m.chofer_id=$chofer LIMIT 1`, { student: studentId, chofer: user.id })
+  if (!row) throw forbidden('Primero asigna este estudiante a una de tus rutas para gestionar su mensualidad.')
+}
+
+export async function driverWorkspace(user) {
+  const admin = isAdmin(user)
+  const params = { id: user.id, admin }
+  const [instituciones, microbuses, rutas, estudiantes, encargados, mensualidades] = await Promise.all([
+    select('SELECT id, codigo, nombre FROM instituciones ORDER BY nombre LIMIT 100'),
+    select(`SELECT m.id, m.placa, m.capacidad_max, u.nombre AS chofer FROM microbuses m
+      JOIN usuarios u ON u.id=m.chofer_id
+      WHERE (m.chofer_id=$id OR $admin=1) ORDER BY m.placa LIMIT 100`, params),
+    select(`SELECT r.id, r.codigo, r.nombre, r.jornada, r.microbus_id, m.placa,
+      (SELECT group_concat(p.nombre, ' · ' ORDER BY p.orden) FROM paradas p WHERE p.ruta_id=r.id) AS paradas
+      FROM rutas r JOIN microbuses m ON m.id=r.microbus_id
+      WHERE (m.chofer_id=$id OR $admin=1) ORDER BY r.nombre LIMIT 100`, params),
+    select(`SELECT DISTINCT e.id, e.nombre, e.encargado_id, i.nombre AS institucion, u.nombre AS encargado,
+      EXISTS(SELECT 1 FROM asignaciones a JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
+        WHERE a.estudiante_id=e.id AND (m.chofer_id=$id OR $admin=1)) AS en_mi_ruta
+      FROM estudiantes e JOIN instituciones i ON i.id=e.institucion_id JOIN usuarios u ON u.id=e.encargado_id
+      WHERE e.anonimizado_en IS NULL
+        AND ($admin=1 OR EXISTS(SELECT 1 FROM asignaciones a JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
+          WHERE a.estudiante_id=e.id AND m.chofer_id=$id)
+          OR NOT EXISTS(SELECT 1 FROM asignaciones a WHERE a.estudiante_id=e.id))
+      ORDER BY e.nombre LIMIT 100`, params),
+    select(`SELECT u.id, u.nombre, u.correo FROM usuarios u
+      JOIN usuario_rol ur ON ur.usuario_id=u.id AND ur.rol='encargado'
+      WHERE u.estado='activo' ORDER BY u.nombre LIMIT 100`),
+    select(`SELECT DISTINCT m.id, e.nombre, m.periodo, m.vence_el, m.monto_centimos, m.estado, m.folio
+      FROM estado_mensualidades m
+      JOIN estudiantes e ON e.id=m.estudiante_id
+      WHERE ($admin=1 OR EXISTS(SELECT 1 FROM asignaciones a JOIN rutas r ON r.id=a.ruta_id JOIN microbuses mb ON mb.id=r.microbus_id
+        WHERE a.estudiante_id=m.estudiante_id AND mb.chofer_id=$id))
+      ORDER BY m.periodo DESC, m.id DESC LIMIT 100`, params),
+  ])
+  return { instituciones, microbuses, rutas, estudiantes, encargados, mensualidades }
+}
+
+export function driverSaveInstitution(user, input) {
+  return saveResource(user.id, 'instituciones', input)
+}
+
+export async function driverSaveRoute(user, input) {
+  await assertOwnedMicrobus(user, input.microbus_id)
+  return saveResource(user.id, 'rutas', input)
+}
+
+export async function driverSaveStop(user, routeId, input) {
+  await assertOwnedRoute(user, routeId)
+  await write(`INSERT INTO paradas VALUES ($id,$orden,$nombre,$latitud,$longitud)
+    ON CONFLICT(ruta_id,orden) DO UPDATE SET nombre=excluded.nombre,latitud=excluded.latitud,longitud=excluded.longitud`,
+  { latitud: null, longitud: null, ...input, id: routeId })
+  await audit(user.id, 'parada_guardada', 'paradas', `${routeId}:${input.orden}`)
+}
+
+export function driverSaveStudent(user, input) {
+  return saveResource(user.id, 'estudiantes', input)
+}
+
+export async function driverSaveAssignment(user, input) {
+  await assertOwnedRoute(user, input.ruta_id)
+  return saveAssignment(user.id, input)
+}
+
+export async function driverSaveBilling(user, input) {
+  await assertOwnedStudent(user, input.estudiante_id)
+  return saveResource(user.id, 'mensualidades', input)
+}
+
+export async function driverSaveReceipt(user, input) {
+  const [bill] = await select('SELECT estudiante_id FROM mensualidades WHERE id=$id', { id: input.mensualidad_id })
+  if (!bill) throw missing()
+  await assertOwnedStudent(user, bill.estudiante_id)
+  return saveResource(user.id, 'recibos', input)
 }

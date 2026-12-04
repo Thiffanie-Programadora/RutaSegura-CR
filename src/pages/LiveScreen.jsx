@@ -86,6 +86,8 @@ export function LiveScreen({ path, token, user }) {
   if (path === '/chofer/en-ruta') return <DriverTrips token={token} />
   if (path === '/chofer/abordaje') return <DriverBoarding token={token} />
   if (path === '/chofer/custodia') return <CustodyPanel token={token} user={user} />
+  if (path === '/chofer/gestion') return <TransportSetup token={token} driver />
+  if (path === '/chofer/mensualidades') return <BillingPanel token={token} driver />
   if (path === '/chofer/mi-unidad') return <MyUnitPanel token={token} />
   if (path === '/ia/operacion') return <AiAgents token={token} user={user} mode="operacion" />
   if (path === '/ia/asistentes') return <AiAgents token={token} user={user} mode="asistentes" />

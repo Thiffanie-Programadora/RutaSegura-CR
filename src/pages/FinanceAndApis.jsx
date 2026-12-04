@@ -116,7 +116,8 @@ export function IntegrationsPanel({ token }) {
   )
 }
 
-export function BillingPanel({ token, admin = false }) {
+export function BillingPanel({ token, admin = false, driver = false }) {
+  const canManage = admin || driver
   const exchange = useExchangeRate(token)
   const [payments, setPayments] = useState(null)
   const [students, setStudents] = useState([])
@@ -129,22 +130,31 @@ export function BillingPanel({ token, admin = false }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    const path = admin ? '/operaciones/admin/pagos' : '/operaciones/familia/pagos'
-    const calls = [api(path, { token, signal: controller.signal })]
-    if (admin) calls.push(api('/operaciones/admin/estudiantes', { token, signal: controller.signal }))
+    const loader = driver
+      ? api('/operaciones/chofer/gestion', { token, signal: controller.signal }).then(workspace => ({
+          pagos: workspace.mensualidades,
+          estudiantes: workspace.estudiantes.filter(item => item.en_mi_ruta),
+        }))
+      : Promise.all([
+          api(admin ? '/operaciones/admin/pagos' : '/operaciones/familia/pagos', { token, signal: controller.signal }),
+          ...(admin ? [api('/operaciones/admin/estudiantes', { token, signal: controller.signal })] : []),
+        ]).then(([pagosRes, estRes]) => ({
+          pagos: pagosRes.registros,
+          estudiantes: estRes?.registros ?? [],
+        }))
 
-    Promise.all(calls)
-      .then(([pagosRes, estRes]) => {
+    loader
+      .then(({ pagos, estudiantes }) => {
         if (controller.signal.aborted) return
-        setPayments(pagosRes.registros)
-        if (estRes) setStudents(estRes.registros)
+        setPayments(pagos)
+        setStudents(estudiantes)
         setLoadError('')
       })
       .catch(failure => {
         if (failure.name !== 'AbortError') setLoadError(failure.message)
       })
     return () => controller.abort()
-  }, [token, admin, refreshKey])
+  }, [token, admin, driver, refreshKey])
 
   async function createBilling(event) {
     event.preventDefault()
@@ -159,7 +169,7 @@ export function BillingPanel({ token, admin = false }) {
     const monto_centimos = Math.round(Number(fields.monto_colones) * 100)
     setBillState({ busy: true })
     try {
-      await api('/admin/mensualidades', {
+      await api(driver ? '/operaciones/chofer/mensualidades' : '/admin/mensualidades', {
         token,
         method: 'POST',
         body: {
@@ -185,7 +195,7 @@ export function BillingPanel({ token, admin = false }) {
     const referencia = String(fields.referencia || '').trim()
     setReceiptState({ busy: true })
     try {
-      await api('/admin/recibos', {
+      await api(driver ? '/operaciones/chofer/recibos' : '/admin/recibos', {
         token,
         method: 'POST',
         body: {
@@ -217,7 +227,7 @@ export function BillingPanel({ token, admin = false }) {
         canRefresh={admin}
       />
 
-      {admin && (
+      {canManage && (
         <div className="form-row">
           <Panel title="Emitir nueva mensualidad">
             <form className="admin-form" onSubmit={createBilling}>
@@ -274,7 +284,7 @@ export function BillingPanel({ token, admin = false }) {
         </div>
       )}
 
-      <Panel title={admin ? 'Mensualidades registradas' : 'Historial de mensualidades'}>
+      <Panel title={canManage ? 'Mensualidades registradas' : 'Historial de mensualidades'}>
         {loadError && <Notice error>{loadError}</Notice>}
         {!payments && !loadError && <Notice>Cargando mensualidades…</Notice>}
         {payments?.length === 0 && <p className="subtle">No hay mensualidades registradas todavía.</p>}

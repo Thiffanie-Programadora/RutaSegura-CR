@@ -33,6 +33,8 @@ const requestStates = {
 
 const notificationLabels = {
   abordaje: 'Aviso de abordaje',
+  llegada_recoger: 'Llegada próxima · Salir a entregar estudiante',
+  llegada_entregar: 'Llegada próxima · Salir a recoger estudiante',
   solicitud_resuelta: 'Solicitud resuelta',
   solicitud_rechazada: 'Solicitud rechazada',
 }

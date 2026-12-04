@@ -20,6 +20,8 @@ export const pages = [
   ['/chofer/en-ruta', 'En ruta', MapPin, ['chofer']],
   ['/chofer/abordaje', 'Abordaje', ScanLine, ['chofer', 'admin']],
   ['/chofer/custodia', 'Custodia', ShieldCheck, ['chofer', 'encargado']],
+  ['/chofer/gestion', 'Mis rutas y alumnos', Route, ['chofer']],
+  ['/chofer/mensualidades', 'Mis mensualidades', CreditCard, ['chofer']],
   ['/chofer/mi-unidad', 'Mi unidad', ClipboardCheck, ['chofer', 'admin']],
   ['/familia', 'Mi familia', House, ['encargado']],
   ['/familia/ausencias', 'Ausencias', CalendarDays, ['encargado']],

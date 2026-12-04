@@ -10,7 +10,29 @@ import { listAudit, listNotifications, publishNotifications, publishPolicy, publ
 import { listAgents, runAgent, validateAgent } from '../services/agents.js'
 import { createRequest, listRequests, processSuppression, receiptStatus, reviewRequest, saveRetention } from '../services/governance.js'
 import { latestExchangeRate, refreshExchangeRate } from '../services/integrations.js'
-import { board, closeTrip, driverRoutes, driverTrips, familyTrips, issuePin, manifest, saveAbsence, saveLocation, startTrip, tripLocations, verifyPin } from '../services/transport.js'
+import {
+  board,
+  closeTrip,
+  driverRoutes,
+  driverSaveAssignment,
+  driverSaveBilling,
+  driverSaveInstitution,
+  driverSaveReceipt,
+  driverSaveRoute,
+  driverSaveStop,
+  driverSaveStudent,
+  driverTrips,
+  driverWorkspace,
+  familyTrips,
+  issuePin,
+  manifest,
+  saveAbsence,
+  saveLocation,
+  sendArrivalAlert,
+  startTrip,
+  tripLocations,
+  verifyPin,
+} from '../services/transport.js'
 import { changeName, personalData } from '../services/profile.js'
 import { select, write } from '../models/auth.js'
 
@@ -92,6 +114,26 @@ featureRouter.post(trip + '/abordajes', auth, driver, numericId,
 featureRouter.post(trip + '/custodia', auth, driver, numericId,
   body({ estudianteId: id, pin: value => typeof value === 'string' && /^\d{6}$/.test(value) }),
   json(req => verifyPin(req.user, req.resourceId, req.input), 204))
+featureRouter.post(trip + '/llegada', auth, driver, numericId,
+  body({ estudianteId: id, motivo: choice('recoger', 'entregar') }),
+  json(req => sendArrivalAlert(req.user, req.resourceId, req.input), 201))
+featureRouter.get('/operaciones/chofer/gestion', auth, driver, json(req => driverWorkspace(req.user)))
+featureRouter.post('/operaciones/chofer/instituciones', auth, driver, body(resources.instituciones),
+  json(req => driverSaveInstitution(req.user, req.input), 201))
+featureRouter.post('/operaciones/chofer/rutas', auth, driver, body(resources.rutas),
+  json(req => driverSaveRoute(req.user, req.input), 201))
+featureRouter.put('/operaciones/chofer/rutas/:id/paradas', auth, driver, numericId,
+  body({ orden: integer(1, 200), nombre: text, latitud: optional(geo(90)), longitud: optional(geo(180)) }),
+  json(req => driverSaveStop(req.user, req.resourceId, req.input), 204))
+featureRouter.post('/operaciones/chofer/estudiantes', auth, driver, body(resources.estudiantes),
+  json(req => driverSaveStudent(req.user, req.input), 201))
+featureRouter.put('/operaciones/chofer/asignaciones', auth, driver,
+  body({ ruta_id: id, estudiante_id: id, orden_parada: integer(1, 200) }),
+  json(req => driverSaveAssignment(req.user, req.input), 204))
+featureRouter.post('/operaciones/chofer/mensualidades', auth, driver, body(resources.mensualidades),
+  json(req => driverSaveBilling(req.user, req.input), 201))
+featureRouter.post('/operaciones/chofer/recibos', auth, driver, body(resources.recibos),
+  json(req => driverSaveReceipt(req.user, req.input), 201))
 featureRouter.get('/operaciones/familia/recorridos/:id/ubicaciones', auth, family, numericId,
   json(req => tripLocations(req.user, req.resourceId, true)))
 featureRouter.get('/operaciones/familia/recorridos', auth, family, json(req => familyTrips(req.user)))

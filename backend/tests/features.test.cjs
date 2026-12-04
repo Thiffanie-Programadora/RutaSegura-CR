@@ -241,3 +241,66 @@ test('la baja exige contraseña, respeta retención y genera confirmación sin m
   expect(db.prepare('SELECT count(*) AS n FROM mensualidades WHERE responsable_id=3').get().n).toBe(0)
   expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
 })
+
+test('chofer gestiona sus rutas, mensualidades y envía avisos de llegada al encargado', async () => {
+  const workspace = await call('/operaciones/chofer/gestion', 'GET', undefined, tokens[2])
+  expect(workspace.status).toBe(200)
+  expect(workspace.value.microbuses.length).toBeGreaterThan(0)
+  expect(workspace.value.rutas.length).toBeGreaterThan(0)
+  expect((await call('/operaciones/chofer/gestion', 'GET', undefined, tokens[1])).status).toBe(200)
+  const relogin = await call('/auth/login', 'POST', {
+    correo: db.prepare('SELECT correo FROM usuarios WHERE id=4').get().correo,
+    clave: 'nueva clave para pruebas',
+  })
+  expect(relogin.status).toBe(200)
+  const guardianToken = relogin.value.token
+  expect((await call('/operaciones/chofer/gestion', 'GET', undefined, guardianToken)).status).toBe(403)
+
+  const routeId = workspace.value.rutas[0].id
+  expect((await call('/operaciones/chofer/rutas/' + routeId + '/paradas', 'PUT', {
+    orden: 1, nombre: 'Parada Norte GPS', latitud: 9.935, longitud: -84.085,
+  }, tokens[2])).status).toBe(204)
+
+  const activeGuardianId = 4
+  db.exec("INSERT OR IGNORE INTO usuario_rol VALUES (4,'encargado')")
+  const createdStudent = await call('/operaciones/chofer/estudiantes', 'POST', {
+    nombre: 'Estudiante Chofer Test', encargado_id: activeGuardianId, institucion_id: 1,
+  }, tokens[2])
+  expect(createdStudent.status).toBe(201)
+  expect((await call('/operaciones/chofer/asignaciones', 'PUT', {
+    ruta_id: routeId, estudiante_id: createdStudent.value.id, orden_parada: 1,
+  }, tokens[2])).status).toBe(204)
+
+  const bill = await call('/operaciones/chofer/mensualidades', 'POST', {
+    estudiante_id: createdStudent.value.id,
+    responsable_id: activeGuardianId,
+    periodo: '2026-12-01',
+    vence_el: '2026-12-10',
+    monto_centimos: 3500000,
+  }, tokens[2])
+  expect(bill.status).toBe(201)
+
+  const receipt = await call('/operaciones/chofer/recibos', 'POST', {
+    mensualidad_id: bill.value.id,
+    folio: 'CHOFER-REC-001',
+    pagado_en: new Date().toISOString(),
+  }, tokens[2])
+  expect(receipt.status).toBe(201)
+
+  const started = await call('/operaciones/chofer/recorridos', 'POST', { rutaId: routeId }, tokens[2])
+  expect(started.status).toBe(201)
+  expect((await call('/operaciones/chofer/recorridos/' + started.value.id + '/ubicacion', 'POST', {
+    latitud: 9.935, longitud: -84.085,
+  }, tokens[2])).status).toBe(204)
+  const alert = await call('/operaciones/chofer/recorridos/' + started.value.id + '/llegada', 'POST', {
+    estudianteId: createdStudent.value.id,
+    motivo: 'entregar',
+  }, tokens[2])
+  expect(alert.status).toBe(201)
+  expect(alert.value.tipo).toBe('llegada_entregar')
+
+  const notifs = await call('/cuenta/notificaciones', 'GET', undefined, guardianToken)
+  expect(notifs.value.some(item => item.tipo === 'llegada_recoger')).toBe(true)
+  expect(notifs.value.some(item => item.tipo === 'llegada_entregar')).toBe(true)
+  expect((await call('/operaciones/chofer/recorridos/' + started.value.id + '/cierre', 'POST', {}, tokens[2])).status).toBe(204)
+})

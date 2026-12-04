@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Notice, Panel } from '../components/ui'
+import { Notice, Panel, Table } from '../components/ui'
 import { api } from '../services/api'
 
 const sources = {
@@ -10,11 +10,11 @@ const sources = {
   students: '/operaciones/admin/estudiantes',
 }
 
-const field = (name, label, type = 'text', limit) => ({ name, label, type, limit })
+const field = (name, label, type = 'text', limit, optional = false) => ({ name, label, type, limit, optional })
 const select = (name, label, source) => ({ name, label, source })
 const choice = (id, label) => ({ id, label })
 
-const forms = [
+const adminForms = [
   { title: 'Institución educativa', path: '/admin/instituciones',
     fields: [field('codigo', 'Código'), field('nombre', 'Nombre')] },
   { title: 'Microbús', path: '/admin/microbuses',
@@ -23,7 +23,13 @@ const forms = [
     fields: [field('codigo', 'Código'), field('nombre', 'Nombre'), select('microbus_id', 'Microbús', 'vehicles'),
       select('jornada', 'Jornada', 'shifts')] },
   { title: 'Parada', path: '/admin/rutas', routeStop: true, method: 'PUT',
-    fields: [select('ruta_id', 'Ruta', 'routes'), field('orden', 'Orden de la parada', 'number', 200), field('nombre', 'Nombre de la parada')] },
+    fields: [
+      select('ruta_id', 'Ruta', 'routes'),
+      field('orden', 'Orden de la parada', 'number', 200),
+      field('nombre', 'Nombre de la parada'),
+      field('latitud', 'Latitud GPS (opcional)', 'decimal', 90, true),
+      field('longitud', 'Longitud GPS (opcional)', 'decimal', 180, true),
+    ] },
   { title: 'Estudiante', path: '/admin/estudiantes',
     fields: [field('nombre', 'Nombre'), select('encargado_id', 'Encargado', 'guardians'),
       select('institucion_id', 'Institución', 'institutions')] },
@@ -31,6 +37,10 @@ const forms = [
     fields: [select('ruta_id', 'Ruta', 'routes'), select('estudiante_id', 'Estudiante', 'students'),
       field('orden_parada', 'Orden de la parada asignada', 'number', 200)] },
 ]
+
+const driverForms = adminForms
+  .filter(spec => spec.path !== '/admin/microbuses')
+  .map(spec => ({ ...spec, path: spec.path.replace('/admin/', '/operaciones/chofer/') }))
 
 function SetupForm({ spec, options, token, onSave }) {
   const [state, setState] = useState({})
@@ -40,10 +50,17 @@ function SetupForm({ spec, options, token, onSave }) {
     event.preventDefault()
     const form = event.currentTarget
     const values = new FormData(form)
-    const body = Object.fromEntries(spec.fields.map(item => {
-      const value = values.get(item.name)
-      return [item.name, item.type === 'number' || (item.source && item.source !== 'shifts') ? Number(value) : value.trim()]
-    }))
+    const body = {}
+    for (const item of spec.fields) {
+      const raw = values.get(item.name)
+      const trimmed = typeof raw === 'string' ? raw.trim() : raw
+      if (item.optional && (trimmed === '' || trimmed == null)) continue
+      if (item.type === 'number' || item.type === 'decimal' || (item.source && item.source !== 'shifts')) {
+        body[item.name] = Number(trimmed)
+      } else {
+        body[item.name] = trimmed
+      }
+    }
     const path = spec.routeStop ? spec.path + '/' + body.ruta_id + '/paradas' : spec.path
     if (spec.routeStop) delete body.ruta_id
     setState({ busy: true })
@@ -64,8 +81,17 @@ function SetupForm({ spec, options, token, onSave }) {
           {item.source ? <select name={item.name} required defaultValue="" disabled={state.busy}>
             <option value="" disabled>{options[item.source].length ? 'Selecciona una opción' : 'Sin registros disponibles'}</option>
             {options[item.source].map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select> : <input name={item.name} required type={item.type} disabled={state.busy}
-            min={item.type === 'number' ? 1 : undefined} max={item.limit} maxLength={item.type === 'text' ? 120 : undefined} />}
+          </select> : <input
+            name={item.name}
+            required={!item.optional}
+            type={item.type === 'decimal' ? 'number' : item.type}
+            step={item.type === 'decimal' ? 'any' : undefined}
+            disabled={state.busy}
+            min={item.type === 'number' ? 1 : item.type === 'decimal' ? -item.limit : undefined}
+            max={item.limit}
+            maxLength={item.type === 'text' ? 120 : undefined}
+            placeholder={item.type === 'decimal' ? (item.name === 'latitud' ? 'Ej. 9.9333' : 'Ej. -84.0833') : undefined}
+          />}
         </label>)}
       </div>
       {state.error && <Notice error>{state.error}</Notice>}
@@ -77,40 +103,72 @@ function SetupForm({ spec, options, token, onSave }) {
   </Panel>
 }
 
-export function TransportSetup({ token }) {
+export function TransportSetup({ token, driver = false }) {
   const [state, setState] = useState({})
   const [refresh, reload] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all(Object.entries(sources).map(async ([key, path]) => {
-      const data = await api(path, { token, signal: controller.signal })
-      return [key, data.registros ?? data]
-    })).then(rows => {
-      if (!controller.signal.aborted) setState({ data: Object.fromEntries(rows) })
+    const loader = driver
+      ? api('/operaciones/chofer/gestion', { token, signal: controller.signal }).then(workspace => ({
+          accounts: [],
+          guardians: workspace.encargados,
+          institutions: workspace.instituciones,
+          vehicles: workspace.microbuses,
+          routes: workspace.rutas,
+          students: workspace.estudiantes,
+        }))
+      : Promise.all(Object.entries(sources).map(async ([key, path]) => {
+          const data = await api(path, { token, signal: controller.signal })
+          return [key, data.registros ?? data]
+        })).then(rows => Object.fromEntries(rows))
+
+    loader.then(loaded => {
+      if (!controller.signal.aborted) setState({ data: loaded })
     }).catch(error => {
       if (!controller.signal.aborted) setState(current => ({ ...current, error: error.message }))
     })
     return () => controller.abort()
-  }, [token, refresh])
+  }, [token, driver, refresh])
 
   const data = state.data
-  const accountOptions = role => data.accounts.filter(account =>
+  const accountOptions = role => (data.accounts ?? []).filter(account =>
     account.estado === 'activo' && account.roles?.split(',').includes(role))
     .map(account => choice(account.id, account.nombre + ' · ' + account.correo))
   const options = data && {
     drivers: accountOptions('chofer'),
-    guardians: accountOptions('encargado'),
+    guardians: driver
+      ? (data.guardians ?? []).map(account => choice(account.id, account.nombre + ' · ' + account.correo))
+      : accountOptions('encargado'),
     institutions: data.institutions.map(row => choice(row.id, row.nombre)),
     vehicles: data.vehicles.map(row => choice(row.id, row.placa)),
     routes: data.routes.map(row => choice(row.id, row.nombre)),
     students: data.students.map(row => choice(row.id, row.nombre)),
     shifts: [choice('manana', 'Mañana'), choice('tarde', 'Tarde')],
   }
-  return <>
+  const activeForms = driver ? driverForms : adminForms
+
+  return <div className="gov-layout">
     {state.error && <Notice error>{state.error}</Notice>}
     {!data && !state.error && <Notice>Cargando configuración…</Notice>}
-    {options && forms.map(spec => <SetupForm key={spec.title} spec={spec} options={options}
+    {driver && data && (
+      <Panel title="Resumen de mis rutas y estudiantes">
+        <p className="subtle">
+          Aquí administras tu propio servicio de transporte: rutas, paradas (con coordenadas opcionales para aviso automático de llegada), estudiantes y asignaciones.
+        </p>
+        {data.routes.length > 0 ? (
+          <div className="top-gap">
+            <Table
+              headers={['Ruta', 'Jornada', 'Unidad', 'Paradas']}
+              rows={data.routes.map(r => [r.id, r.nombre, r.jornada === 'manana' ? 'Mañana' : 'Tarde', r.placa, r.paradas || 'Sin paradas'])}
+            />
+          </div>
+        ) : (
+          <p className="subtle top-gap">Todavía no has registrado rutas para tu unidad.</p>
+        )}
+      </Panel>
+    )}
+    {options && activeForms.map(spec => <SetupForm key={spec.title} spec={spec} options={options}
       token={token} onSave={() => reload(value => value + 1)} />)}
-  </>
+  </div>
 }

@@ -219,3 +219,14 @@ tbody tr:nth-child(even) { background: #f7fafc; }
 .auth-role-tab { text-align: center; padding: .48rem .4rem; border-radius: 9px; font-size: .84rem; font-weight: 700; color: var(--navy); transition: background .15s, color .15s; }
 .auth-role-tab:hover { background: #e1eef2; text-decoration: none; }
 .auth-role-tab.active { background: var(--navy); color: #fff; box-shadow: 0 4px 12px rgba(29, 62, 96, .16); }
+.arrival-banner { display: flex; align-items: flex-start; gap: .85rem; padding: 1rem 1.15rem; margin-bottom: 1rem; border-radius: 14px; background: linear-gradient(135deg, #16304c 0%, #006978 100%); color: #fff; border-left: 4px solid var(--gold); box-shadow: 0 12px 28px rgba(22, 48, 76, .2); }
+.arrival-banner svg { color: #f6dd9f; flex-shrink: 0; margin-top: .15rem; }
+.arrival-banner strong { display: block; font-size: .96rem; color: #f6dd9f; }
+.arrival-banner p { margin: .2rem 0 .25rem; color: #fff; font-weight: 600; }
+.arrival-banner small { color: #cce3ee; font-size: .8rem; }
+.driver-arrival-section { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); display: grid; gap: .9rem; }
+.driver-arrival-head h3 { font-size: 1.02rem; color: var(--navy); margin-bottom: .25rem; }
+.driver-arrival-list { display: grid; gap: .7rem; }
+.driver-arrival-row { display: flex; align-items: center; justify-content: space-between; gap: .85rem; flex-wrap: wrap; padding: .85rem 1rem; border-radius: 12px; background: #f6f9fb; border: 1px solid #dfe8ef; }
+.driver-arrival-row strong { display: block; color: var(--navy); }
+.driver-arrival-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }

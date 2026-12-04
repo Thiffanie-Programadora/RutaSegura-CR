@@ -141,17 +141,17 @@ const loginProfilesMeta = {
   familia: {
     label: 'Familiares',
     title: 'Inicio de sesión · Familiares',
-    description: 'Ingresa con tu cuenta de encargado para ver recorridos GPS, avisos y mensualidades.',
+    description: 'Ingresa con tu cuenta de encargado para recibir avisos de llegada, ver el GPS en vivo y consultar mensualidades.',
   },
   chofer: {
     label: 'Choferes',
     title: 'Inicio de sesión · Choferes',
-    description: 'Ingresa con tu cuenta de cabina para abrir recorridos, pasar lista y confirmar entregas.',
+    description: 'Ingresa a tu panel de transportista para controlar tus rutas, estudiantes, mensualidades, recorridos y avisos de llegada.',
   },
   admin: {
     label: 'Administración',
     title: 'Inicio de sesión · Administración',
-    description: 'Ingresa con tu cuenta de administración para gestionar tu microbús, rutas, estudiantes y mensualidades.',
+    description: 'Acceso administrativo del sistema para supervisión general, cuentas, políticas, mantenimiento y soporte.',
   },
 }
 
