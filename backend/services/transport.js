@@ -11,7 +11,7 @@ const dateCR = () => new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 
 const isAdmin = user => Number(user.roles.includes('admin'))
 
 export function driverRoutes(user) {
-  return select(`SELECT r.id,r.nombre,r.jornada,m.placa FROM rutas r JOIN microbuses m ON m.id=r.microbus_id
+  return select(`SELECT r.id,r.codigo,r.nombre,r.jornada,m.placa,m.capacidad_max FROM rutas r JOIN microbuses m ON m.id=r.microbus_id
     JOIN usuarios u ON u.id=m.chofer_id JOIN usuario_rol ur ON ur.usuario_id=u.id AND ur.rol='chofer'
     WHERE u.estado='activo' AND (m.chofer_id=$id OR $admin=1)
     ORDER BY r.nombre,r.id LIMIT 100`, { id: user.id, admin: isAdmin(user) })
@@ -104,7 +104,7 @@ export function saveLocation(user, trip, { latitud, longitud }) {
 }
 
 export function familyTrips(user) {
-  return select(`SELECT p.recorrido_id,p.estudiante_id,r.nombre AS ruta,r.jornada,c.fecha,
+  return select(`SELECT p.recorrido_id,p.estudiante_id,e.nombre AS estudiante,r.nombre AS ruta,r.jornada,c.fecha,
     l.latitud,l.longitud,l.capturado_en FROM pasajeros_recorrido p
     JOIN estudiantes e ON e.id=p.estudiante_id JOIN recorridos c ON c.id=p.recorrido_id
     JOIN rutas r ON r.id=c.ruta_id LEFT JOIN ubicaciones_recorrido l
