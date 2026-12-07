@@ -1,10 +1,10 @@
 # Automatizaciones de RutaSegura CR
 
-Importa los tres archivos JSON en n8n. En cada nodo **Ejecutar proceso** selecciona una credencial genérica **Header Auth** con nombre `Authorization` y valor `Bearer VALOR_DE_N8N_API_SECRET`. El secreto debe coincidir con el del backend y tener al menos 32 bytes. Ajusta la URL del nodo a una dirección del backend accesible para n8n. El valor exportado supone que ambos procesos se ejecutan en el mismo equipo. Si n8n está en un contenedor, usa la dirección accesible desde el contenedor. Activa cada workflow después de probarlo manualmente.
+Importa los cuatro archivos JSON en n8n. En cada nodo **Ejecutar proceso** de `WF-01` a `WF-03` selecciona una credencial genérica **Header Auth** con nombre `Authorization` y valor `Bearer VALOR_DE_N8N_API_SECRET`. El secreto debe coincidir con el del backend y tener al menos 32 bytes. Ajusta la URL del nodo a una dirección del backend accesible para n8n. El valor exportado supone que ambos procesos se ejecutan en el mismo equipo. Si n8n está en un contenedor, usa la dirección accesible desde el contenedor. Activa cada workflow después de probarlo manualmente.
 
-En Windows, inicia el editor local con `n8n.cmd start` en una terminal aparte. Abre [el editor local](http://localhost:5678), selecciona el workflow y usa **Execute workflow** con el disparador **Prueba manual**. Mant?n tambi?n el backend en ejecuci?n.
+En Windows, inicia el editor local con `n8n.cmd start` en una terminal aparte. Abre [el editor local](http://localhost:5678), selecciona el workflow y usa **Execute workflow** con el disparador **Prueba manual**. Mantén también el backend en ejecución.
 
-Si aparece HTTP 503 con `automatizacion_no_disponible`, configura `N8N_API_SECRET` en `backend/.env` y reinicia el backend. HTTP 401 indica que falta la credencial **Header Auth** o que su valor no coincide. Si aparece `ECONNREFUSED`, verifica que la URL del nodo apunte al backend en ejecuci?n.
+Si aparece HTTP 503 con `automatizacion_no_disponible`, configura `N8N_API_SECRET` en `backend/.env` y reinicia el backend. HTTP 401 indica que falta la credencial **Header Auth** o que su valor no coincide. Si aparece `ECONNREFUSED`, verifica que la URL del nodo apunte al backend en ejecución.
 
 | Exportación | Disparador | Proceso |
 | --- | --- | --- |

@@ -55,7 +55,7 @@ Para iniciar sesión, envía correo y clave como JSON. En las rutas protegidas, 
 1. Copia `.env.example` a `.env` si aún no tienes uno. Configura `JWT_SECRET`, `CUSTODY_SECRET` y `N8N_API_SECRET` como secretos independientes de al menos 32 bytes. El servidor local escucha en `127.0.0.1`.
 2. Ejecuta `npm --prefix backend run db:migrate`. Configura temporalmente `ADMIN_NAME`, `ADMIN_EMAIL` y `ADMIN_PASSWORD` y ejecuta `npm --prefix backend run admin:crear` para crear el primer administrador activo. Retira esas variables después.
 3. Ejecuta `npm --prefix backend start`. En una base nueva, inicia sesión como administrador y publica la política y los términos desde la API antes de habilitar el registro público. Usa los [borradores del operador](POLITICAS.md) como punto de partida. Para conceder otro rol, registra la cuenta y actualiza sus roles desde la API de administración.
-4. Configura las variables de IA y correo que vayas a utilizar. Importa y configura los [tres workflows de n8n](../n8n/README.md).
+4. Configura las variables de IA y correo que vayas a utilizar. Importa y configura los [cuatro workflows de n8n](../n8n/README.md).
 
 Ejemplo de solicitud autenticada en PowerShell. Define `$token` con el token obtenido en `POST /api/auth/login`.
 
