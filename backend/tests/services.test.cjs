@@ -1,0 +1,76 @@
+const { mkdtempSync, rmSync } = require('node:fs')
+const { tmpdir } = require('node:os')
+const { join } = require('node:path')
+
+jest.setTimeout(20000)
+
+let dir, sequelize, integrations, agents, administration
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'ruta-services-'))
+  process.env.DATABASE_PATH = join(dir, 'test.sqlite')
+  const { initializeDatabase } = await import('../config/bootstrap.js')
+  initializeDatabase({ demo: true })
+  ;({ sequelize } = await import('../config/database.js'))
+  integrations = await import('../services/integrations.js')
+  agents = await import('../services/agents.js')
+  administration = await import('../services/administration.js')
+})
+
+afterAll(async () => {
+  await sequelize?.close()
+  if (dir) rmSync(dir, { recursive: true, force: true })
+})
+
+test('sanitizeNote elimina correos electrónicos y cédulas antes de enviar contexto a la IA', () => {
+  const cleaned = agents.sanitizeNote('Contactar a ana@correo.cr con cédula 1-2345-6789 o 3101123456')
+  expect(cleaned).not.toContain('ana@correo.cr')
+  expect(cleaned).not.toContain('1-2345-6789')
+  expect(cleaned).not.toContain('3101123456')
+  expect(agents.sanitizeNote('   ')).toBeUndefined()
+})
+
+test('refreshHaciendaRate consulta tipo de cambio oficial CR, guarda en tipos_cambio y usa caché ante fallo', async () => {
+  const mockHacienda = jest.fn(async () => new Response(JSON.stringify({
+    compra: { fecha: '2026-12-07 00:00:00', valor: 502.15 },
+    venta: { fecha: '2026-12-07 00:00:00', valor: 511.45 },
+  })))
+  const rate = await integrations.refreshHaciendaRate(mockHacienda)
+  expect(mockHacienda.mock.calls[0][0]).toContain('api.hacienda.go.cr/indicadores/tc/dolar')
+  expect(rate.compra).toBeCloseTo(502.15, 2)
+  expect(rate.venta).toBeCloseTo(511.45, 2)
+
+  // Ante fallo externo, devuelve el último valor válido guardado
+  const cached = await integrations.refreshHaciendaRate(async () => new Response('{}', { status: 500 }))
+  expect(cached.venta).toBeCloseTo(511.45, 2)
+
+  const logs = await integrations.listIntegrationLogs()
+  expect(logs.some(item => item.integracion === 'hacienda' && item.estado === 'ok')).toBe(true)
+})
+
+test('lookupHaciendaTaxpayer valida formato de cédula CR y devuelve datos estructurados', async () => {
+  await expect(integrations.lookupHaciendaTaxpayer('abc')).rejects.toMatchObject({ status: 400 })
+
+  const mockTaxpayer = jest.fn(async () => new Response(JSON.stringify({
+    nombre: 'TRANSPORTES DEMO CR S.A.',
+    tipoIdentificacion: '02',
+    regimen: { descripcion: 'Régimen Tradicional' },
+    situacion: { estado: 'Inscrito', moroso: 'NO', omiso: 'NO', administracionTributaria: 'San José Este' },
+    actividades: [{ codigo: '602101', descripcion: 'Transporte estudiantil', estado: 'A' }],
+  })))
+  const result = await integrations.lookupHaciendaTaxpayer('3-101-123456', mockTaxpayer)
+  expect(result.identificacion).toBe('3101123456')
+  expect(result.nombre).toBe('TRANSPORTES DEMO CR S.A.')
+  expect(result.situacion.moroso).toBe('NO')
+  expect(result.actividades).toHaveLength(1)
+})
+
+test('administration soporta ciclo CRUD completo (crear, actualizar y eliminar) con bitácora', async () => {
+  const created = await administration.saveResource(1, 'instituciones', { codigo: 'ESC-99', nombre: 'Escuela Prueba CRUD' })
+  expect(created.id).toBeGreaterThan(0)
+  const updated = await administration.saveResource(1, 'instituciones', { codigo: 'ESC-99', nombre: 'Escuela Actualizada' }, created.id)
+  expect(updated.nombre).toBe('Escuela Actualizada')
+  await administration.deleteResource(1, 'instituciones', created.id)
+  const audit = await administration.listAudit()
+  expect(audit.some(row => row.accion === 'registro_eliminado' && row.recurso === 'instituciones')).toBe(true)
+})

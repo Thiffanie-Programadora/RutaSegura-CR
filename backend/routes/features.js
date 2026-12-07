@@ -6,13 +6,25 @@ import { HttpError } from '../middlewares/errors.js'
 import { body, choice, date, email, integer, numericId, optional, password, string } from '../middlewares/input.js'
 import { limitAuthAttempts, limitAgentCalls, limitSensitiveAttempts } from '../middlewares/rate-limit.js'
 import { listUsers, requestReset, resetPassword, updateRoles } from '../services/accounts.js'
-import { listAudit, listNotifications, publishNotifications, publishPolicy, publishRag, saveAssignment, saveResource } from '../services/administration.js'
-import { listAgents, runAgent, validateAgent } from '../services/agents.js'
+import { deleteAssignment, deleteResource, deleteStop, listAudit, listNotifications, publishNotifications, publishPolicy, publishRag, saveAssignment, saveResource } from '../services/administration.js'
+import { listAgentExecutions, listAgents, runAgent, validateAgent } from '../services/agents.js'
 import { createRequest, listRequests, processSuppression, receiptStatus, reviewRequest, saveRetention } from '../services/governance.js'
-import { latestExchangeRate, refreshExchangeRate } from '../services/integrations.js'
+import {
+  latestExchangeRate,
+  latestHaciendaRate,
+  listIntegrationLogs,
+  lookupHaciendaTaxpayer,
+  refreshExchangeRate,
+  refreshHaciendaRate,
+} from '../services/integrations.js'
 import {
   board,
   closeTrip,
+  driverDeleteAssignment,
+  driverDeleteBilling,
+  driverDeleteRoute,
+  driverDeleteStop,
+  driverDeleteStudent,
   driverRoutes,
   driverSaveAssignment,
   driverSaveBilling,
@@ -22,6 +34,8 @@ import {
   driverSaveStop,
   driverSaveStudent,
   driverTrips,
+  driverUpdateRoute,
+  driverUpdateStudent,
   driverWorkspace,
   familyTrips,
   issuePin,
@@ -73,6 +87,8 @@ for (const [resource, fields] of Object.entries(resources)) {
   if (resource !== 'recibos') {
     featureRouter.put('/admin/' + resource + '/:id', auth, admin, numericId, body(fields),
       json(req => saveResource(req.user.id, resource, req.input, req.resourceId)))
+    featureRouter.delete('/admin/' + resource + '/:id', auth, admin, numericId,
+      json(req => deleteResource(req.user.id, resource, req.resourceId), 204))
   }
 }
 featureRouter.get('/admin/instituciones', auth, admin, json(() => select('SELECT * FROM instituciones ORDER BY nombre LIMIT 100')))
@@ -83,9 +99,18 @@ featureRouter.put('/admin/rutas/:id/paradas', auth, admin, numericId,
   json(req => write(`INSERT INTO paradas VALUES ($id,$orden,$nombre,$latitud,$longitud)
     ON CONFLICT(ruta_id,orden) DO UPDATE SET nombre=excluded.nombre,latitud=excluded.latitud,longitud=excluded.longitud`,
   { latitud: null, longitud: null, ...req.input, id: req.resourceId }), 204))
+featureRouter.delete('/admin/rutas/:id/paradas/:orden', auth, admin, numericId,
+  json(req => {
+    const orden = Number(req.params.orden)
+    if (!Number.isSafeInteger(orden) || orden < 1 || orden > 200) throw new HttpError(400, 'datos_invalidos', 'Orden de parada inválido.')
+    return deleteStop(req.user.id, req.resourceId, orden)
+  }, 204))
 featureRouter.put('/admin/asignaciones', auth, admin,
   body({ ruta_id: id, estudiante_id: id, orden_parada: integer(1, 200) }),
   json(req => saveAssignment(req.user.id, req.input), 204))
+featureRouter.delete('/admin/asignaciones', auth, admin,
+  body({ ruta_id: id, estudiante_id: id }),
+  json(req => deleteAssignment(req.user.id, req.input), 204))
 featureRouter.post('/admin/politicas', auth, admin,
   body({ tipo: choice('privacidad', 'terminos'), version: text, contenido: string(20, 12000) }),
   json(req => publishPolicy(req.user.id, req.input), 201))
@@ -95,9 +120,14 @@ featureRouter.post('/admin/fuentes-ia', auth, admin,
   json(req => publishRag(req.user.id, req.input), 201))
 
 featureRouter.get('/ia', auth, json(req => listAgents(req.user.id)))
+featureRouter.get('/ia/historial', auth, json(req => listAgentExecutions(req.user)))
 featureRouter.post('/ia/:codigo', auth, limitAgentCalls, validateAgent, json(req => runAgent(req.params.codigo, req.user, req.input)))
 featureRouter.get('/integraciones/tipo-cambio', auth, json(async () => await latestExchangeRate() ?? await refreshExchangeRate()))
 featureRouter.post('/integraciones/tipo-cambio', auth, admin, json(() => refreshExchangeRate()))
+featureRouter.get('/integraciones/hacienda/tipo-cambio', auth, json(async () => await latestHaciendaRate() ?? await refreshHaciendaRate()))
+featureRouter.post('/integraciones/hacienda/tipo-cambio', auth, admin, json(() => refreshHaciendaRate()))
+featureRouter.get('/integraciones/hacienda/contribuyente/:cedula', auth, driver, json(req => lookupHaciendaTaxpayer(req.params.cedula)))
+featureRouter.get('/integraciones/historial', auth, audit, json(listIntegrationLogs))
 
 featureRouter.get('/operaciones/chofer/rutas', auth, driver, json(req => driverRoutes(req.user)))
 featureRouter.get('/operaciones/chofer/recorridos', auth, driver, json(req => driverTrips(req.user)))
@@ -122,16 +152,35 @@ featureRouter.post('/operaciones/chofer/instituciones', auth, driver, body(resou
   json(req => driverSaveInstitution(req.user, req.input), 201))
 featureRouter.post('/operaciones/chofer/rutas', auth, driver, body(resources.rutas),
   json(req => driverSaveRoute(req.user, req.input), 201))
+featureRouter.put('/operaciones/chofer/rutas/:id', auth, driver, numericId, body(resources.rutas),
+  json(req => driverUpdateRoute(req.user, req.resourceId, req.input)))
+featureRouter.delete('/operaciones/chofer/rutas/:id', auth, driver, numericId,
+  json(req => driverDeleteRoute(req.user, req.resourceId), 204))
 featureRouter.put('/operaciones/chofer/rutas/:id/paradas', auth, driver, numericId,
   body({ orden: integer(1, 200), nombre: text, latitud: optional(geo(90)), longitud: optional(geo(180)) }),
   json(req => driverSaveStop(req.user, req.resourceId, req.input), 204))
+featureRouter.delete('/operaciones/chofer/rutas/:id/paradas/:orden', auth, driver, numericId,
+  json(req => {
+    const orden = Number(req.params.orden)
+    if (!Number.isSafeInteger(orden) || orden < 1 || orden > 200) throw new HttpError(400, 'datos_invalidos', 'Orden de parada inválido.')
+    return driverDeleteStop(req.user, req.resourceId, orden)
+  }, 204))
 featureRouter.post('/operaciones/chofer/estudiantes', auth, driver, body(resources.estudiantes),
   json(req => driverSaveStudent(req.user, req.input), 201))
+featureRouter.put('/operaciones/chofer/estudiantes/:id', auth, driver, numericId, body(resources.estudiantes),
+  json(req => driverUpdateStudent(req.user, req.resourceId, req.input)))
+featureRouter.delete('/operaciones/chofer/estudiantes/:id', auth, driver, numericId,
+  json(req => driverDeleteStudent(req.user, req.resourceId), 204))
 featureRouter.put('/operaciones/chofer/asignaciones', auth, driver,
   body({ ruta_id: id, estudiante_id: id, orden_parada: integer(1, 200) }),
   json(req => driverSaveAssignment(req.user, req.input), 204))
+featureRouter.delete('/operaciones/chofer/asignaciones', auth, driver,
+  body({ ruta_id: id, estudiante_id: id }),
+  json(req => driverDeleteAssignment(req.user, req.input), 204))
 featureRouter.post('/operaciones/chofer/mensualidades', auth, driver, body(resources.mensualidades),
   json(req => driverSaveBilling(req.user, req.input), 201))
+featureRouter.delete('/operaciones/chofer/mensualidades/:id', auth, driver, numericId,
+  json(req => driverDeleteBilling(req.user, req.resourceId), 204))
 featureRouter.post('/operaciones/chofer/recibos', auth, driver, body(resources.recibos),
   json(req => driverSaveReceipt(req.user, req.input), 201))
 featureRouter.get('/operaciones/familia/recorridos/:id/ubicaciones', auth, family, numericId,

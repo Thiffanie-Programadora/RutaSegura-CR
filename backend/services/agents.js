@@ -1,28 +1,55 @@
 import { HttpError } from '../middlewares/errors.js'
-import { choice, integer, parse, string } from '../middlewares/input.js'
+import { choice, integer, optional, parse, string } from '../middlewares/input.js'
 import { authTransaction, select, write } from '../models/auth.js'
 import { requestJson } from './integrations.js'
 
 const number = integer(0, 100000000)
 const count = integer(0, 200)
-const field = (test, tipo, opciones) => ({ test, tipo, opciones })
+const field = (test, tipo, opciones, opcional = false) => ({ test, tipo, opciones, opcional })
 const options = (...values) => field(choice(...values), 'opcion', values)
 const quantity = test => field(test, 'entero')
 const question = field(string(3, 300), 'texto')
+const note = field(optional(string(1, 240)), 'texto', undefined, true)
+
+export function sanitizeNote(value) {
+  if (typeof value !== 'string') return undefined
+  const clean = value
+    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[correo omitido]')
+    .replace(/\b\d{1}-?\d{4}-?\d{4}\b/g, '[id omitido]')
+    .replace(/\b\d{8,12}\b/g, '[dato omitido]')
+    .trim()
+  return clean || undefined
+}
 
 const agents = {
   ruta_optima: {
-    fields: { pasajeros: quantity(count), capacidad: quantity(integer(1, 50)), paradas: quantity(count) },
+    fields: { pasajeros: quantity(count), capacidad: quantity(integer(1, 50)), paradas: quantity(count), nota: note },
     task: 'Sugiere priorización operativa de paradas y capacidad. No inventes calles ni horarios.',
-    context: async input => ({ ...input, cuposLibres: input.capacidad - input.pasajeros }),
+    context: async input => ({
+      pasajeros: input.pasajeros,
+      capacidad: input.capacidad,
+      paradas: input.paradas,
+      cuposLibres: input.capacidad - input.pasajeros,
+      ...(sanitizeNote(input.nota) && { nota: sanitizeNote(input.nota) }),
+    }),
   },
   aviso_familia: {
-    fields: { evento: options('retraso', 'cambio_parada', 'confirmacion'), minutos: quantity(integer(0, 180)) },
+    fields: { evento: options('retraso', 'cambio_parada', 'confirmacion'), minutos: quantity(integer(0, 180)), nota: note },
     task: 'Redacta un aviso breve para familias a partir del evento. No inventes nombres ni ubicaciones.',
+    context: input => ({
+      evento: input.evento,
+      minutos: input.minutos,
+      ...(sanitizeNote(input.nota) && { nota: sanitizeNote(input.nota) }),
+    }),
   },
   cobro_amable: {
-    fields: { estado: options('pendiente', 'moroso'), montoCentimos: quantity(number) },
+    fields: { estado: options('pendiente', 'moroso'), montoCentimos: quantity(number), nota: note },
     task: 'Redacta un recordatorio cordial en colones. No inventes fechas ni medios de pago.',
+    context: input => ({
+      estado: input.estado,
+      montoCentimos: input.montoCentimos,
+      ...(sanitizeNote(input.nota) && { nota: sanitizeNote(input.nota) }),
+    }),
   },
   normativa_rag: {
     fields: { pregunta: question },
@@ -37,13 +64,17 @@ const agents = {
       (SELECT count(*) FROM recorridos WHERE cierre_en IS NULL) AS recorridos_abiertos`))[0],
   },
   incidente_guard: {
-    fields: { tipo: options('retraso', 'ausencia', 'averia', 'entrega_no_confirmada') },
+    fields: { tipo: options('retraso', 'ausencia', 'averia', 'entrega_no_confirmada'), nota: note },
     task: 'Genera una lista breve de comunicación y registro del incidente. Indica que se siga el protocolo humano del operador.',
+    context: input => ({
+      tipo: input.tipo,
+      ...(sanitizeNote(input.nota) && { nota: sanitizeNote(input.nota) }),
+    }),
   },
   asistente_padre: {
-    fields: { tema: options('estudiantes', 'ausencias', 'pagos') },
+    fields: { tema: options('estudiantes', 'ausencias', 'pagos'), nota: note },
     task: 'Explica de manera general cómo interpretar la sección solicitada.',
-    context: ({ tema }) => ({ tema }),
+    context: ({ tema, nota }) => ({ tema, ...(sanitizeNote(nota) && { nota: sanitizeNote(nota) }) }),
     local: async ({ tema }, user) => {
       const queries = {
         estudiantes: 'SELECT count(*) AS total FROM estudiantes WHERE encargado_id=$id AND anonimizado_en IS NULL',
@@ -55,8 +86,12 @@ const agents = {
     },
   },
   auditor_privacidad: {
-    fields: { proceso: options('consentimiento', 'supresion', 'retencion') },
+    fields: { proceso: options('consentimiento', 'supresion', 'retencion'), nota: note },
     task: 'Sugiere verificaciones internas de privacidad. No emitas conclusiones legales ni inventes obligaciones.',
+    context: input => ({
+      proceso: input.proceso,
+      ...(sanitizeNote(input.nota) && { nota: sanitizeNote(input.nota) }),
+    }),
   },
 }
 
@@ -83,9 +118,17 @@ export function listAgents(id) {
   .map(row => {
     const agent = agents[row.codigo]
     const campos = Object.fromEntries(Object.entries(agent.fields).map(([name, descriptor]) =>
-      [name, { tipo: descriptor.tipo, opciones: descriptor.opciones }]))
+      [name, { tipo: descriptor.tipo, opciones: descriptor.opciones, opcional: Boolean(descriptor.opcional) }]))
     return { ...row, objetivo: agent.task, campos }
   }))
+}
+
+export function listAgentExecutions(user) {
+  const canSeeAll = user.roles.includes('admin') || user.roles.includes('auditor')
+  return select(`SELECT e.id, e.agente, a.nombre AS agente_nombre, e.modelo, e.iniciado_en, e.duracion_ms, e.estado
+    FROM ejecuciones_ia e JOIN agentes_ia a ON a.codigo=e.agente
+    ${canSeeAll ? '' : 'WHERE e.solicitante_id=$id'}
+    ORDER BY e.id DESC LIMIT 25`, canSeeAll ? {} : { id: user.id })
 }
 
 export function validateAgent(req, _res, next) {

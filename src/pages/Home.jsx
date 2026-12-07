@@ -526,6 +526,8 @@ export function Home({ portalPath }) {
             <Link to="/login">Iniciar sesión</Link>
             <Link to="/registro">Registro familiar</Link>
             <Link to="/recuperar">Recuperar acceso</Link>
+            <Link to="/privacidad">Política de privacidad</Link>
+            <Link to="/terminos">Términos y condiciones</Link>
           </div>
           <span className="home-footer-copy">FWD Costa Rica · 2026</span>
         </div>

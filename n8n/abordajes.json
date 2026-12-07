@@ -4,7 +4,7 @@
   "settings": {
     "executionOrder": "v1",
     "timezone": "America/Costa_Rica",
-    "saveDataSuccessExecution": "none"
+    "saveDataSuccessExecution": "all"
   },
   "nodes": [
     {
@@ -12,37 +12,10 @@
       "name": "Horario",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [
-        0,
-        0
-      ],
+      "position": [0, 0],
       "parameters": {
         "rule": {
-          "interval": [
-            {
-              "field": "minutes",
-              "minutesInterval": 2
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "da74782f-d622-44a6-b2a0-1965b0c608cc",
-      "name": "Ejecutar proceso",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        240,
-        0
-      ],
-      "parameters": {
-        "method": "POST",
-        "url": "http://127.0.0.1:3001/api/automatizacion/abordajes",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "options": {
-          "timeout": 15000
+          "interval": [{ "field": "minutes", "minutesInterval": 2 }]
         }
       }
     },
@@ -51,34 +24,71 @@
       "name": "Prueba manual",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [
-        0,
-        180
-      ],
+      "position": [0, 180],
+      "parameters": {}
+    },
+    {
+      "id": "da74782f-d622-44a6-b2a0-1965b0c608cc",
+      "name": "Ejecutar proceso",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 80],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3001/api/automatizacion/abordajes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": { "timeout": 15000 }
+      }
+    },
+    {
+      "id": "c7108b2c-f161-4a76-b1d2-5a5c44ab0101",
+      "name": "Verificar publicaciones",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [520, 80],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-publicadas",
+              "leftValue": "={{ Number($json.publicadas || 0) }}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "b14a7901-84cc-42d1-a6aa-79bb22cc0102",
+      "name": "Resumen de avisos enviados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 0],
+      "parameters": {
+        "jsCode": "const total = Number($input.first().json.publicadas || 0);\nreturn [{ json: { workflow: 'WF-01', estado: 'publicado', avisosEnviados: total, ejecutadoEn: new Date().toISOString(), mensaje: `Se publicaron ${total} aviso(s) de abordaje para familias.` } }];"
+      }
+    },
+    {
+      "id": "a903e2f1-2c18-4f88-9021-811cc99a0103",
+      "name": "Sin avisos pendientes",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [780, 180],
       "parameters": {}
     }
   ],
   "connections": {
-    "Horario": {
+    "Horario": { "main": [[{ "node": "Ejecutar proceso", "type": "main", "index": 0 }]] },
+    "Prueba manual": { "main": [[{ "node": "Ejecutar proceso", "type": "main", "index": 0 }]] },
+    "Ejecutar proceso": { "main": [[{ "node": "Verificar publicaciones", "type": "main", "index": 0 }]] },
+    "Verificar publicaciones": {
       "main": [
-        [
-          {
-            "node": "Ejecutar proceso",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Prueba manual": {
-      "main": [
-        [
-          {
-            "node": "Ejecutar proceso",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "Resumen de avisos enviados", "type": "main", "index": 0 }],
+        [{ "node": "Sin avisos pendientes", "type": "main", "index": 0 }]
       ]
     }
   },

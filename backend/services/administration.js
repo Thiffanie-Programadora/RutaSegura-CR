@@ -24,6 +24,30 @@ export function saveResource(actor, resource, input, id) {
   })
 }
 
+export function deleteResource(actor, resource, id) {
+  const { Model } = AuditConfig[resource]
+  return authTransaction(async transaction => {
+    const record = await Model.findByPk(id, { transaction })
+    if (!record) throw new HttpError(404, 'recurso_no_encontrado', 'Registro no encontrado.')
+    await record.destroy({ transaction })
+    await audit(actor, 'registro_eliminado', resource, id, transaction)
+  })
+}
+
+export function deleteStop(actor, routeId, orden) {
+  return authTransaction(async tx => {
+    await write('DELETE FROM paradas WHERE ruta_id=$routeId AND orden=$orden', { routeId, orden }, tx)
+    await audit(actor, 'parada_eliminada', 'paradas', `${routeId}:${orden}`, tx)
+  })
+}
+
+export function deleteAssignment(actor, { ruta_id, estudiante_id }) {
+  return authTransaction(async tx => {
+    await write('DELETE FROM asignaciones WHERE ruta_id=$ruta_id AND estudiante_id=$estudiante_id', { ruta_id, estudiante_id }, tx)
+    await audit(actor, 'asignacion_eliminada', 'asignaciones', `${ruta_id}:${estudiante_id}`, tx)
+  })
+}
+
 export const listAudit = () => select(`SELECT id,actor_id,accion,recurso,recurso_id,resultado,ocurrido_en
   FROM bitacoras ORDER BY id DESC LIMIT 100`)
 

@@ -13,8 +13,10 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
-import { Notice, Panel, Status } from '../components/ui'
+import { Notice, Panel, Status, Table } from '../components/ui'
 import { api } from '../services/api'
+
+const formatDateTime = new Intl.DateTimeFormat('es-CR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Costa_Rica' })
 
 const operationalCodes = new Set(['ruta_optima', 'aviso_familia', 'incidente_guard'])
 
@@ -38,6 +40,7 @@ const fieldLabels = {
   estado: { label: 'Estado de la mensualidad' },
   montoCentimos: { label: 'Monto en colones (₡)', min: 0, max: 1000000, placeholder: 'Ej. 35000', colones: true },
   pregunta: { label: 'Pregunta sobre normativa o uso del portal', placeholder: 'Ej. ¿Cómo funciona el seguimiento GPS en vivo?' },
+  nota: { label: 'Contexto o consulta adicional (opcional, sin datos personales)', placeholder: 'Ej. Hay lluvia fuerte en la ruta, o detalle específico que desees consultar…' },
   tipo: { label: 'Tipo de incidente' },
   tema: { label: 'Sección a consultar' },
   proceso: { label: 'Proceso de privacidad a revisar' },
@@ -88,7 +91,7 @@ function defaultValuesFor(agent) {
   return values
 }
 
-function AgentRunner({ agent, token }) {
+function AgentRunner({ agent, token, onExecuted }) {
   const [values, setValues] = useState(() => defaultValuesFor(agent))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -106,6 +109,7 @@ function AgentRunner({ agent, token }) {
       const body = {}
       for (const [name, descriptor] of fieldEntries) {
         const raw = values[name]
+        if (descriptor.opcional && !String(raw ?? '').trim()) continue
         if (descriptor.tipo === 'entero') {
           const parsed = Number(raw)
           body[name] = fieldLabels[name]?.colones ? Math.round(parsed * 100) : Math.trunc(parsed)
@@ -115,6 +119,7 @@ function AgentRunner({ agent, token }) {
       }
       const data = await api('/ia/' + agent.codigo, { token, method: 'POST', body })
       setResult({ data, tema: body.tema })
+      onExecuted?.()
     } catch (failure) {
       setError(failure.message)
     } finally {
@@ -165,10 +170,10 @@ function AgentRunner({ agent, token }) {
                   <label key={name}>
                     {info.label}
                     <textarea
-                      rows={3}
-                      required
-                      minLength={3}
-                      maxLength={300}
+                      rows={descriptor.opcional ? 2 : 3}
+                      required={!descriptor.opcional}
+                      minLength={descriptor.opcional ? undefined : 3}
+                      maxLength={descriptor.opcional ? 240 : 300}
                       disabled={busy}
                       placeholder={info.placeholder}
                       value={values[name] ?? ''}
@@ -331,6 +336,8 @@ function RagDocumentPublisher({ token }) {
 
 export function AiAgents({ token, user, mode }) {
   const [agents, setAgents] = useState(null)
+  const [history, setHistory] = useState(null)
+  const [historyRefresh, reloadHistory] = useState(0)
   const [error, setError] = useState('')
   const [selectedCode, setSelectedCode] = useState('')
 
@@ -345,6 +352,16 @@ export function AiAgents({ token, user, mode }) {
       })
     return () => controller.abort()
   }, [token])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api('/ia/historial', { token, signal: controller.signal })
+      .then(rows => {
+        if (!controller.signal.aborted) setHistory(rows)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [token, historyRefresh])
 
   const filtered = (agents ?? []).filter(agent =>
     mode === 'operacion' ? operationalCodes.has(agent.codigo) : !operationalCodes.has(agent.codigo),
@@ -389,11 +406,36 @@ export function AiAgents({ token, user, mode }) {
             })}
           </div>
 
-          {activeAgent && <AgentRunner key={activeAgent.codigo} agent={activeAgent} token={token} />}
+          {activeAgent && (
+            <AgentRunner
+              key={activeAgent.codigo}
+              agent={activeAgent}
+              token={token}
+              onExecuted={() => reloadHistory(v => v + 1)}
+            />
+          )}
         </>
       )}
 
       {mode === 'asistentes' && isAdmin && <RagDocumentPublisher token={token} />}
+
+      <Panel title="Historial reciente de ejecuciones de IA">
+        {!history && <Notice>Cargando historial de ejecuciones…</Notice>}
+        {history?.length === 0 && <p className="subtle">Todavía no se han ejecutado agentes.</p>}
+        {history?.length > 0 && (
+          <Table
+            headers={['Agente', 'Modelo', 'Estado', 'Duración', 'Fecha']}
+            rows={history.map(item => [
+              item.id,
+              item.agente_nombre || item.agente,
+              item.modelo || '—',
+              <Status tone={item.estado === 'ok' ? 'teal' : item.estado === 'degradado' ? 'gold' : 'red'}>{item.estado}</Status>,
+              (item.duracion_ms ?? 0) + ' ms',
+              formatDateTime.format(new Date(item.iniciado_en)),
+            ])}
+          />
+        )}
+      </Panel>
     </div>
   )
 }

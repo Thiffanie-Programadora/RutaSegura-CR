@@ -1,15 +1,15 @@
 import { select } from './auth.js'
 
 const adminQueries = {
-  flota: `SELECT m.id, m.placa, m.capacidad_max, u.nombre AS chofer FROM microbuses m
+  flota: `SELECT m.id, m.placa, m.capacidad_max, m.chofer_id, u.nombre AS chofer FROM microbuses m
     JOIN usuarios u ON u.id=m.chofer_id ORDER BY m.placa LIMIT 100`,
-  rutas: `SELECT r.id, r.nombre, r.jornada, m.placa,
+  rutas: `SELECT r.id, r.codigo, r.nombre, r.jornada, r.microbus_id, m.placa,
     (SELECT group_concat(p.nombre, ' · ' ORDER BY p.orden) FROM paradas p WHERE p.ruta_id=r.id) AS paradas
     FROM rutas r JOIN microbuses m ON r.microbus_id=m.id ORDER BY r.nombre LIMIT 100`,
-  estudiantes: `SELECT e.id, e.nombre, e.encargado_id, i.nombre AS institucion, u.nombre AS encargado
+  estudiantes: `SELECT e.id, e.nombre, e.encargado_id, e.institucion_id, i.nombre AS institucion, u.nombre AS encargado
     FROM estudiantes e JOIN instituciones i ON i.id=e.institucion_id JOIN usuarios u ON u.id=e.encargado_id
     WHERE e.anonimizado_en IS NULL ORDER BY e.nombre LIMIT 100`,
-  pagos: `SELECT m.id, e.nombre, m.periodo, m.vence_el, m.monto_centimos, m.estado, m.folio FROM estado_mensualidades m
+  pagos: `SELECT m.id, m.estudiante_id, m.responsable_id, e.nombre, m.periodo, m.vence_el, m.monto_centimos, m.estado, m.folio FROM estado_mensualidades m
     JOIN estudiantes e ON e.id=m.estudiante_id ORDER BY m.periodo DESC, m.id DESC LIMIT 100`,
   integraciones: 'SELECT codigo AS id, nombre, habilitada, timeout_ms FROM integraciones_api ORDER BY nombre',
 }

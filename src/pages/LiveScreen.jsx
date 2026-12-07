@@ -4,6 +4,7 @@ import { AccountGovernance } from './AccountGovernance'
 import { PolicyAdministration, UserAdministration } from './Administration'
 import { AiAgents } from './AiAgents'
 import { AdminDashboard, AuditorDashboard } from './AuditGovernance'
+import { CrudManager } from './CrudManager'
 import { BillingPanel, IntegrationsPanel } from './FinanceAndApis'
 import { CustodyPanel, FamilyAbsencesPanel, MyUnitPanel } from './OperationsModules'
 import { DriverBoarding, DriverTrips, FamilyTracking } from './Tracking'
@@ -11,13 +12,7 @@ import { TransportSetup } from './TransportSetup'
 import { api } from '../services/api'
 import { Notice, Panel, Table } from '../components/ui'
 
-const shift = value => (value === 'manana' ? 'Mañana' : 'Tarde')
-
-const tables = {
-  '/admin/flota': ['/admin/flota', ['Placa', 'Capacidad', 'Chofer'], r => [r.id, r.placa, r.capacidad_max + ' plazas', r.chofer || 'Sin nombre']],
-  '/admin/rutas': ['/admin/rutas', ['Ruta', 'Jornada', 'Unidad', 'Paradas'], r => [r.id, r.nombre, shift(r.jornada), r.placa, r.paradas || 'Sin paradas']],
-  '/admin/estudiantes': ['/admin/estudiantes', ['Nombre', 'Institución', 'Encargado'], r => [r.id, r.nombre, r.institucion, r.encargado || 'Sin nombre']],
-}
+const crudPaths = new Set(['/admin/flota', '/admin/rutas', '/admin/estudiantes'])
 
 function useOperations(path, token) {
   const [state, setState] = useState({})
@@ -35,20 +30,6 @@ function DataState({ state, children }) {
   if (state.error) return <Notice error>{state.error}</Notice>
   if (!state.data) return <Notice>Cargando registros…</Notice>
   return children(state.data)
-}
-
-function OperationTable({ config, token }) {
-  const [path, headers, row] = config
-  const state = useOperations(path, token)
-  return (
-    <Panel title="Registros disponibles">
-      <DataState state={state}>
-        {({ registros }) => (registros.length
-          ? <Table headers={headers} rows={registros.map(row)} />
-          : <p className="subtle">No hay registros para mostrar.</p>)}
-      </DataState>
-    </Panel>
-  )
 }
 
 function FamilyHome({ token, user }) {
@@ -92,6 +73,6 @@ export function LiveScreen({ path, token, user }) {
   if (path === '/ia/operacion') return <AiAgents token={token} user={user} mode="operacion" />
   if (path === '/ia/asistentes') return <AiAgents token={token} user={user} mode="asistentes" />
   if (path === '/familia') return <FamilyHome token={token} user={user} />
-  if (tables[path]) return <OperationTable config={tables[path]} token={token} />
+  if (crudPaths.has(path)) return <CrudManager key={path} path={path} token={token} />
   return <Panel title="Sección no encontrada"><p className="subtle">Esta ruta no está disponible.</p></Panel>
 }

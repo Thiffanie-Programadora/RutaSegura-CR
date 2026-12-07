@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DollarSign, PlusCircle, Receipt, RefreshCw } from 'lucide-react'
+import { Building2, DollarSign, PlusCircle, Receipt, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { Notice, Panel, Status, Table } from '../components/ui'
 import { api } from '../services/api'
 
@@ -77,26 +77,164 @@ function ExchangeRateCard({ rate, error, busy, onRefresh, canRefresh }) {
 
 export function IntegrationsPanel({ token }) {
   const exchange = useExchangeRate(token)
+  const [haciendaRate, setHaciendaRate] = useState(null)
+  const [haciendaBusy, setHaciendaBusy] = useState(false)
+  const [haciendaError, setHaciendaError] = useState('')
   const [rows, setRows] = useState(null)
+  const [logs, setLogs] = useState(null)
   const [error, setError] = useState('')
+  const [cedula, setCedula] = useState('')
+  const [taxpayer, setTaxpayer] = useState(null)
+  const [taxpayerBusy, setTaxpayerBusy] = useState(false)
+  const [taxpayerError, setTaxpayerError] = useState('')
+  const [logsRefresh, reloadLogs] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
-    api('/operaciones/admin/integraciones', { token, signal: controller.signal })
-      .then(({ registros }) => { if (!controller.signal.aborted) setRows(registros) })
-      .catch(failure => { if (failure.name !== 'AbortError') setError(failure.message) })
+    Promise.all([
+      api('/operaciones/admin/integraciones', { token, signal: controller.signal }),
+      api('/integraciones/historial', { token, signal: controller.signal }),
+    ])
+      .then(([intRes, logRes]) => {
+        if (controller.signal.aborted) return
+        setRows(intRes.registros)
+        setLogs(logRes)
+        setError('')
+      })
+      .catch(failure => {
+        if (failure.name !== 'AbortError') setError(failure.message)
+      })
+    return () => controller.abort()
+  }, [token, logsRefresh])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api('/integraciones/hacienda/tipo-cambio', { token, signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setHaciendaRate(data) })
+      .catch(failure => { if (failure.name !== 'AbortError') setHaciendaError(failure.message) })
     return () => controller.abort()
   }, [token])
 
+  async function refreshHacienda() {
+    setHaciendaBusy(true)
+    setHaciendaError('')
+    try {
+      const updated = await api('/integraciones/hacienda/tipo-cambio', { token, method: 'POST' })
+      setHaciendaRate(updated)
+      reloadLogs(v => v + 1)
+    } catch (failure) {
+      setHaciendaError(failure.message)
+    } finally {
+      setHaciendaBusy(false)
+    }
+  }
+
+  async function searchTaxpayer(event) {
+    event.preventDefault()
+    const clean = cedula.replace(/[^0-9]/g, '')
+    setTaxpayerBusy(true)
+    setTaxpayerError('')
+    setTaxpayer(null)
+    try {
+      const data = await api('/integraciones/hacienda/contribuyente/' + encodeURIComponent(clean), { token })
+      setTaxpayer(data)
+      reloadLogs(v => v + 1)
+    } catch (failure) {
+      setTaxpayerError(failure.message)
+    } finally {
+      setTaxpayerBusy(false)
+    }
+  }
+
   return (
     <div className="gov-layout">
+      <Panel title="Tipo de cambio oficial CR · Ministerio de Hacienda (BCCR)">
+        {haciendaError && <Notice error>{haciendaError}</Notice>}
+        {!haciendaRate && !haciendaError && <Notice>Consultando Ministerio de Hacienda…</Notice>}
+        {haciendaRate && (
+          <div className="rate-strip">
+            <div className="rate-value">
+              <span className="rate-icon"><Building2 size={20} aria-hidden="true" /></span>
+              <div>
+                <span className="subtle">Compra / Venta oficial (USD → CRC)</span>
+                <strong>{colones.format(haciendaRate.compra)} / {colones.format(haciendaRate.venta)}</strong>
+              </div>
+            </div>
+            <div className="rate-meta">
+              <span>Fuente: <strong>{haciendaRate.fuente}</strong></span>
+              <span>Fecha: <strong>{haciendaRate.fecha}</strong></span>
+              <span>Actualizado: <strong>{formatDateTime.format(new Date(haciendaRate.consultadoEn))}</strong></span>
+            </div>
+            <button type="button" className="button button-primary" disabled={haciendaBusy} onClick={refreshHacienda}>
+              <RefreshCw size={16} className={haciendaBusy ? 'spin' : ''} aria-hidden="true" />
+              {haciendaBusy ? 'Consultando…' : 'Actualizar desde Hacienda'}
+            </button>
+          </div>
+        )}
+      </Panel>
+
       <ExchangeRateCard
         rate={exchange.rate}
         error={exchange.error}
         busy={exchange.busy}
-        onRefresh={exchange.refresh}
+        onRefresh={async () => { await exchange.refresh(); reloadLogs(v => v + 1) }}
         canRefresh
       />
+
+      <Panel title="Consulta de contribuyente · Ministerio de Hacienda CR">
+        <p className="subtle">
+          Valida en vivo la situación tributaria de un transportista o proveedor en Costa Rica mediante la API pública de Hacienda (`api.hacienda.go.cr`).
+        </p>
+        <form className="admin-form top-gap" onSubmit={searchTaxpayer}>
+          <div className="form-row">
+            <label>
+              Cédula física o jurídica (9 a 12 dígitos)
+              <input
+                value={cedula}
+                onChange={event => setCedula(event.target.value)}
+                required
+                placeholder="Ej. 3101012345 o 112345678"
+                maxLength={16}
+                disabled={taxpayerBusy}
+              />
+            </label>
+          </div>
+          <div className="admin-actions">
+            <button className="button button-primary" disabled={taxpayerBusy}>
+              <Search size={16} aria-hidden="true" />
+              {taxpayerBusy ? 'Consultando Hacienda…' : 'Consultar en Hacienda'}
+            </button>
+          </div>
+        </form>
+        {taxpayerError && <div className="top-gap"><Notice error>{taxpayerError}</Notice></div>}
+        {taxpayer && (
+          <div className="ai-result top-gap">
+            <div className="ai-result-meta">
+              <Status tone="teal">Verificado en Hacienda CR</Status>
+              <span className="ai-exec-id">ID: {taxpayer.identificacion}</span>
+            </div>
+            <p className="ai-result-text">
+              <strong>{taxpayer.nombre}</strong> · Régimen: {taxpayer.regimen}
+            </p>
+            <p className="subtle">
+              Estado: <strong>{taxpayer.situacion.estado}</strong> · Moroso: <strong>{taxpayer.situacion.moroso}</strong> · Omiso: <strong>{taxpayer.situacion.omiso}</strong> · Administración: <strong>{taxpayer.situacion.administracionTributaria}</strong>
+            </p>
+            {taxpayer.actividades?.length > 0 && (
+              <div className="ai-sources">
+                <h3>Actividades económicas registradas</h3>
+                <ul>
+                  {taxpayer.actividades.map(act => (
+                    <li key={act.codigo}>
+                      <strong>{act.codigo}</strong> · {act.descripcion} ({act.estado})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </Panel>
+
       <Panel title="Servicios e integraciones configuradas">
         {error && <Notice error>{error}</Notice>}
         {!rows && !error && <Notice>Cargando integraciones…</Notice>}
@@ -108,6 +246,24 @@ export function IntegrationsPanel({ token }) {
               r.nombre,
               <Status tone={r.habilitada ? 'teal' : 'navy'}>{r.habilitada ? 'Habilitado' : 'Deshabilitado'}</Status>,
               r.timeout_ms + ' ms',
+            ])}
+          />
+        )}
+      </Panel>
+
+      <Panel title="Historial de llamadas a APIs externas">
+        {!logs && !error && <Notice>Cargando bitácora de integraciones…</Notice>}
+        {logs?.length === 0 && <p className="subtle">Todavía no hay llamadas registradas.</p>}
+        {logs?.length > 0 && (
+          <Table
+            headers={['Integración', 'Operación', 'Estado', 'Duración', 'Fecha']}
+            rows={logs.map(item => [
+              item.id,
+              item.integracion,
+              item.operacion,
+              <Status tone={item.estado === 'ok' ? 'teal' : 'red'}>{item.estado}</Status>,
+              (item.duracion_ms ?? 0) + ' ms',
+              formatDateTime.format(new Date(item.iniciado_en)),
             ])}
           />
         )}
@@ -213,6 +369,21 @@ export function BillingPanel({ token, admin = false, driver = false }) {
     }
   }
 
+  async function removeBilling(id) {
+    if (!window.confirm('¿Deseas eliminar esta mensualidad pendiente?')) return
+    setBillState({ busy: true })
+    try {
+      await api((driver ? '/operaciones/chofer/mensualidades/' : '/admin/mensualidades/') + id, {
+        token,
+        method: 'DELETE',
+      })
+      setBillState({ message: 'Mensualidad eliminada correctamente.' })
+      reload(v => v + 1)
+    } catch (failure) {
+      setBillState({ error: failure.message })
+    }
+  }
+
   const refRate = exchange.rate?.referencia
   const toUsd = centimos => (refRate ? usd.format(centimos / 100 / refRate) : '—')
   const unpaid = (payments ?? []).filter(item => item.estado !== 'pagado')
@@ -290,16 +461,35 @@ export function BillingPanel({ token, admin = false, driver = false }) {
         {payments?.length === 0 && <p className="subtle">No hay mensualidades registradas todavía.</p>}
         {payments?.length > 0 && (
           <Table
-            headers={['Estudiante', 'Periodo', 'Monto (CRC)', 'Ref. (USD)', 'Estado', 'Folio']}
-            rows={payments.map(r => [
-              r.id,
-              r.nombre || 'Registro anonimizado',
-              formatMonth(r.periodo),
-              colones.format(r.monto_centimos / 100),
-              toUsd(r.monto_centimos),
-              paymentStatus(r.estado),
-              r.folio || '—',
-            ])}
+            headers={canManage
+              ? ['Estudiante', 'Periodo', 'Monto (CRC)', 'Ref. (USD)', 'Estado', 'Folio', 'Acción']
+              : ['Estudiante', 'Periodo', 'Monto (CRC)', 'Ref. (USD)', 'Estado', 'Folio']}
+            rows={payments.map(r => {
+              const base = [
+                r.id,
+                r.nombre || 'Registro anonimizado',
+                formatMonth(r.periodo),
+                colones.format(r.monto_centimos / 100),
+                toUsd(r.monto_centimos),
+                paymentStatus(r.estado),
+                r.folio || '—',
+              ]
+              if (canManage) {
+                base.push(
+                  r.estado === 'pagado' ? '—' : (
+                    <button
+                      type="button"
+                      className="button button-light button-sm"
+                      disabled={billState.busy}
+                      onClick={() => removeBilling(r.id)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" /> Eliminar
+                    </button>
+                  )
+                )
+              }
+              return base
+            })}
           />
         )}
       </Panel>

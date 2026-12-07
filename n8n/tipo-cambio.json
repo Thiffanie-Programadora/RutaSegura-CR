@@ -4,7 +4,7 @@
   "settings": {
     "executionOrder": "v1",
     "timezone": "America/Costa_Rica",
-    "saveDataSuccessExecution": "none"
+    "saveDataSuccessExecution": "all"
   },
   "nodes": [
     {
@@ -12,38 +12,10 @@
       "name": "Horario",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [
-        0,
-        0
-      ],
+      "position": [0, 0],
       "parameters": {
         "rule": {
-          "interval": [
-            {
-              "field": "days",
-              "daysInterval": 1,
-              "triggerAtHour": 8
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "8ccd927c-7eea-4709-b724-7cd5bbe077db",
-      "name": "Ejecutar proceso",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        240,
-        0
-      ],
-      "parameters": {
-        "method": "POST",
-        "url": "http://127.0.0.1:3001/api/automatizacion/tipo-cambio",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "options": {
-          "timeout": 15000
+          "interval": [{ "field": "days", "daysInterval": 1, "triggerAtHour": 8 }]
         }
       }
     },
@@ -52,36 +24,52 @@
       "name": "Prueba manual",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [
-        0,
-        180
-      ],
+      "position": [0, 180],
       "parameters": {}
+    },
+    {
+      "id": "e104aa99-4c71-4099-9a01-32ff55000201",
+      "name": "Consultar Hacienda CR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [250, 80],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.hacienda.go.cr/indicadores/tc/dolar",
+        "options": { "timeout": 10000 }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "8ccd927c-7eea-4709-b724-7cd5bbe077db",
+      "name": "Ejecutar proceso",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [510, 80],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3001/api/automatizacion/tipo-cambio",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": { "timeout": 15000 }
+      }
+    },
+    {
+      "id": "d204bb88-5d11-4188-8b22-43ee66000202",
+      "name": "Consolidar reporte diario",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [770, 80],
+      "parameters": {
+        "jsCode": "const backend = $input.first().json || {};\nconst hacienda = $('Consultar Hacienda CR').first().json || {};\nconst compra = hacienda.compra?.valor ?? null;\nconst venta = hacienda.venta?.valor ?? null;\nreturn [{ json: { workflow: 'WF-02', fecha: backend.fecha || new Date().toISOString().slice(0, 10), referenciaFrankfurter: backend.referencia ?? null, compraHaciendaCR: compra, ventaHaciendaCR: venta, resumen: `Tasa sincronizada: Frankfurter ₡${backend.referencia ?? 'N/D'} | Hacienda CR compra ₡${compra ?? 'N/D'} / venta ₡${venta ?? 'N/D'}` } }];"
+      }
     }
   ],
   "connections": {
-    "Horario": {
-      "main": [
-        [
-          {
-            "node": "Ejecutar proceso",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Prueba manual": {
-      "main": [
-        [
-          {
-            "node": "Ejecutar proceso",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    }
+    "Horario": { "main": [[{ "node": "Consultar Hacienda CR", "type": "main", "index": 0 }]] },
+    "Prueba manual": { "main": [[{ "node": "Consultar Hacienda CR", "type": "main", "index": 0 }]] },
+    "Consultar Hacienda CR": { "main": [[{ "node": "Ejecutar proceso", "type": "main", "index": 0 }]] },
+    "Ejecutar proceso": { "main": [[{ "node": "Consolidar reporte diario", "type": "main", "index": 0 }]] }
   },
   "pinData": {},
   "tags": []

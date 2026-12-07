@@ -2,7 +2,7 @@ import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 import { HttpError } from '../middlewares/errors.js'
 import { authTransaction, select, write } from '../models/auth.js'
 import { audit } from './accounts.js'
-import { saveAssignment, saveResource } from './administration.js'
+import { deleteAssignment, deleteResource, deleteStop, saveAssignment, saveResource } from './administration.js'
 import { nowInSeconds } from './auth.js'
 import { queueNotification } from './governance.js'
 
@@ -355,4 +355,42 @@ export async function driverSaveReceipt(user, input) {
   if (!bill) throw missing()
   await assertOwnedStudent(user, bill.estudiante_id)
   return saveResource(user.id, 'recibos', input)
+}
+
+export async function driverUpdateRoute(user, routeId, input) {
+  await assertOwnedRoute(user, routeId)
+  await assertOwnedMicrobus(user, input.microbus_id)
+  return saveResource(user.id, 'rutas', input, routeId)
+}
+
+export async function driverDeleteRoute(user, routeId) {
+  await assertOwnedRoute(user, routeId)
+  return deleteResource(user.id, 'rutas', routeId)
+}
+
+export async function driverDeleteStop(user, routeId, orden) {
+  await assertOwnedRoute(user, routeId)
+  return deleteStop(user.id, routeId, orden)
+}
+
+export async function driverUpdateStudent(user, studentId, input) {
+  await assertOwnedStudent(user, studentId)
+  return saveResource(user.id, 'estudiantes', input, studentId)
+}
+
+export async function driverDeleteStudent(user, studentId) {
+  await assertOwnedStudent(user, studentId)
+  return deleteResource(user.id, 'estudiantes', studentId)
+}
+
+export async function driverDeleteAssignment(user, input) {
+  await assertOwnedRoute(user, input.ruta_id)
+  return deleteAssignment(user.id, input)
+}
+
+export async function driverDeleteBilling(user, billingId) {
+  const [bill] = await select('SELECT estudiante_id FROM mensualidades WHERE id=$id', { id: billingId })
+  if (!bill) throw missing()
+  await assertOwnedStudent(user, bill.estudiante_id)
+  return deleteResource(user.id, 'mensualidades', billingId)
 }

@@ -295,7 +295,13 @@ export function AuthPage({ mode, onLogin }) {
           </div>
         </section>
       </main>
-      <footer className="public-footer"><span>RutaSegura CR</span><span>FWD Costa Rica</span></footer>
+      <footer className="public-footer">
+        <span>RutaSegura CR</span>
+        <span className="inline-actions">
+          <Link to="/privacidad">Política de privacidad</Link>
+          <Link to="/terminos">Términos y condiciones</Link>
+        </span>
+      </footer>
     </div>
   )
 }

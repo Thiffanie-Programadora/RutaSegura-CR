@@ -230,3 +230,13 @@ tbody tr:nth-child(even) { background: #f7fafc; }
 .driver-arrival-row { display: flex; align-items: center; justify-content: space-between; gap: .85rem; flex-wrap: wrap; padding: .85rem 1rem; border-radius: 12px; background: #f6f9fb; border: 1px solid #dfe8ef; }
 .driver-arrival-row strong { display: block; color: var(--navy); }
 .driver-arrival-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.inline-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.button-sm { min-height: 34px; padding: .3rem .65rem; font-size: .82rem; }
+.legal-main { padding: 1.5rem 1rem 2.5rem; }
+.legal-container { width: min(100%, 920px); margin-inline: auto; display: grid; gap: 1rem; }
+.legal-topbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.legal-doc { display: grid; gap: 1rem; }
+.legal-body { background: #f8fbfd; border: 1px solid #e1ebf1; border-radius: 14px; padding: 1.25rem; line-height: 1.68; color: var(--ink); max-height: 60vh; overflow-y: auto; }
+.legal-body p { margin-bottom: .55rem; }
+.legal-rights-box { background: #faf7f0; border: 1px solid #e7dab9; border-radius: 14px; padding: 1.15rem 1.25rem; }
+.legal-rights-box strong { color: var(--navy); display: block; margin-bottom: .35rem; }

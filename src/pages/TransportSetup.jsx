@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Trash2 } from 'lucide-react'
 import { Notice, Panel, Table } from '../components/ui'
 import { api } from '../services/api'
 
@@ -105,7 +106,20 @@ function SetupForm({ spec, options, token, onSave }) {
 
 export function TransportSetup({ token, driver = false }) {
   const [state, setState] = useState({})
+  const [actionMsg, setActionMsg] = useState(null)
   const [refresh, reload] = useState(0)
+
+  async function deleteDriverItem(endpoint, label) {
+    if (!window.confirm(`¿Deseas eliminar ${label}?`)) return
+    setActionMsg(null)
+    try {
+      await api(endpoint, { token, method: 'DELETE' })
+      setActionMsg({ message: `${label} eliminado correctamente.` })
+      reload(value => value + 1)
+    } catch (failure) {
+      setActionMsg({ error: true, message: failure.message })
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -156,15 +170,49 @@ export function TransportSetup({ token, driver = false }) {
         <p className="subtle">
           Aquí administras tu propio servicio de transporte: rutas, paradas (con coordenadas opcionales para aviso automático de llegada), estudiantes y asignaciones.
         </p>
+        {actionMsg && <div className="top-gap"><Notice error={actionMsg.error}>{actionMsg.message}</Notice></div>}
         {data.routes.length > 0 ? (
           <div className="top-gap">
             <Table
-              headers={['Ruta', 'Jornada', 'Unidad', 'Paradas']}
-              rows={data.routes.map(r => [r.id, r.nombre, r.jornada === 'manana' ? 'Mañana' : 'Tarde', r.placa, r.paradas || 'Sin paradas'])}
+              headers={['Ruta', 'Jornada', 'Unidad', 'Paradas', 'Acciones']}
+              rows={data.routes.map(r => [
+                r.id,
+                r.nombre,
+                r.jornada === 'manana' ? 'Mañana' : 'Tarde',
+                r.placa,
+                r.paradas || 'Sin paradas',
+                <button
+                  type="button"
+                  className="button button-light button-sm"
+                  onClick={() => deleteDriverItem(`/operaciones/chofer/rutas/${r.id}`, `la ruta ${r.nombre}`)}
+                >
+                  <Trash2 size={14} aria-hidden="true" /> Eliminar
+                </button>,
+              ])}
             />
           </div>
         ) : (
           <p className="subtle top-gap">Todavía no has registrado rutas para tu unidad.</p>
+        )}
+        {data.students.length > 0 && (
+          <div className="top-gap">
+            <Table
+              headers={['Estudiante', 'Institución', 'Encargado', 'Acciones']}
+              rows={data.students.map(st => [
+                st.id,
+                st.nombre,
+                st.institucion,
+                st.encargado,
+                <button
+                  type="button"
+                  className="button button-light button-sm"
+                  onClick={() => deleteDriverItem(`/operaciones/chofer/estudiantes/${st.id}`, `al estudiante ${st.nombre}`)}
+                >
+                  <Trash2 size={14} aria-hidden="true" /> Eliminar
+                </button>,
+              ])}
+            />
+          </div>
         )}
       </Panel>
     )}

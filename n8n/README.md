@@ -8,9 +8,9 @@ Si aparece HTTP 503 con `automatizacion_no_disponible`, configura `N8N_API_SECRE
 
 | Exportación | Disparador | Proceso |
 | --- | --- | --- |
-| [WF-01](abordajes.json) | Cada 2 minutos | Publica en el portal los avisos de abordaje y las resoluciones de solicitudes activas que estén en la cola. Una segunda ejecución no vuelve a publicar registros ya entregados. |
-| [WF-02](tipo-cambio.json) | Diariamente a las 08:00 de Costa Rica | Consulta Frankfurter y actualiza la tasa de referencia USD/CRC por fecha. Conserva la última tasa guardada si falla la fuente. |
-| [WF-03](supresion.json) | Cada 10 minutos | Procesa solicitudes de supresión aprobadas, aplica las retenciones, reintenta avisos por correo y elimina registros contables cuya retención venció. |
+| [WF-01](abordajes.json) | Cada 2 minutos | Publica avisos de abordaje pendientes, evalúa con un nodo condicional si hubo envíos y genera un resumen de auditoría sin duplicar notificaciones. |
+| [WF-02](tipo-cambio.json) | Diariamente a las 08:00 de Costa Rica | Consulta en vivo el tipo de cambio oficial del Ministerio de Hacienda CR (compra/venta), sincroniza la referencia USD/CRC en RutaSegura y consolida un reporte diario. |
+| [WF-03](supresion.json) | Cada 10 minutos | Procesa bajas programadas, purga retenciones vencidas, reintenta correos de cierre y genera un acta de cumplimiento de la Ley N.º 8968 cuando hubo actividad. |
 | [WF-04](correo.json) | Webhook `POST /webhook/rutasegura-correo` | Recibe solicitudes del backend para recuperación de clave y avisos de supresión resuelta, deduplica por `idempotencia` y envía el correo por SMTP. |
 
 Para [WF-04](correo.json), selecciona en **Recibir correo** una credencial **Header Auth** con nombre `Authorization` y valor `Bearer VALOR_DE_MAIL_WEBHOOK_SECRET`, y en **Enviar correo** selecciona tu credencial **SMTP** y coloca tu correo remitente en **From Email**. Activa el workflow para habilitar la URL de producción `http://127.0.0.1:5678/webhook/rutasegura-correo`.
