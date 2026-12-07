@@ -20,6 +20,7 @@ import {
 import {
   board,
   closeTrip,
+  deleteStudentBiometric,
   driverDeleteAssignment,
   driverDeleteBilling,
   driverDeleteRoute,
@@ -38,10 +39,12 @@ import {
   driverUpdateStudent,
   driverWorkspace,
   familyTrips,
+  getStudentBiometrics,
   issuePin,
   manifest,
   saveAbsence,
   saveLocation,
+  saveStudentBiometric,
   sendArrivalAlert,
   startTrip,
   tripLocations,
@@ -139,7 +142,12 @@ featureRouter.get(trip + '/ubicaciones', auth, driver, numericId, json(req => tr
 featureRouter.post(trip + '/ubicacion', auth, driver, numericId, body({ latitud: geo(90), longitud: geo(180) }),
   json(req => saveLocation(req.user, req.resourceId, req.input), 204))
 featureRouter.post(trip + '/abordajes', auth, driver, numericId,
-  body({ estudianteId: id, etapa: choice('casa', 'centro_educativo', 'regreso'), resultado: choice('confirmado', 'no_abordo') }),
+  body({
+    estudianteId: id,
+    etapa: choice('casa', 'centro_educativo', 'regreso'),
+    resultado: choice('confirmado', 'no_abordo'),
+    metodo: optional(choice('manual', 'facial', 'huella')),
+  }),
   json(req => board(req.user, req.resourceId, req.input), 204))
 featureRouter.post(trip + '/custodia', auth, driver, numericId,
   body({ estudianteId: id, pin: value => typeof value === 'string' && /^\d{6}$/.test(value) }),
@@ -183,6 +191,21 @@ featureRouter.delete('/operaciones/chofer/mensualidades/:id', auth, driver, nume
   json(req => driverDeleteBilling(req.user, req.resourceId), 204))
 featureRouter.post('/operaciones/chofer/recibos', auth, driver, body(resources.recibos),
   json(req => driverSaveReceipt(req.user, req.input), 201))
+featureRouter.get('/operaciones/chofer/estudiantes/:id/biometria', auth, driver, numericId,
+  json(req => getStudentBiometrics(req.user, req.resourceId)))
+featureRouter.post('/operaciones/chofer/estudiantes/:id/biometria', auth, driver, numericId,
+  body({
+    metodo: choice('facial', 'huella'),
+    plantilla: string(16, 2048),
+    consentimiento: value => value === true,
+  }),
+  json(req => saveStudentBiometric(req.user, req.resourceId, req.input), 201))
+featureRouter.delete('/operaciones/chofer/estudiantes/:id/biometria/:metodo', auth, driver, numericId,
+  json(req => {
+    const metodo = req.params.metodo
+    if (!['facial', 'huella'].includes(metodo)) throw new HttpError(400, 'datos_invalidos', 'Método biométrico inválido.')
+    return deleteStudentBiometric(req.user, req.resourceId, metodo)
+  }, 204))
 featureRouter.get('/operaciones/familia/recorridos/:id/ubicaciones', auth, family, numericId,
   json(req => tripLocations(req.user, req.resourceId, true)))
 featureRouter.get('/operaciones/familia/recorridos', auth, family, json(req => familyTrips(req.user)))

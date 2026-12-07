@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { BellRing, CheckCircle2 } from 'lucide-react'
+import { BiometricBoarding } from '../components/BiometricBoarding'
 import { LiveMap } from '../components/LiveMap'
 import { Notice, Panel, Status, Table } from '../components/ui'
 import { api } from '../services/api'
@@ -317,13 +318,28 @@ export function DriverTrips({ token }) {
   </>
 }
 
+const methodLabels = { manual: 'Manual', facial: 'Facial', huella: 'Huella', pin: 'PIN' }
+
+function formatConfirmedStages(row) {
+  if (row.etapas_metodo) {
+    return row.etapas_metodo.split(',').map(entry => {
+      const [st, method] = entry.split(':')
+      return `${boardingStageLabel(st)} (${methodLabels[method] ?? method})`
+    }).join(', ')
+  }
+  return row.etapas?.split(',').map(boardingStageLabel).join(', ') || '—'
+}
+
 function BoardingManifest({ token, trip }) {
   const path = driverTripsPath + '/' + trip.id
   const [refresh, reload] = useState(0)
   const { data, error } = useFeed(path + '/pasajeros', token, refresh)
+  const [selectedStudentId, setSelectedStudentId] = useState('')
   const [stage, setStage] = useState('casa')
   const [pending, setPending] = useState(false)
   const [feedback, setFeedback] = useState(null)
+
+  const currentStudent = data?.find(row => String(row.estudiante_id) === String(selectedStudentId)) ?? data?.[0] ?? null
 
   async function register(event) {
     event.preventDefault()
@@ -334,7 +350,7 @@ function BoardingManifest({ token, trip }) {
     setFeedback(null)
     try {
       await api(path + '/abordajes', { token, method: 'POST', body: {
-        estudianteId: student.estudiante_id, etapa: stage, resultado: fields.get('resultado') || 'confirmado',
+        estudianteId: student.estudiante_id, etapa: stage, resultado: fields.get('resultado') || 'confirmado', metodo: 'manual',
       } })
       setFeedback({ message: 'Registro guardado para ' + student.nombre + '.' })
       reload(value => value + 1)
@@ -352,7 +368,13 @@ function BoardingManifest({ token, trip }) {
     {!!data?.length && <>
       <form className="admin-form" onSubmit={register}>
         <div className="form-row">
-          <label>Estudiante<select name="estudiante" required disabled={pending}>
+          <label>Estudiante<select
+            name="estudiante"
+            required
+            disabled={pending}
+            value={currentStudent?.estudiante_id ?? ''}
+            onChange={event => setSelectedStudentId(event.target.value)}
+          >
             {data.map(row => <option key={row.estudiante_id} value={row.estudiante_id}>{row.nombre}</option>)}
           </select></label>
           <label>Etapa<select value={stage} disabled={pending} onChange={event => setStage(event.target.value)}>
@@ -361,14 +383,26 @@ function BoardingManifest({ token, trip }) {
         </div>
         {feedback && <Notice error={feedback.error}>{feedback.message}</Notice>}
         <div className="admin-actions">
-          <button className="button button-primary" name="resultado" value="confirmado" disabled={pending}>Confirmar etapa</button>
+          <button className="button button-primary" name="resultado" value="confirmado" disabled={pending}>Confirmar etapa (Manual)</button>
           {stage !== 'centro_educativo' && <button className="button button-light" name="resultado" value="no_abordo" disabled={pending}>No abordó</button>}
         </div>
       </form>
+
+      <BiometricBoarding
+        token={token}
+        tripId={trip.id}
+        student={currentStudent}
+        stage={stage}
+        onConfirmed={() => reload(value => value + 1)}
+      />
+
       <div className="top-gap">
-        <Table headers={['Estudiante', 'Parada', 'Confirmado', 'No abordó']} rows={data.map(row => [
-          row.estudiante_id, row.nombre, row.orden_programado,
-          row.etapas?.split(',').map(boardingStageLabel).join(', ') || '—',
+        <Table headers={['Estudiante', 'Parada', 'Biometría', 'Confirmado (método)', 'No abordó']} rows={data.map(row => [
+          row.estudiante_id,
+          row.nombre,
+          row.orden_programado,
+          row.biometria_metodos ? row.biometria_metodos.split(',').map(m => methodLabels[m] ?? m).join(' + ') : 'Sin enrolar',
+          formatConfirmedStages(row),
           row.etapas_no_abordo?.split(',').map(boardingStageLabel).join(', ') || '—',
         ])} />
       </div>

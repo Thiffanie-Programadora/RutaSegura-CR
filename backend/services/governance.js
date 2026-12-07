@@ -106,6 +106,7 @@ function suppress(requestId) {
     await write(`UPDATE custodia_pines SET revocado_en=max(emitido_en,$seconds)
       WHERE (encargado_id=$id OR estudiante_id IN (SELECT id FROM estudiantes WHERE encargado_id=$id))
         AND usado_en IS NULL AND revocado_en IS NULL`, { id, seconds: nowInSeconds() }, tx)
+    await write('DELETE FROM biometria_estudiantes WHERE estudiante_id IN (SELECT id FROM estudiantes WHERE encargado_id=$id)', { id }, tx)
     await write('DELETE FROM asignaciones WHERE estudiante_id IN (SELECT id FROM estudiantes WHERE encargado_id=$id)', { id }, tx)
     await write( `UPDATE estudiantes SET nombre=NULL,encargado_id=NULL,institucion_id=NULL,anonimizado_en=$now
       WHERE encargado_id=$id`, { id, now }, tx)

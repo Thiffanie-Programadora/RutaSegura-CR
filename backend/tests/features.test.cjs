@@ -302,5 +302,22 @@ test('chofer gestiona sus rutas, mensualidades y envía avisos de llegada al enc
   const notifs = await call('/cuenta/notificaciones', 'GET', undefined, guardianToken)
   expect(notifs.value.some(item => item.tipo === 'llegada_recoger')).toBe(true)
   expect(notifs.value.some(item => item.tipo === 'llegada_entregar')).toBe(true)
+
+  const bioPath = '/operaciones/chofer/estudiantes/' + createdStudent.value.id + '/biometria'
+  expect((await call(bioPath, 'POST', { metodo: 'facial', plantilla: '[0.1,0.2,0.3,0.4,0.5]', consentimiento: false }, tokens[2])).status).toBe(400)
+  expect((await call(bioPath, 'POST', { metodo: 'facial', plantilla: '[0.1,0.2,0.3,0.4,0.5]', consentimiento: true }, tokens[2])).status).toBe(201)
+  expect((await call(bioPath, 'POST', { metodo: 'huella', plantilla: 'webauthn-cred-id-demo-0001', consentimiento: true }, tokens[2])).status).toBe(201)
+  const bioList = await call(bioPath, 'GET', undefined, tokens[2])
+  expect(bioList.status).toBe(200)
+  expect(bioList.value.metodos.map(m => m.metodo)).toEqual(['facial', 'huella'])
+
+  expect((await call('/operaciones/chofer/recorridos/' + started.value.id + '/abordajes', 'POST', {
+    estudianteId: createdStudent.value.id, etapa: 'casa', resultado: 'confirmado', metodo: 'facial',
+  }, tokens[2])).status).toBe(204)
+  const tripManifest = await call('/operaciones/chofer/recorridos/' + started.value.id + '/pasajeros', 'GET', undefined, tokens[2])
+  expect(tripManifest.value.find(p => p.estudiante_id === createdStudent.value.id).etapas_metodo).toContain('casa:facial')
+
+  expect((await call(bioPath + '/huella', 'DELETE', undefined, tokens[2])).status).toBe(204)
+  expect((await call(bioPath, 'GET', undefined, tokens[2])).value.metodos).toHaveLength(1)
   expect((await call('/operaciones/chofer/recorridos/' + started.value.id + '/cierre', 'POST', {}, tokens[2])).status).toBe(204)
 })

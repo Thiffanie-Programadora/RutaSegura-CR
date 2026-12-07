@@ -30,7 +30,7 @@ INSERT INTO asignaciones VALUES (1,1,1),(1,2,2),(2,1,2),(2,2,1);
 INSERT INTO recorridos VALUES (1,1,1,2,'2026-11-23','2026-11-23T12:00:00.000Z','2026-11-23T13:00:00.000Z');
 INSERT INTO ausencias VALUES (1,2,'2026-11-23',3,'2026-11-22T18:00:00.000Z',NULL);
 INSERT INTO pasajeros_recorrido VALUES (1,1,1);
-INSERT INTO abordajes VALUES
+INSERT INTO abordajes (id,recorrido_id,estudiante_id,etapa,resultado,ocurrido_en,registrado_por) VALUES
  (1,1,1,'casa','confirmado','2026-11-23T12:15:00.000Z',2),
  (2,1,1,'centro_educativo','confirmado','2026-11-23T12:50:00.000Z',2);
 

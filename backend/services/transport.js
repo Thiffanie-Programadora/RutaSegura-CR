@@ -77,8 +77,11 @@ export async function manifest(user, trip) {
       (SELECT pa.nombre FROM paradas pa WHERE pa.ruta_id=$ruta AND pa.orden=p.orden_programado LIMIT 1) AS parada,
       (SELECT group_concat(etapa) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
         AND a.estudiante_id=p.estudiante_id AND a.resultado='confirmado') AS etapas,
+      (SELECT group_concat(etapa || ':' || metodo_verificacion) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
+        AND a.estudiante_id=p.estudiante_id AND a.resultado='confirmado') AS etapas_metodo,
       (SELECT group_concat(etapa) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
         AND a.estudiante_id=p.estudiante_id AND a.resultado='no_abordo') AS etapas_no_abordo,
+      (SELECT group_concat(b.metodo) FROM biometria_estudiantes b WHERE b.estudiante_id=p.estudiante_id) AS biometria_metodos,
       (SELECT max(n.tipo) FROM notificaciones n WHERE n.clave_idempotencia LIKE ('llegada:' || p.recorrido_id || ':' || p.estudiante_id || ':%')) AS aviso_llegada
       FROM pasajeros_recorrido p JOIN estudiantes e ON e.id=p.estudiante_id
       WHERE p.recorrido_id=$trip AND e.anonimizado_en IS NULL ORDER BY p.orden_programado,p.estudiante_id`,
@@ -191,7 +194,7 @@ async function passenger(trip, student, tx) {
   return row
 }
 
-async function record(user, trip, student, etapa, resultado, tx) {
+async function record(user, trip, student, etapa, resultado, tx, metodo = 'manual') {
   const { encargado_id: guardian } = await passenger(trip, student, tx)
   const stages = await select('SELECT etapa,resultado FROM abordajes WHERE recorrido_id=$trip AND estudiante_id=$student', { trip, student }, tx)
   const existing = stages.find(row => row.etapa === etapa)
@@ -200,17 +203,17 @@ async function record(user, trip, student, etapa, resultado, tx) {
   if (existing || (previous && !stages.some(row => row.etapa === previous && row.resultado === 'confirmado'))) {
     throw conflict('Revisa el orden de las etapas registradas.')
   }
-  await write(`INSERT INTO abordajes(recorrido_id,estudiante_id,etapa,resultado,registrado_por)
-    VALUES ($trip,$student,$etapa,$resultado,$actor)`, { trip, student, etapa, resultado, actor: user.id }, tx)
+  await write(`INSERT INTO abordajes(recorrido_id,estudiante_id,etapa,resultado,registrado_por,metodo_verificacion)
+    VALUES ($trip,$student,$etapa,$resultado,$actor,$metodo)`, { trip, student, etapa, resultado, actor: user.id, metodo }, tx)
   const [{ id }] = await select('SELECT last_insert_rowid() AS id', {}, tx)
   if (guardian) await queueNotification(guardian, id, 'abordaje', tx)
 }
 
-export function board(user, trip, { estudianteId, etapa, resultado }) {
+export function board(user, trip, { estudianteId, etapa, resultado, metodo = 'manual' }) {
   return authTransaction(async tx => {
     await authorizedTrip(user, trip, tx, true)
     if (resultado === 'no_abordo' && etapa === 'centro_educativo') throw conflict('Selecciona un resultado válido para esta etapa.')
-    await record(user, trip, estudianteId, etapa, resultado, tx)
+    await record(user, trip, estudianteId, etapa, resultado, tx, metodo)
   })
 }
 
@@ -257,7 +260,7 @@ export async function verifyPin(user, trip, { estudianteId: student, pin }) {
         revocado_en=CASE WHEN intentos_fallidos>=4 THEN $seconds END WHERE id=$id`, { id: row.id, seconds }, tx)
       return false
     }
-    await record(user, trip, student, 'entrega_regreso', 'confirmado', tx)
+    await record(user, trip, student, 'entrega_regreso', 'confirmado', tx, 'pin')
     await write('UPDATE custodia_pines SET usado_en=$seconds WHERE id=$id', { id: row.id, seconds }, tx)
     return true
   })
@@ -393,4 +396,37 @@ export async function driverDeleteBilling(user, billingId) {
   if (!bill) throw missing()
   await assertOwnedStudent(user, bill.estudiante_id)
   return deleteResource(user.id, 'mensualidades', billingId)
+}
+
+export async function getStudentBiometrics(user, studentId) {
+  await assertOwnedStudent(user, studentId)
+  const metodos = await select(
+    'SELECT metodo, plantilla_hash AS plantilla, registrado_en FROM biometria_estudiantes WHERE estudiante_id=$studentId ORDER BY metodo',
+    { studentId },
+  )
+  return { estudianteId: studentId, metodos }
+}
+
+export async function saveStudentBiometric(user, studentId, { metodo, plantilla, consentimiento }) {
+  if (consentimiento !== true) throw new HttpError(400, 'consentimiento_requerido', 'Confirma el consentimiento informado del encargado.')
+  await assertOwnedStudent(user, studentId)
+  return authTransaction(async tx => {
+    const [student] = await select('SELECT id FROM estudiantes WHERE id=$studentId AND anonimizado_en IS NULL', { studentId }, tx)
+    if (!student) throw missing()
+    await write(`INSERT INTO biometria_estudiantes(estudiante_id,metodo,plantilla_hash,consentimiento_verificado,registrado_por,registrado_en)
+      VALUES ($studentId,$metodo,$plantilla,1,$actor,$now)
+      ON CONFLICT(estudiante_id,metodo) DO UPDATE SET plantilla_hash=excluded.plantilla_hash,
+        registrado_por=excluded.registrado_por, registrado_en=excluded.registrado_en`,
+    { studentId, metodo, plantilla, actor: user.id, now: now() }, tx)
+    await audit(user.id, 'biometria_registrada', 'biometria_estudiantes', `${studentId}:${metodo}`, tx)
+    return { estudianteId: studentId, metodo, registrado: true }
+  })
+}
+
+export async function deleteStudentBiometric(user, studentId, metodo) {
+  await assertOwnedStudent(user, studentId)
+  return authTransaction(async tx => {
+    await write('DELETE FROM biometria_estudiantes WHERE estudiante_id=$studentId AND metodo=$metodo', { studentId, metodo }, tx)
+    await audit(user.id, 'biometria_revocada', 'biometria_estudiantes', `${studentId}:${metodo}`, tx)
+  })
 }
