@@ -27,10 +27,10 @@ const pillars = [
     description: 'Consulta la ubicación de la unidad en tiempo real durante el recorrido activo. Al finalizar el viaje, el acceso al mapa se cierra automáticamente.',
   },
   {
-    title: 'Reconocimiento por huella y custodia',
+    title: 'Biometría (huella o facial) y custodia',
     tone: 'gold',
     Icon: Fingerprint,
-    description: 'Identificación rápida de cada estudiante mediante huella dactilar y respaldo con código PIN de custodia, registrando la hora exacta de cada subida y entrega.',
+    description: 'Identificación rápida de cada estudiante mediante huella dactilar o biometría facial y respaldo con código PIN de custodia, registrando la hora exacta de cada subida y entrega.',
   },
   {
     title: 'Avisos de llegada y ausencias',
@@ -95,7 +95,7 @@ const pricingItems = [
     description:
       'Incluye la implementación de tu sistema individual y los dispositivos necesarios en cabina para arrancar con control biométrico desde el primer día.',
     features: [
-      'Lector de huellas dactilares y equipo necesario para abordaje',
+      'Lector de huellas dactilares o equipo de biometría facial para abordaje',
       'Configuración inicial de tu microbús, rutas, paradas y horarios',
       'Alta de cuentas para administración, chofer y tus familias',
       'Capacitación práctica de uso y acompañamiento de arranque',
@@ -252,8 +252,8 @@ export function Home({ portalPath }) {
               </h1>
               <p className="home-description">
                 Acompaña cada recorrido escolar desde casa hasta el centro educativo con ubicación
-                GPS en vivo, confirmaciones inmediatas de abordaje y entrega, avisos de ausencia en
-                un toque y control claro de mensualidades para familias y transportistas.
+                GPS en vivo, confirmación de abordaje por huella dactilar o biometría facial, avisos
+                de llegada y ausencias en un toque, y control claro de mensualidades.
               </p>
               <div className="home-hero-cta">
                 <a
@@ -349,8 +349,8 @@ export function Home({ portalPath }) {
             <h2 id="precios-titulo">Precios claros para tu servicio de transporte</h2>
             <p>
               RutaSegura CR se entrega como un sistema individual para cada transportista en Costa
-              Rica: inversión única de instalación con lector de huellas y una mensualidad accesible
-              para operar tu servicio día a día.
+              Rica: inversión única de instalación con equipo biométrico (huella o facial) y una
+              mensualidad accesible para operar tu servicio día a día.
             </p>
           </div>
 
