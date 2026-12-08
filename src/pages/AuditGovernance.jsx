@@ -196,6 +196,7 @@ export function AdminDashboard({ token }) {
             </p>
             <div className="actions top-gap">
               <Link className="button button-primary" to="/admin/supervision">Ver todo: choferes y familias</Link>
+              <Link className="button button-light" to="/ia/asistentes">Consultor Interno Admin AI</Link>
               <Link className="button button-light" to="/admin/usuarios">Editar / eliminar choferes y padres</Link>
               <Link className="button button-light" to="/admin/estudiantes">Editar / eliminar estudiantes</Link>
               <Link className="button button-light" to="/chofer/en-ruta">GPS en vivo de unidades</Link>

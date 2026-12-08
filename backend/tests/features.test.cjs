@@ -144,7 +144,7 @@ test('abordaje, ausencias, custodia y workflow de avisos respetan pertenencia e 
   expect((await call(nextTrip + '/cierre', 'POST', {}, tokens[2])).status).toBe(204)
 })
 
-test('los ocho agentes registran ejecuciones y el RAG cita fuentes sin transferir la consulta', async () => {
+test('los nueve agentes registran ejecuciones, el consultor interno es solo admin y el RAG cita fuentes sin transferir PII', async () => {
   const inputs = {
     ruta_optima: { pasajeros: 12, capacidad: 20, paradas: 6 },
     aviso_familia: { evento: 'retraso', minutos: 5 },
@@ -154,6 +154,7 @@ test('los ocho agentes registran ejecuciones y el RAG cita fuentes sin transferi
     incidente_guard: { tipo: 'averia' },
     asistente_padre: { tema: 'estudiantes' },
     auditor_privacidad: { proceso: 'supresion' },
+    consultor_admin: { ambito: 'todo', consulta: '¿Cómo están los choferes, pagos pendientes y familias? No filtrar correo@ejemplo.com' },
   }
   const provider = jest.fn(async () => ({ respuesta: 'Resultado simulado' }))
   for (const [code, input] of Object.entries(inputs)) {
@@ -161,9 +162,24 @@ test('los ocho agentes registran ejecuciones y el RAG cita fuentes sin transferi
     expect(result.estado).toBe('ok')
     if (code === 'normativa_rag') expect(result.fuentes).toHaveLength(1)
     if (code === 'asistente_padre') expect(result.datosPropios.total).toBe(2)
+    if (code === 'consultor_admin') {
+      expect(result.datosPropios.interno).toBe(true)
+      expect(result.datosPropios.choferes.length).toBeGreaterThan(0)
+      expect(result.datosPropios.padres.length).toBeGreaterThan(0)
+    }
   }
   expect(JSON.stringify(provider.mock.calls)).not.toContain('persona@ejemplo.com')
-  expect(db.prepare("SELECT count(*) AS n FROM ejecuciones_ia WHERE estado='ok'").get().n).toBe(8)
+  expect(JSON.stringify(provider.mock.calls)).not.toContain('correo@ejemplo.com')
+  expect(JSON.stringify(provider.mock.calls)).not.toContain('@example.invalid')
+  expect(db.prepare("SELECT count(*) AS n FROM ejecuciones_ia WHERE estado='ok'").get().n).toBe(9)
+  // Solo admin puede listar o ejecutar consultor_admin
+  expect((await call('/ia', 'GET', undefined, tokens[1])).value.some(a => a.codigo === 'consultor_admin')).toBe(true)
+  expect((await call('/ia', 'GET', undefined, tokens[2])).value.some(a => a.codigo === 'consultor_admin')).toBe(false)
+  expect((await call('/ia', 'GET', undefined, tokens[3])).value.some(a => a.codigo === 'consultor_admin')).toBe(false)
+  expect((await call('/ia', 'GET', undefined, tokens[4])).value.some(a => a.codigo === 'consultor_admin')).toBe(false)
+  await expect(agents.runAgent('consultor_admin', { id: 2 }, inputs.consultor_admin, provider)).rejects.toMatchObject({ status: 403 })
+  await expect(agents.runAgent('consultor_admin', { id: 3 }, inputs.consultor_admin, provider)).rejects.toMatchObject({ status: 403 })
+  await expect(agents.runAgent('consultor_admin', { id: 4 }, inputs.consultor_admin, provider)).rejects.toMatchObject({ status: 403 })
   await expect(agents.runAgent('cobro_amable', { id: 3 }, inputs.cobro_amable, provider)).rejects.toMatchObject({ status: 403 })
   expect((await call('/ia/aviso_familia', 'POST', { evento: 'retraso', minutos: '5' }, tokens[2])).status).toBe(400)
   const keys = ['AI_API_URL', 'AI_API_KEY', 'AI_MODEL']

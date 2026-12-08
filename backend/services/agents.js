@@ -1,6 +1,7 @@
 import { HttpError } from '../middlewares/errors.js'
 import { choice, integer, optional, parse, string } from '../middlewares/input.js'
 import { authTransaction, select, write } from '../models/auth.js'
+import { adminOverview } from '../models/operations.js'
 import { requestJson } from './integrations.js'
 
 const number = integer(0, 100000000)
@@ -93,6 +94,199 @@ const agents = {
       ...(sanitizeNote(input.nota) && { nota: sanitizeNote(input.nota) }),
     }),
   },
+  consultor_admin: {
+    fields: {
+      ambito: options('todo', 'choferes', 'familias', 'operacion', 'pagos'),
+      consulta: question,
+    },
+    task: 'Eres el consultor interno exclusivo de Administración de RutaSegura CR. Responde la pregunta interna del administrador usando únicamente los datos operativos verificados del contexto (choferes, familias, rutas, recorridos, abordajes, ausencias y pagos). Sé concreto con cifras y estados; no inventes información que no aparezca en el contexto.',
+    context: buildAdminAiContext,
+    local: buildAdminInternalData,
+  },
+}
+
+const normalizeSearch = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+async function loadInternalAdminSnapshot(consulta) {
+  const [overview, pagosPendientes, countsRows] = await Promise.all([
+    adminOverview(),
+    select(`SELECT m.id, e.nombre AS estudiante, u.nombre AS encargado, m.periodo, m.vence_el, m.monto_centimos, m.estado
+      FROM estado_mensualidades m
+      JOIN estudiantes e ON e.id=m.estudiante_id
+      JOIN usuarios u ON u.id=m.responsable_id
+      WHERE m.estado<>'pagado'
+      ORDER BY m.vence_el ASC, m.id DESC LIMIT 50`),
+    select(`SELECT
+      (SELECT count(*) FROM microbuses) AS microbuses,
+      (SELECT count(*) FROM rutas) AS rutas,
+      (SELECT count(*) FROM estudiantes WHERE anonimizado_en IS NULL) AS estudiantes`),
+  ])
+  const counts = countsRows[0] ?? { microbuses: 0, rutas: 0, estudiantes: 0 }
+  const recorridosActivos = overview.recorridos.filter(r => r.inicio_en && !r.cierre_en)
+  const resumen = {
+    choferes: overview.choferes.length,
+    padres: overview.padres.length,
+    microbuses: counts.microbuses,
+    rutas: counts.rutas,
+    estudiantes: counts.estudiantes,
+    recorridos_activos: recorridosActivos.length,
+    ausencias_activas: overview.ausencias.length,
+    pagos_pendientes: pagosPendientes.length,
+    pagos_vencidos: pagosPendientes.filter(p => p.estado === 'moroso').length,
+    abordajes_registrados: overview.abordajes.length,
+  }
+
+  const terms = [...new Set(normalizeSearch(sanitizeNote(consulta) ?? '').match(/[a-z0-9]{3,}/g) ?? [])]
+    .filter(term => !['que', 'con', 'los', 'las', 'del', 'para', 'por', 'como', 'esta', 'estan', 'tiene', 'tienen', 'sobre', 'todo', 'cual', 'cuales', 'quien', 'quienes', 'dime', 'ver'].includes(term))
+    .slice(0, 10)
+
+  const matchesText = (...fields) => {
+    if (!terms.length) return false
+    const joined = normalizeSearch(fields.filter(Boolean).join(' '))
+    return terms.some(term => joined.includes(term))
+  }
+
+  const coincidencias = []
+  for (const ch of overview.choferes) {
+    if (matchesText(ch.nombre, ch.microbuses, ch.estado)) {
+      coincidencias.push({
+        tipo: 'Chofer',
+        nombre: ch.nombre,
+        detalle: `Unidades: ${ch.microbuses || 'sin unidad'} · Rutas: ${ch.rutas_total} · Recorridos activos: ${ch.recorridos_activos} (${ch.recorridos_total} total)`,
+      })
+    }
+  }
+  for (const p of overview.padres) {
+    if (matchesText(p.nombre, p.estudiantes, p.estado)) {
+      coincidencias.push({
+        tipo: 'Padre / Encargado',
+        nombre: p.nombre,
+        detalle: `Estudiantes: ${p.estudiantes || 'ninguno'} · Pagos pendientes: ${p.pagos_pendientes} · Ausencias activas: ${p.ausencias_activas}`,
+      })
+    }
+  }
+  for (const asig of overview.asignaciones) {
+    if (matchesText(asig.estudiante, asig.encargado, asig.placa, asig.ruta, asig.chofer, asig.institucion)) {
+      coincidencias.push({
+        tipo: 'Asignación',
+        nombre: asig.estudiante,
+        detalle: `Microbús ${asig.placa} (${asig.chofer}) · Ruta ${asig.ruta} (${asig.jornada}) · Parada #${asig.orden_parada} · Encargado: ${asig.encargado}`,
+      })
+    }
+  }
+  for (const au of overview.ausencias) {
+    if (matchesText(au.estudiante, au.encargado, au.ruta, au.placa, au.fecha, 'ausencia', 'ausencias')) {
+      coincidencias.push({
+        tipo: 'Ausencia activa',
+        nombre: au.estudiante,
+        detalle: `Fecha ${au.fecha} · Ruta ${au.ruta} (${au.placa}) · Encargado: ${au.encargado || '—'}`,
+      })
+    }
+  }
+  for (const pg of pagosPendientes) {
+    if (matchesText(pg.estudiante, pg.encargado, pg.estado, pg.periodo, 'pago', 'pagos', 'debe', 'moroso', 'pendiente', 'mensualidad')) {
+      coincidencias.push({
+        tipo: pg.estado === 'moroso' ? 'Pago vencido' : 'Pago pendiente',
+        nombre: pg.estudiante,
+        detalle: `Encargado: ${pg.encargado} · Período ${pg.periodo} · ₡${Math.round(pg.monto_centimos / 100)} · Vence ${pg.vence_el}`,
+      })
+    }
+  }
+
+  return { overview, pagosPendientes, recorridosActivos, resumen, coincidencias: coincidencias.slice(0, 12) }
+}
+
+async function buildAdminAiContext({ ambito, consulta }) {
+  const { overview, pagosPendientes, recorridosActivos, resumen, coincidencias } = await loadInternalAdminSnapshot(consulta)
+  const payload = {
+    ambito,
+    consulta: sanitizeNote(consulta) ?? 'Resumen general administrativo',
+    resumen,
+  }
+  if (ambito === 'todo' || ambito === 'choferes') {
+    payload.choferes = overview.choferes.slice(0, 12).map((ch, i) => ({
+      ref: 'Chofer #' + (i + 1),
+      estado: ch.estado,
+      unidades: ch.microbuses || 'sin unidad',
+      rutas: ch.rutas_total,
+      recorridos_activos: ch.recorridos_activos,
+      recorridos_total: ch.recorridos_total,
+    }))
+  }
+  if (ambito === 'todo' || ambito === 'familias') {
+    payload.familias = overview.padres.slice(0, 12).map((p, i) => ({
+      ref: 'Familia #' + (i + 1),
+      estado: p.estado,
+      estudiantes_total: p.estudiantes_total,
+      pagos_pendientes: p.pagos_pendientes,
+      ausencias_activas: p.ausencias_activas,
+    }))
+    payload.ausencias = overview.ausencias.slice(0, 8).map(au => ({
+      fecha: au.fecha,
+      ruta: au.ruta,
+      jornada: au.jornada,
+      placa: au.placa,
+    }))
+  }
+  if (ambito === 'todo' || ambito === 'operacion') {
+    payload.recorridos_activos_detalle = recorridosActivos.slice(0, 8).map(r => ({
+      fecha: r.fecha,
+      ruta: r.ruta,
+      jornada: r.jornada,
+      placa: r.placa,
+      pasajeros: r.pasajeros_total,
+      abordajes_confirmados: r.abordajes_confirmados,
+    }))
+    payload.abordajes_recientes = overview.abordajes.slice(0, 8).map(ab => ({
+      fecha: ab.fecha,
+      placa: ab.placa,
+      etapa: ab.etapa,
+      resultado: ab.resultado,
+      metodo: ab.metodo_verificacion || 'manual',
+    }))
+  }
+  if (ambito === 'todo' || ambito === 'pagos') {
+    payload.pagos_pendientes_detalle = pagosPendientes.slice(0, 10).map(pg => ({
+      periodo: pg.periodo,
+      vence_el: pg.vence_el,
+      monto_colones: Math.round(pg.monto_centimos / 100),
+      estado: pg.estado,
+    }))
+  }
+  if (coincidencias.length) {
+    payload.coincidencias_encontradas = coincidencias.length
+  }
+  return payload
+}
+
+async function buildAdminInternalData({ ambito, consulta }) {
+  const { overview, pagosPendientes, recorridosActivos, resumen, coincidencias } = await loadInternalAdminSnapshot(consulta)
+  return {
+    interno: true,
+    ambito,
+    resumen,
+    coincidencias,
+    choferes: overview.choferes.slice(0, 20).map(ch => ({
+      id: ch.id,
+      nombre: ch.nombre,
+      estado: ch.estado,
+      microbuses: ch.microbuses || 'Sin unidad',
+      rutas_total: ch.rutas_total,
+      recorridos_activos: ch.recorridos_activos,
+      recorridos_total: ch.recorridos_total,
+    })),
+    padres: overview.padres.slice(0, 20).map(p => ({
+      id: p.id,
+      nombre: p.nombre,
+      estado: p.estado,
+      estudiantes: p.estudiantes || 'Sin estudiantes',
+      pagos_pendientes: p.pagos_pendientes,
+      ausencias_activas: p.ausencias_activas,
+    })),
+    recorridos_activos: recorridosActivos.slice(0, 10),
+    ausencias: overview.ausencias.slice(0, 15),
+    pagos_pendientes: pagosPendientes.slice(0, 15),
+  }
 }
 
 async function retrieveSources({ pregunta }, _user, citations) {

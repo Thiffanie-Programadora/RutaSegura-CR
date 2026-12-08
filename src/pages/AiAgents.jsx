@@ -7,6 +7,7 @@ import {
   FilePlus2,
   House,
   Loader2,
+  Lock,
   MessageSquareText,
   Route,
   Send,
@@ -21,6 +22,7 @@ const formatDateTime = new Intl.DateTimeFormat('es-CR', { dateStyle: 'short', ti
 const operationalCodes = new Set(['ruta_optima', 'aviso_familia', 'incidente_guard'])
 
 const agentMeta = {
+  consultor_admin: { Icon: Lock, badge: 'Solo Administración', description: 'Consultor interno exclusivo para preguntar por choferes, padres de familia, estudiantes, recorridos, ausencias y pagos en vivo.' },
   ruta_optima: { Icon: Route, badge: 'Logística', description: 'Sugiere priorización de paradas y cupos disponibles sin exponer datos de estudiantes.' },
   aviso_familia: { Icon: MessageSquareText, badge: 'Comunicación', description: 'Redacta borradores breves y cordiales para notificar eventos en ruta a las familias.' },
   incidente_guard: { Icon: AlertTriangle, badge: 'Seguridad vial', description: 'Genera pasos de comunicación y registro ante imprevistos siguiendo el protocolo humano.' },
@@ -44,6 +46,8 @@ const fieldLabels = {
   tipo: { label: 'Tipo de incidente' },
   tema: { label: 'Sección a consultar' },
   proceso: { label: 'Proceso de privacidad a revisar' },
+  ambito: { label: 'Área interna a consultar' },
+  consulta: { label: 'Pregunta interna para Administración', placeholder: 'Ej. ¿Qué choferes tienen recorridos activos, qué familias tienen pagos pendientes o en qué microbús viaja Sofía?' },
 }
 
 const optionLabels = {
@@ -61,6 +65,10 @@ const optionLabels = {
   consentimiento: 'Consentimiento informado',
   supresion: 'Solicitudes de supresión (baja)',
   retencion: 'Retención contable y plazos',
+  todo: 'Todo el sistema (choferes, familias, operación y pagos)',
+  choferes: 'Choferes, microbuses y rutas',
+  familias: 'Padres de familia, estudiantes y ausencias',
+  operacion: 'Recorridos activos y abordajes',
 }
 
 const personalLabels = {
@@ -233,6 +241,87 @@ function AgentRunner({ agent, token, onExecuted }) {
             </div>
           )}
 
+          {result.data.datosPropios?.interno && (
+            <div className="top-gap">
+              <div className="gov-kv-grid">
+                <div><span>Choferes</span><strong>{result.data.datosPropios.resumen.choferes}</strong></div>
+                <div><span>Padres / Familias</span><strong>{result.data.datosPropios.resumen.padres}</strong></div>
+                <div><span>Estudiantes activos</span><strong>{result.data.datosPropios.resumen.estudiantes}</strong></div>
+                <div><span>Recorridos activos</span><strong>{result.data.datosPropios.resumen.recorridos_activos}</strong></div>
+                <div><span>Pagos pendientes</span><strong>{result.data.datosPropios.resumen.pagos_pendientes}</strong></div>
+                <div><span>Ausencias activas</span><strong>{result.data.datosPropios.resumen.ausencias_activas}</strong></div>
+              </div>
+
+              {result.data.datosPropios.coincidencias?.length > 0 && (
+                <div className="top-gap">
+                  <h3>Coincidencias encontradas para tu consulta</h3>
+                  <Table
+                    headers={['Categoría', 'Registro', 'Detalle interno']}
+                    rows={result.data.datosPropios.coincidencias.map((item, idx) => [
+                      `${item.tipo}-${idx}`,
+                      <Status tone="navy">{item.tipo}</Status>,
+                      item.nombre,
+                      item.detalle,
+                    ])}
+                  />
+                </div>
+              )}
+
+              {(result.data.datosPropios.ambito === 'todo' || result.data.datosPropios.ambito === 'choferes') &&
+                result.data.datosPropios.choferes?.length > 0 && (
+                <div className="top-gap">
+                  <h3>Resumen interno de choferes</h3>
+                  <Table
+                    headers={['Chofer', 'Unidades', 'Rutas', 'Recorridos activos', 'Total recorridos']}
+                    rows={result.data.datosPropios.choferes.map(ch => [
+                      ch.id,
+                      ch.nombre,
+                      ch.microbuses,
+                      ch.rutas_total,
+                      ch.recorridos_activos,
+                      ch.recorridos_total,
+                    ])}
+                  />
+                </div>
+              )}
+
+              {(result.data.datosPropios.ambito === 'todo' || result.data.datosPropios.ambito === 'familias') &&
+                result.data.datosPropios.padres?.length > 0 && (
+                <div className="top-gap">
+                  <h3>Resumen interno de padres de familia</h3>
+                  <Table
+                    headers={['Padre / Encargado', 'Estudiantes', 'Pagos pendientes', 'Ausencias activas']}
+                    rows={result.data.datosPropios.padres.map(p => [
+                      p.id,
+                      p.nombre,
+                      p.estudiantes,
+                      p.pagos_pendientes,
+                      p.ausencias_activas,
+                    ])}
+                  />
+                </div>
+              )}
+
+              {result.data.datosPropios.ambito === 'pagos' && result.data.datosPropios.pagos_pendientes?.length > 0 && (
+                <div className="top-gap">
+                  <h3>Mensualidades pendientes o vencidas</h3>
+                  <Table
+                    headers={['Estudiante', 'Encargado', 'Período', 'Vence', 'Monto (₡)', 'Estado']}
+                    rows={result.data.datosPropios.pagos_pendientes.map(pg => [
+                      pg.id,
+                      pg.estudiante,
+                      pg.encargado,
+                      pg.periodo,
+                      pg.vence_el,
+                      '₡' + Math.round(pg.monto_centimos / 100).toLocaleString('es-CR'),
+                      <Status tone={pg.estado === 'moroso' ? 'red' : 'gold'}>{pg.estado === 'moroso' ? 'Vencido' : 'Pendiente'}</Status>,
+                    ])}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           {result.data.fuentes?.length > 0 && (
             <div className="ai-sources">
               <h3>Fuentes citadas</h3>
@@ -365,7 +454,7 @@ export function AiAgents({ token, user, mode }) {
 
   const filtered = (agents ?? []).filter(agent =>
     mode === 'operacion' ? operationalCodes.has(agent.codigo) : !operationalCodes.has(agent.codigo),
-  )
+  ).sort((a, b) => (a.codigo === 'consultor_admin' ? -1 : b.codigo === 'consultor_admin' ? 1 : 0))
   const activeAgent = filtered.find(agent => agent.codigo === selectedCode) ?? filtered[0] ?? null
   const isAdmin = user?.roles?.includes('admin')
 

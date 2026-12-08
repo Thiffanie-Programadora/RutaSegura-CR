@@ -20,6 +20,7 @@ const scenarios = [
   ['incidente_guard', 'admin', { tipo: 'averia' }],
   ['asistente_padre', 'encargado', { tema: 'estudiantes' }],
   ['auditor_privacidad', 'admin', { proceso: 'supresion' }],
+  ['consultor_admin', 'admin', { ambito: 'todo', consulta: '¿Cuál es el resumen actual de choferes, familias y pagos pendientes?' }],
 ]
 
 const directory = mkdtempSync(join(tmpdir(), 'ruta-ia-'))
