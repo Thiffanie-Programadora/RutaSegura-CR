@@ -34,6 +34,20 @@ export function deleteResource(actor, resource, id) {
   })
 }
 
+export const listInstitutions = () => select('SELECT * FROM instituciones ORDER BY nombre LIMIT 100')
+
+export const listRouteStops = routeId =>
+  select('SELECT * FROM paradas WHERE ruta_id=$id ORDER BY orden LIMIT 100', { id: routeId })
+
+export function saveStop(actor, routeId, input) {
+  return authTransaction(async tx => {
+    await write(`INSERT INTO paradas VALUES ($id,$orden,$nombre,$latitud,$longitud)
+      ON CONFLICT(ruta_id,orden) DO UPDATE SET nombre=excluded.nombre,latitud=excluded.latitud,longitud=excluded.longitud`,
+    { latitud: null, longitud: null, ...input, id: routeId }, tx)
+    await audit(actor, 'parada_guardada', 'paradas', `${routeId}:${input.orden}`, tx)
+  })
+}
+
 export function deleteStop(actor, routeId, orden) {
   return authTransaction(async tx => {
     await write('DELETE FROM paradas WHERE ruta_id=$routeId AND orden=$orden', { routeId, orden }, tx)

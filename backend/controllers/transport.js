@@ -1,0 +1,188 @@
+import { HttpError } from '../middlewares/errors.js'
+import {
+  board,
+  closeTrip,
+  deleteStudentBiometric,
+  driverDeleteAssignment,
+  driverDeleteBilling,
+  driverDeleteRoute,
+  driverDeleteStop,
+  driverDeleteStudent,
+  driverRoutes,
+  driverSaveAssignment,
+  driverSaveBilling,
+  driverSaveInstitution,
+  driverSaveReceipt,
+  driverSaveRoute,
+  driverSaveStop,
+  driverSaveStudent,
+  driverTrips,
+  driverUpdateRoute,
+  driverUpdateStudent,
+  driverWorkspace,
+  familyTrips,
+  getStudentBiometrics,
+  issuePin,
+  manifest,
+  saveAbsence,
+  saveLocation,
+  saveStudentBiometric,
+  sendArrivalAlert,
+  startTrip,
+  tripLocations,
+  verifyPin,
+} from '../services/transport.js'
+
+export async function getDriverRoutes(req, res) {
+  res.json(await driverRoutes(req.user))
+}
+
+export async function getDriverTrips(req, res) {
+  res.json(await driverTrips(req.user))
+}
+
+export async function createDriverTrip(req, res) {
+  res.status(201).json(await startTrip(req.user, req.input))
+}
+
+export async function getTripPassengers(req, res) {
+  res.json(await manifest(req.user, req.resourceId))
+}
+
+export async function finishDriverTrip(req, res) {
+  await closeTrip(req.user, req.resourceId)
+  res.sendStatus(204)
+}
+
+export async function getDriverTripLocations(req, res) {
+  res.json(await tripLocations(req.user, req.resourceId))
+}
+
+export async function recordDriverLocation(req, res) {
+  await saveLocation(req.user, req.resourceId, req.input)
+  res.sendStatus(204)
+}
+
+export async function recordBoarding(req, res) {
+  await board(req.user, req.resourceId, req.input)
+  res.sendStatus(204)
+}
+
+export async function confirmCustodyPin(req, res) {
+  await verifyPin(req.user, req.resourceId, req.input)
+  res.sendStatus(204)
+}
+
+export async function notifyStopArrival(req, res) {
+  res.status(201).json(await sendArrivalAlert(req.user, req.resourceId, req.input))
+}
+
+export async function getDriverWorkspace(req, res) {
+  res.json(await driverWorkspace(req.user))
+}
+
+export async function createDriverInstitution(req, res) {
+  res.status(201).json(await driverSaveInstitution(req.user, req.input))
+}
+
+export async function createDriverRoute(req, res) {
+  res.status(201).json(await driverSaveRoute(req.user, req.input))
+}
+
+export async function editDriverRoute(req, res) {
+  res.json(await driverUpdateRoute(req.user, req.resourceId, req.input))
+}
+
+export async function removeDriverRoute(req, res) {
+  await driverDeleteRoute(req.user, req.resourceId)
+  res.sendStatus(204)
+}
+
+export async function upsertDriverStop(req, res) {
+  await driverSaveStop(req.user, req.resourceId, req.input)
+  res.sendStatus(204)
+}
+
+export async function removeDriverStop(req, res) {
+  const orden = Number(req.params.orden)
+  if (!Number.isSafeInteger(orden) || orden < 1 || orden > 200) {
+    throw new HttpError(400, 'datos_invalidos', 'Orden de parada inválido.')
+  }
+  await driverDeleteStop(req.user, req.resourceId, orden)
+  res.sendStatus(204)
+}
+
+export async function createDriverStudent(req, res) {
+  res.status(201).json(await driverSaveStudent(req.user, req.input))
+}
+
+export async function editDriverStudent(req, res) {
+  res.json(await driverUpdateStudent(req.user, req.resourceId, req.input))
+}
+
+export async function removeDriverStudent(req, res) {
+  await driverDeleteStudent(req.user, req.resourceId)
+  res.sendStatus(204)
+}
+
+export async function upsertDriverAssignment(req, res) {
+  await driverSaveAssignment(req.user, req.input)
+  res.sendStatus(204)
+}
+
+export async function removeDriverAssignment(req, res) {
+  await driverDeleteAssignment(req.user, req.input)
+  res.sendStatus(204)
+}
+
+export async function createDriverBilling(req, res) {
+  res.status(201).json(await driverSaveBilling(req.user, req.input))
+}
+
+export async function removeDriverBilling(req, res) {
+  await driverDeleteBilling(req.user, req.resourceId)
+  res.sendStatus(204)
+}
+
+export async function createDriverReceipt(req, res) {
+  res.status(201).json(await driverSaveReceipt(req.user, req.input))
+}
+
+export async function listStudentBiometrics(req, res) {
+  res.json(await getStudentBiometrics(req.user, req.resourceId))
+}
+
+export async function enrollStudentBiometric(req, res) {
+  res.status(201).json(await saveStudentBiometric(req.user, req.resourceId, req.input))
+}
+
+export async function revokeStudentBiometric(req, res) {
+  const metodo = req.params.metodo
+  if (!['facial', 'huella'].includes(metodo)) {
+    throw new HttpError(400, 'datos_invalidos', 'Método biométrico inválido.')
+  }
+  await deleteStudentBiometric(req.user, req.resourceId, metodo)
+  res.sendStatus(204)
+}
+
+export async function getFamilyTripLocations(req, res) {
+  res.json(await tripLocations(req.user, req.resourceId, true))
+}
+
+export async function getFamilyActiveTrips(req, res) {
+  res.json(await familyTrips(req.user))
+}
+
+export async function createFamilyCustodyPin(req, res) {
+  res.status(201).json(await issuePin(req.user, req.resourceId, req.input))
+}
+
+export async function registerFamilyAbsence(req, res) {
+  await saveAbsence(req.user, req.input)
+  res.sendStatus(204)
+}
+
+export async function cancelFamilyAbsence(req, res) {
+  await saveAbsence(req.user, req.input, true)
+  res.sendStatus(204)
+}

@@ -1,4 +1,4 @@
-﻿import { clearSessionCookieHeader, sessionCookieHeader } from '../middlewares/security.js'
+import { clearSessionCookieHeader, sessionCookieHeader } from '../middlewares/security.js'
 import { currentPolicies } from '../models/auth.js'
 import { login, registerGuardian, revokeSession } from '../services/auth.js'
 
