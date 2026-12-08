@@ -23,6 +23,8 @@ erDiagram
     USUARIOS o|--o{ AUSENCIAS : registra
     PASAJEROS_RECORRIDO ||--o{ ABORDAJES : etapas
     USUARIOS ||--o{ ABORDAJES : registra
+    ESTUDIANTES ||--o{ BIOMETRIA_ESTUDIANTES : plantilla_opcional
+    USUARIOS o|--o{ BIOMETRIA_ESTUDIANTES : enrola
     PASAJEROS_RECORRIDO ||--o{ CUSTODIA_PINES : entrega
     USUARIOS ||--o{ CUSTODIA_PINES : recibe
     RECORRIDOS ||--o{ UBICACIONES_RECORRIDO : rastreo
@@ -79,15 +81,17 @@ erDiagram
 - El backend debe verificar roles y pertenencia al recurso en cada operación. El encargado solo consulta sus estudiantes, sus recorridos vigentes y sus cobros. El auditor tiene lectura. Se valida el rol de chofer al asignar operadores y se exige cédula y consentimiento de los documentos vigentes al registrar encargados. El patrón SQL para cédula nacional valida solo su formato.
 - Las sesiones se identifican por JTI. Validación, revocación y consumo de tokens o PIN se realizan con escrituras condicionales y transacciones. La clave HMAC para PIN reside fuera de la base y el servicio controla intentos y vigencia. Se activa la integridad referencial en **cada conexión**.
 - Las salidas de IA y las bitácoras usan campos estructurados. El servicio valida el esquema JSON de cada agente y elimina datos identificables antes del envío al proveedor y del registro. El RAG vincula cada cita con su fragmento y versión de documento. El asistente familiar consulta datos por encargado autenticado y compone localmente cualquier detalle personal.
-- Las solicitudes de derechos y los vencimientos de retención se registran por caso. Para resolver una supresión, el servicio revoca accesos, retira vínculos familiares, elimina rastros identificables según su finalidad y conserva bajo acceso restringido lo que tenga fundamento vigente. Antes de retirar el contacto, debe resolver el canal de notificación autorizado. Quitar el nombre por sí solo deja datos seudonimizados si horarios, ubicaciones o registros conservados permiten identificar a alguien. Los plazos se configuran con revisión jurídica y contable. [Ley costarricense N.º 8968](https://pgrweb.go.cr/DOCS/NORMAS/1/VIGENTE/L/2010-2019/2010-2014/2011/1153F/DCEF7.HTML)
+- Las solicitudes de derechos y los vencimientos de retención se registran por caso. Para resolver una supresión, el servicio revoca accesos, retira vínculos familiares, elimina plantillas de `biometria_estudiantes`, elimina rastros identificables según su finalidad y conserva bajo acceso restringido lo que tenga fundamento vigente. Antes de retirar el contacto, debe resolver el canal de notificación autorizado. Quitar el nombre por sí solo deja datos seudonimizados si horarios, ubicaciones o registros conservados permiten identificar a alguien. Los plazos se configuran con revisión jurídica y contable. [Ley costarricense N.º 8968](https://pgrweb.go.cr/DOCS/NORMAS/1/VIGENTE/L/2010-2019/2010-2014/2011/1153F/DCEF7.HTML)
+- La verificación biométrica en `biometria_estudiantes` es opcional y exige consentimiento verificado del encargado; almacena únicamente plantillas matemáticas faciales o identificadores criptográficos WebAuthn (nunca fotografías ni imágenes de huellas) y cada abordaje registra su `metodo_verificacion` (`manual`, `facial`, `huella` o `pin`).
 
 ## Workflows previstos
 
 | Workflow | Registros que consulta o modifica |
 | --- | --- |
 | WF-01 | Abordajes, ausencias por fecha y ruta, y cola de notificaciones con clave idempotente. |
-| WF-02 | Tipos de cambio por fecha, ejecuciones de integración y vista de estados de mensualidades. |
+| WF-02 | Tipos de cambio oficiales (Ministerio de Hacienda CR / Frankfurter), ejecuciones de integración y vista de estados de mensualidades. |
 | WF-03 | Solicitudes programadas, retenciones, notificaciones y bitácora de resolución. |
+| WF-04 | Webhook autenticado de correos transaccionales (recuperación de clave y avisos de supresión resuelta con deduplicación por idempotencia). |
 
 ## Cargar y consultar una base de prueba
 

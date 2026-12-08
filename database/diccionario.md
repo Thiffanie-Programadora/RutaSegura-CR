@@ -188,7 +188,7 @@ Aviso por estudiante, ruta y fecha local, con cancelación opcional.
 
 ## abordajes
 
-Evento único por pasajero y etapa, con resultado, autor y hora efectiva.
+Evento único por pasajero y etapa, con resultado, método de verificación, autor y hora efectiva.
 
 | Campo | Tipo | Admite NULL | Claves y valor inicial |
 | --- | --- | --- | --- |
@@ -199,6 +199,7 @@ Evento único por pasajero y etapa, con resultado, autor y hora efectiva.
 | resultado | TEXT | No | — |
 | ocurrido_en | TEXT | No | Inicial: strftime('%Y-%m-%dT%H:%M:%fZ','now') |
 | registrado_por | INTEGER | No | FK 2 → usuarios.id |
+| metodo_verificacion | TEXT | No | Inicial: 'manual' — CHECK ('manual', 'facial', 'huella', 'pin') |
 
 ## ubicaciones_recorrido
 
@@ -466,3 +467,16 @@ Vista de solo lectura. Devuelve los campos de mensualidades, el folio y el insta
 | contacto_cifrado | TEXT | Destinatario cifrado con AES-256-GCM para la confirmación. |
 | vence_en | INTEGER | Vencimiento del contacto temporal, en milisegundos Unix. |
 | procesar_desde | INTEGER | Inicio del siguiente intento de entrega, en milisegundos Unix. |
+
+## biometria_estudiantes
+
+Plantillas biométricas opcionales (vector facial matemático o ID de credencial WebAuthn de huella) con consentimiento verificado; nunca almacena fotografías ni imágenes de huellas y se elimina automáticamente al suprimir la cuenta del encargado (`006-biometria-abordaje.sql`).
+
+| Campo | Tipo | Admite NULL | Claves y valor inicial |
+| --- | --- | --- | --- |
+| estudiante_id | INTEGER | No | PK 1 — FK 1 → estudiantes.id (`ON DELETE CASCADE`) |
+| metodo | TEXT | No | PK 2 — CHECK ('facial', 'huella') |
+| plantilla_hash | TEXT | No | CHECK (length BETWEEN 16 AND 2048) |
+| consentimiento_verificado | INTEGER | No | Inicial: 1 — CHECK (consentimiento_verificado = 1) |
+| registrado_por | INTEGER | Sí | FK 2 → usuarios.id |
+| registrado_en | TEXT | No | Inicial: strftime('%Y-%m-%dT%H:%M:%fZ','now') |
