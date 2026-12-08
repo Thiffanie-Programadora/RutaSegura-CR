@@ -440,6 +440,7 @@ Vista de solo lectura. Devuelve los campos de mensualidades, el folio y el insta
 ## Restricciones operativas
 
 - La capacidad se valida al insertar inscripciones o pasajeros, mover una inscripción, cambiar la unidad de una ruta o recorrido y reducir la capacidad del vehículo.
+- Un estudiante solo puede estar inscrito en **un único microbús** (puede compartir ruta de mañana y tarde de esa misma unidad, pero los disparadores de `007-un-microbus-por-estudiante.sql` y la validación del servicio impiden inscribirlo en un segundo transporte distinto).
 - El Índice parcial de custodia admite un PIN sin consumir ni revocar por pasajero. Para emitir otro, se revoca primero el anterior, incluso si ya venció.
 - La unicidad evita duplicar etapas de abordaje, ausencias por ruta y fecha, cobros por mes y claves de notificación.
 - Las fechas de conservación y las aprobaciones dependen del expediente. Las integraciones se configuran sin credenciales en la base.

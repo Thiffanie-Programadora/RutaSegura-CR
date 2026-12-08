@@ -283,6 +283,22 @@ test('chofer gestiona sus rutas, mensualidades y envía avisos de llegada al enc
     ruta_id: routeId, estudiante_id: createdStudent.value.id, orden_parada: 1,
   }, tokens[2])).status).toBe(204)
 
+  // Regla de negocio: un estudiante solo puede estar inscrito en 1 microbús
+  const secondBus = await call('/admin/microbuses', 'POST', { placa: 'BUS-DOS-02', capacidad_max: 15, chofer_id: 2 }, tokens[1])
+  expect(secondBus.status).toBe(201)
+  const secondRoute = await call('/admin/rutas', 'POST', {
+    codigo: 'RUTA-B2', nombre: 'Ruta Segundo Microbus', jornada: 'manana', microbus_id: secondBus.value.id,
+  }, tokens[1])
+  expect(secondRoute.status).toBe(201)
+  expect((await call('/admin/rutas/' + secondRoute.value.id + '/paradas', 'PUT', {
+    orden: 1, nombre: 'Parada Bus 2',
+  }, tokens[1])).status).toBe(204)
+  const crossBusAssign = await call('/admin/asignaciones', 'PUT', {
+    ruta_id: secondRoute.value.id, estudiante_id: createdStudent.value.id, orden_parada: 1,
+  }, tokens[1])
+  expect(crossBusAssign.status).toBe(409)
+  expect(crossBusAssign.value.codigo).toBe('estudiante_en_otro_microbus')
+
   const bill = await call('/operaciones/chofer/mensualidades', 'POST', {
     estudiante_id: createdStudent.value.id,
     responsable_id: activeGuardianId,

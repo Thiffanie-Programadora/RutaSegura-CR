@@ -69,6 +69,19 @@ export function saveAssignment(actor, input) {
   return authTransaction(async tx => {
     const [row] = await select('SELECT id FROM estudiantes WHERE id=$estudiante_id AND anonimizado_en IS NULL', { estudiante_id: input.estudiante_id }, tx)
     if (!row) throw noMatch('Estudiante activo no encontrado.')
+    const [targetRoute] = await select('SELECT id, microbus_id FROM rutas WHERE id=$ruta_id', { ruta_id: input.ruta_id }, tx)
+    if (!targetRoute) throw noMatch('Ruta no encontrada.')
+    const [otherBus] = await select(`SELECT m.placa FROM asignaciones a
+      JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
+      WHERE a.estudiante_id=$estudiante_id AND r.microbus_id<>$microbus_id LIMIT 1`,
+    { estudiante_id: input.estudiante_id, microbus_id: targetRoute.microbus_id }, tx)
+    if (otherBus) {
+      throw new HttpError(
+        409,
+        'estudiante_en_otro_microbus',
+        `Este estudiante ya está inscrito en el microbús ${otherBus.placa}. Solo puede pertenecer a un transporte a la vez.`,
+      )
+    }
     const [existing] = await select('SELECT ruta_id FROM asignaciones WHERE ruta_id=$ruta_id AND estudiante_id=$estudiante_id',
       { ruta_id: input.ruta_id, estudiante_id: input.estudiante_id }, tx)
     if (existing) {
