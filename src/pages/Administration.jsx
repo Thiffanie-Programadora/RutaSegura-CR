@@ -103,7 +103,7 @@ export function UserAdministration({ token, user }) {
   return <>
     <Panel title="Gestión exclusiva de usuarios (Choferes, Padres de familia y Administración)">
       <p className="subtle">
-        Solo Administración puede modificar los datos, roles o eliminar cuentas de choferes, padres de familia y demás usuarios del sistema.
+        Solo Administración puede modificar los datos, roles o eliminar cuentas de choferes, padres de familia y demás usuarios. Los estudiantes no tienen usuario propio: se vinculan siempre a la cuenta de su padre, madre o encargado en «Estudiantes».
       </p>
       <div className="actions top-gap">
         {roleFilters.map(([code, label]) => (

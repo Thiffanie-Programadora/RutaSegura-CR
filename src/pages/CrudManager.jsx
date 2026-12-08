@@ -35,6 +35,7 @@ const configs = {
   },
   '/admin/estudiantes': {
     title: 'Estudiantes registrados',
+    note: 'Los estudiantes no tienen usuario ni acceso propio al sistema; siempre se vinculan y gestionan mediante la cuenta de su padre, madre o encargado. Solo Administración puede modificar o eliminar estudiantes.',
     listPath: '/operaciones/admin/estudiantes',
     resourcePath: '/admin/estudiantes',
     deps: { accounts: '/admin/usuarios', institutions: '/admin/instituciones' },
@@ -145,6 +146,7 @@ export function CrudManager({ path, token }) {
   return (
     <div className="gov-layout">
       <Panel title={editing ? `Editar registro #${editing.id}` : `Nuevo registro · ${cfg.title}`}>
+        {cfg.note && <p className="subtle">{cfg.note}</p>}
         <form key={editing ? `edit-${editing.id}` : `new-${refresh}`} className="admin-form" onSubmit={save}>
           <div className="form-row">
             {cfg.fields.map(field => (
