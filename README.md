@@ -62,6 +62,9 @@ npm.cmd test
 
 ## Documentación del proyecto
 
+- [Anteproyecto oficial de RutaSegura CR (PDF)](docs/Anteproyecto_RutaSegura_CR.pdf)
+- [Catálogo de Mockups — Anexo A (PDF)](docs/Catalogo_de_Mockups_RutaSegura_CR.pdf)
+- [Libro de Marca — Anexo B (PDF)](docs/Libro_de_Marca_RutaSegura_CR.pdf)
 - [Guía del backend, 8 agentes de IA y APIs externas](backend/README.md)
 - [Modelo entidad–relación](database/modelo-er.md) y [diccionario de datos](database/diccionario.md)
 - [Política de privacidad y términos de uso](backend/POLITICAS.md)
