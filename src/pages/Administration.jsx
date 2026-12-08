@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { PolicyList } from '../components/PolicyList'
 import { Notice, Panel, Status, Table } from '../components/ui'
 import { roles } from '../routes/portal-config'
@@ -8,9 +9,21 @@ const roleLabels = { ...Object.fromEntries(Object.entries(roles).map(([code, { l
 const accountStatus = { activo: ['Activo', 'teal'], pendiente: ['Pendiente', 'gold'], anonimizado: ['Anonimizado', 'navy'] }
 const splitRoles = value => value ? value.split(',') : []
 
-export function UserAdministration({ token }) {
+const roleFilters = [
+  ['todos', 'Todos'],
+  ['chofer', 'Choferes'],
+  ['encargado', 'Padres / Encargados'],
+  ['admin', 'Administradores'],
+  ['auditor', 'Auditores'],
+]
+
+export function UserAdministration({ token, user }) {
   const [accounts, setAccounts] = useState(null)
+  const [filter, setFilter] = useState('todos')
   const [editing, setEditing] = useState(null)
+  const [formName, setFormName] = useState('')
+  const [formEmail, setFormEmail] = useState('')
+  const [formCedula, setFormCedula] = useState('')
   const [selected, setSelected] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -34,6 +47,9 @@ export function UserAdministration({ token }) {
 
   function edit(account) {
     setEditing(account)
+    setFormName(account.nombre ?? '')
+    setFormEmail(account.correo ?? '')
+    setFormCedula(account.cedula ?? '')
     setSelected(splitRoles(account.roles))
     setError('')
     setFeedback('')
@@ -44,10 +60,18 @@ export function UserAdministration({ token }) {
     setError('')
     setBusy(true)
     try {
-      await api('/admin/usuarios/' + editing.id + '/roles', { token, method: 'PUT', body: { roles: selected } })
-      setAccounts(current => current.map(account => account.id === editing.id ?
-        { ...account, roles: selected.slice().sort().join(',') } : account))
-      setFeedback('Roles guardados para ' + editing.nombre + '.')
+      const updated = await api('/admin/usuarios/' + editing.id, {
+        token,
+        method: 'PUT',
+        body: {
+          nombre: formName.trim(),
+          correo: formEmail.trim(),
+          cedula: formCedula.trim() || null,
+          roles: selected,
+        },
+      })
+      setAccounts(current => current.map(account => account.id === editing.id ? updated : account))
+      setFeedback('Datos y roles actualizados para ' + updated.nombre + '.')
       setEditing(null)
     } catch (error) {
       setError(error.message)
@@ -56,29 +80,113 @@ export function UserAdministration({ token }) {
     }
   }
 
+  async function remove(account) {
+    if (!window.confirm(`¿Deseas eliminar la cuenta de ${account.nombre || account.correo}? Esta acción es exclusiva de Administración.`)) return
+    setError('')
+    setFeedback('')
+    setBusy(true)
+    try {
+      await api('/admin/usuarios/' + account.id, { token, method: 'DELETE' })
+      setAccounts(current => current.filter(item => item.id !== account.id))
+      setFeedback('Usuario eliminado correctamente.')
+    } catch (error) {
+      setError(error.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const visibleAccounts = (accounts ?? []).filter(account =>
+    filter === 'todos' ? true : splitRoles(account.roles).includes(filter),
+  )
+
   return <>
-    <Panel title="Cuentas registradas">
-      {error && !editing && <Notice error>{error}</Notice>}
-      {feedback && <Notice>{feedback}</Notice>}
-      {!accounts && !error && <Notice>Cargando usuarios…</Notice>}
-      {accounts?.length === 0 && <p className="subtle">Todavía no hay usuarios registrados.</p>}
-      {accounts?.length > 0 && <Table headers={['Nombre', 'Correo', 'Estado', 'Roles', 'Acción']}
-        rows={accounts.map(account => {
-          const [label, tone] = accountStatus[account.estado]
-          return [account.id, account.nombre || '—', account.correo || '—', <Status tone={tone}>{label}</Status>,
+    <Panel title="Gestión exclusiva de usuarios (Choferes, Padres de familia y Administración)">
+      <p className="subtle">
+        Solo Administración puede modificar los datos, roles o eliminar cuentas de choferes, padres de familia y demás usuarios del sistema.
+      </p>
+      <div className="actions top-gap">
+        {roleFilters.map(([code, label]) => (
+          <button
+            key={code}
+            type="button"
+            className={filter === code ? 'button button-primary' : 'button button-light'}
+            onClick={() => setFilter(code)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {error && !editing && <div className="top-gap"><Notice error>{error}</Notice></div>}
+      {feedback && <div className="top-gap"><Notice>{feedback}</Notice></div>}
+      {!accounts && !error && <div className="top-gap"><Notice>Cargando usuarios…</Notice></div>}
+      {accounts && visibleAccounts.length === 0 && <p className="subtle top-gap">No hay usuarios para el filtro seleccionado.</p>}
+      {visibleAccounts.length > 0 && <div className="top-gap"><Table headers={['Nombre', 'Correo', 'Cédula', 'Estado', 'Roles', 'Acciones']}
+        rows={visibleAccounts.map(account => {
+          const [label, tone] = accountStatus[account.estado] ?? [account.estado, 'navy']
+          const isSelf = user?.id === account.id
+          return [
+            account.id,
+            account.nombre || '—',
+            account.correo || '—',
+            account.cedula || '—',
+            <Status tone={tone}>{label}</Status>,
             splitRoles(account.roles).map(role => roleLabels[role] ?? role).join(', ') || '—',
-            account.estado === 'activo' ? <button type="button" className="button button-light" disabled={busy}
-              aria-haspopup="dialog" aria-label={'Editar roles de ' + account.nombre} onClick={() => edit(account)}>Editar roles</button> : '—']
-        })} />}
+            account.estado === 'activo' ? (
+              <div className="inline-actions">
+                <button
+                  type="button"
+                  className="button button-light button-sm"
+                  disabled={busy}
+                  aria-haspopup="dialog"
+                  aria-label={'Editar usuario ' + account.nombre}
+                  onClick={() => edit(account)}
+                >
+                  <Pencil size={14} aria-hidden="true" /> Editar
+                </button>
+                {!isSelf && (
+                  <button
+                    type="button"
+                    className="button button-light button-sm"
+                    disabled={busy}
+                    aria-label={'Eliminar usuario ' + account.nombre}
+                    onClick={() => remove(account)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" /> Eliminar
+                  </button>
+                )}
+              </div>
+            ) : '—',
+          ]
+        })} /></div>}
     </Panel>
     {editing && <dialog ref={roleDialog} className="admin-role-dialog" aria-labelledby="admin-role-title"
       onCancel={event => {
         event.preventDefault()
         if (!busy) { setEditing(null); setError('') }
       }}>
-      <h2 id="admin-role-title">Roles de {editing.nombre}</h2>
+      <h2 id="admin-role-title">Editar usuario · {editing.nombre}</h2>
       <form className="admin-form" onSubmit={save}>
         {error && <Notice error>{error}</Notice>}
+        <label>
+          Nombre completo
+          <input value={formName} onChange={event => setFormName(event.target.value)} required maxLength={120} disabled={busy} />
+        </label>
+        <label>
+          Correo electrónico
+          <input type="email" value={formEmail} onChange={event => setFormEmail(event.target.value)} required maxLength={254} disabled={busy} />
+        </label>
+        <label>
+          Cédula (9 dígitos, opcional)
+          <input
+            value={formCedula}
+            onChange={event => setFormCedula(event.target.value)}
+            pattern="[1-9][0-9]{8}"
+            maxLength={9}
+            placeholder="Ej. 112340567"
+            disabled={busy}
+          />
+        </label>
         <fieldset className="admin-roles" disabled={busy}>
           <legend className="sr-only">Roles de la cuenta</legend>
           {Object.entries(roleLabels).map(([role, label]) => <label key={role}>
@@ -89,7 +197,7 @@ export function UserAdministration({ token }) {
           </label>)}
         </fieldset>
         <div className="admin-actions">
-          <button className="button button-primary" disabled={busy || selected.length === 0}>{busy ? 'Guardando…' : 'Guardar roles'}</button>
+          <button className="button button-primary" disabled={busy || selected.length === 0}>{busy ? 'Guardando…' : 'Guardar cambios'}</button>
           <button type="button" className="button button-light" disabled={busy} onClick={() => { setEditing(null); setError('') }}>Cancelar</button>
         </div>
       </form>

@@ -201,7 +201,7 @@ function DriverCustody({ token }) {
 
 export function CustodyPanel({ token, user }) {
   const isFamily = user.roles?.includes('encargado')
-  const isDriver = user.roles?.includes('chofer')
+  const isDriver = user.roles?.includes('chofer') || user.roles?.includes('admin')
   return (
     <div className="gov-layout">
       {isFamily && <FamilyCustody token={token} />}

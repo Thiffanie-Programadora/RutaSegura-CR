@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { BusFront, CalendarDays, FileCheck2, Route, ShieldCheck, Users } from 'lucide-react'
 import { Metrics, Notice, Panel, Status, Table } from '../components/ui'
 import { api } from '../services/api'
@@ -188,6 +189,18 @@ export function AdminDashboard({ token }) {
             ['Rutas', data.resumen.rutas, Route],
             ['Estudiantes', data.resumen.estudiantes, Users],
           ]} />
+
+          <Panel title="Accesos directos de supervisión y control exclusivo">
+            <p className="subtle">
+              Solo Administración puede modificar o eliminar estudiantes, choferes y padres de familia, y supervisar en vivo toda la operación.
+            </p>
+            <div className="actions top-gap">
+              <Link className="button button-primary" to="/admin/supervision">Ver todo: choferes y familias</Link>
+              <Link className="button button-light" to="/admin/usuarios">Editar / eliminar choferes y padres</Link>
+              <Link className="button button-light" to="/admin/estudiantes">Editar / eliminar estudiantes</Link>
+              <Link className="button button-light" to="/chofer/en-ruta">GPS en vivo de unidades</Link>
+            </div>
+          </Panel>
 
           <Panel title="Gestión de solicitudes Ley N.º 8968 y bajas">
             {data.solicitudes.length === 0 ? (

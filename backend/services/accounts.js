@@ -50,9 +50,81 @@ export async function confirmPassword(id, clave) {
 }
 
 export function listUsers() {
-  return select(`SELECT u.id,u.nombre,u.correo,u.estado,
+  return select(`SELECT u.id,u.nombre,u.correo,u.cedula,u.estado,u.creado_en,
     (SELECT group_concat(rol, ',' ORDER BY rol) FROM usuario_rol WHERE usuario_id=u.id) AS roles
     FROM usuarios u ORDER BY u.id DESC LIMIT 100`)
+}
+
+export function updateUser(actor, id, { nombre, correo, cedula, roles }) {
+  const cleanName = nombre.trim()
+  const cleanEmail = correo.trim().toLowerCase()
+  const cleanCedula = cedula ? String(cedula).trim() : null
+  return authTransaction(async tx => {
+    const [user] = await select("SELECT id FROM usuarios WHERE id=$id AND estado='activo'", { id }, tx)
+    if (!user) throw new HttpError(404, 'usuario_no_encontrado', 'Usuario activo no encontrado.')
+    const [duplicateEmail] = await select('SELECT id FROM usuarios WHERE lower(correo)=lower($correo) AND id<>$id LIMIT 1',
+      { correo: cleanEmail, id }, tx)
+    if (duplicateEmail) throw new HttpError(409, 'correo_duplicado', 'Ya existe otra cuenta con ese correo electrónico.')
+    if (cleanCedula) {
+      const [duplicateCedula] = await select('SELECT id FROM usuarios WHERE cedula=$cedula AND id<>$id LIMIT 1',
+        { cedula: cleanCedula, id }, tx)
+      if (duplicateCedula) throw new HttpError(409, 'cedula_duplicada', 'Ya existe otra cuenta con esa cédula.')
+    }
+    if (Array.isArray(roles)) {
+      const [current] = await select("SELECT rol FROM usuario_rol WHERE usuario_id=$id AND rol='admin'", { id }, tx)
+      if (current && !roles.includes('admin')) await ensureAnotherAdmin(id, tx)
+      await write('DELETE FROM usuario_rol WHERE usuario_id=$id', { id }, tx)
+      for (const role of roles) {
+        await write('INSERT INTO usuario_rol VALUES ($id,$role)', { id, role }, tx)
+      }
+    }
+    await write('UPDATE usuarios SET nombre=$nombre, correo=$correo, cedula=$cedula WHERE id=$id',
+      { id, nombre: cleanName, correo: cleanEmail, cedula: cleanCedula }, tx)
+    await audit(actor, 'usuario_actualizado', 'usuarios', id, tx)
+    const [updated] = await select(`SELECT u.id,u.nombre,u.correo,u.cedula,u.estado,u.creado_en,
+      (SELECT group_concat(rol, ',' ORDER BY rol) FROM usuario_rol WHERE usuario_id=u.id) AS roles
+      FROM usuarios u WHERE u.id=$id`, { id }, tx)
+    return updated
+  })
+}
+
+export function deleteUser(actor, id) {
+  if (actor === id) {
+    throw new HttpError(409, 'autoeliminacion_prohibida', 'No puedes eliminar tu propia cuenta administrativa.')
+  }
+  return authTransaction(async tx => {
+    const [user] = await select('SELECT id, estado FROM usuarios WHERE id=$id', { id }, tx)
+    if (!user) throw new HttpError(404, 'usuario_no_encontrado', 'Usuario no encontrado.')
+    const [isAdmin] = await select("SELECT rol FROM usuario_rol WHERE usuario_id=$id AND rol='admin'", { id }, tx)
+    if (isAdmin) await ensureAnotherAdmin(id, tx)
+
+    const [hasBus] = await select('SELECT id FROM microbuses WHERE chofer_id=$id LIMIT 1', { id }, tx)
+    if (hasBus) throw new HttpError(409, 'usuario_con_microbuses', 'No se puede eliminar este chofer porque tiene microbuses asignados. Reasigna o elimina primero sus unidades.')
+    const [hasStudent] = await select('SELECT id FROM estudiantes WHERE encargado_id=$id LIMIT 1', { id }, tx)
+    if (hasStudent) throw new HttpError(409, 'usuario_con_estudiantes', 'No se puede eliminar este encargado porque tiene estudiantes vinculados. Reasigna o elimina primero sus estudiantes.')
+    const [hasBilling] = await select('SELECT id FROM mensualidades WHERE responsable_id=$id LIMIT 1', { id }, tx)
+    if (hasBilling) throw new HttpError(409, 'usuario_con_mensualidades', 'No se puede eliminar este usuario porque tiene mensualidades registradas.')
+    const [hasTrips] = await select('SELECT id FROM recorridos WHERE operador_id=$id LIMIT 1', { id }, tx)
+    const [hasBoardings] = await select('SELECT id FROM abordajes WHERE registrado_por=$id LIMIT 1', { id }, tx)
+    if (hasTrips || hasBoardings) {
+      throw new HttpError(409, 'usuario_con_historial', 'No se puede eliminar este chofer porque tiene historial de recorridos o abordajes registrados.')
+    }
+    const [hasPrivacyReq] = await select('SELECT id FROM solicitudes_baja WHERE titular_id=$id LIMIT 1', { id }, tx)
+    if (hasPrivacyReq) {
+      throw new HttpError(409, 'usuario_con_solicitudes', 'Este usuario tiene solicitudes Ley 8968 registradas y debe gestionarse mediante el flujo de supresión.')
+    }
+
+    for (const table of ['sesiones', 'recuperaciones', 'usuario_rol', 'consentimientos', 'validaciones_tributarias']) {
+      await write('DELETE FROM ' + table + ' WHERE usuario_id=$id', { id }, tx)
+    }
+    await write('DELETE FROM notificaciones WHERE destinatario_id=$id', { id }, tx)
+    await write('DELETE FROM custodia_pines WHERE encargado_id=$id', { id }, tx)
+    await write('UPDATE ausencias SET avisado_por=NULL WHERE avisado_por=$id', { id }, tx)
+    await write('UPDATE ejecuciones_ia SET solicitante_id=NULL WHERE solicitante_id=$id', { id }, tx)
+    await write('UPDATE bitacoras SET actor_id=NULL WHERE actor_id=$id', { id }, tx)
+    await write('DELETE FROM usuarios WHERE id=$id', { id }, tx)
+    await audit(actor, 'usuario_eliminado', 'usuarios', id, tx)
+  })
 }
 
 export function updateRoles(actor, id, roles) {

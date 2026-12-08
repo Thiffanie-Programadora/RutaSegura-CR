@@ -29,6 +29,16 @@ export function deleteResource(actor, resource, id) {
   return authTransaction(async transaction => {
     const record = await Model.findByPk(id, { transaction })
     if (!record) throw new HttpError(404, 'recurso_no_encontrado', 'Registro no encontrado.')
+    if (resource === 'estudiantes') {
+      const [hasTrips] = await select('SELECT recorrido_id FROM pasajeros_recorrido WHERE estudiante_id=$id LIMIT 1', { id }, transaction)
+      const [hasBilling] = await select('SELECT id FROM mensualidades WHERE estudiante_id=$id LIMIT 1', { id }, transaction)
+      if (hasTrips || hasBilling) {
+        throw new HttpError(409, 'estudiante_con_historial', 'No se puede eliminar este estudiante porque tiene historial de recorridos o mensualidades registradas.')
+      }
+      await write('DELETE FROM biometria_estudiantes WHERE estudiante_id=$id', { id }, transaction)
+      await write('DELETE FROM asignaciones WHERE estudiante_id=$id', { id }, transaction)
+      await write('DELETE FROM ausencias WHERE estudiante_id=$id', { id }, transaction)
+    }
     await record.destroy({ transaction })
     await audit(actor, 'registro_eliminado', resource, id, transaction)
   })

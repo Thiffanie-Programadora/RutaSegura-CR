@@ -38,13 +38,18 @@ const configs = {
     listPath: '/operaciones/admin/estudiantes',
     resourcePath: '/admin/estudiantes',
     deps: { accounts: '/admin/usuarios', institutions: '/admin/instituciones' },
-    headers: ['Nombre', 'Institución', 'Encargado', 'Acciones'],
+    headers: ['Nombre', 'Institución', 'Encargado', 'Transporte asignado', 'Acciones'],
     fields: [
       { name: 'nombre', label: 'Nombre del estudiante', type: 'text', required: true },
       { name: 'encargado_id', label: 'Encargado familiar', type: 'select', source: 'guardians', required: true },
       { name: 'institucion_id', label: 'Institución educativa', type: 'select', source: 'institutions', required: true },
     ],
-    rowCells: r => [r.nombre, r.institucion, r.encargado || 'Sin nombre'],
+    rowCells: r => [
+      r.nombre,
+      r.institucion,
+      r.encargado ? `${r.encargado}${r.encargado_correo ? ' · ' + r.encargado_correo : ''}` : 'Sin nombre',
+      r.transporte || 'Sin ruta asignada',
+    ],
   },
 }
 

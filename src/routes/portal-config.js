@@ -1,4 +1,4 @@
-import { Activity, BusFront, CalendarDays, ClipboardCheck, CreditCard, FileCheck2, House, MapPin, Route, ScanLine, Settings, ShieldCheck, Sparkles, Users } from 'lucide-react'
+import { Activity, BusFront, CalendarDays, ClipboardCheck, CreditCard, Eye, FileCheck2, House, MapPin, Route, ScanLine, Settings, ShieldCheck, Sparkles, Users } from 'lucide-react'
 
 export const roles = {
   admin: { label: 'Administración', home: '/admin', icon: Activity },
@@ -9,6 +9,7 @@ export const roles = {
 
 export const pages = [
   ['/admin', 'Panel operativo', Activity, ['admin']],
+  ['/admin/supervision', 'Choferes y familias', Eye, ['admin']],
   ['/admin/usuarios', 'Usuarios y roles', Users, ['admin']],
   ['/admin/politicas', 'Políticas y términos', FileCheck2, ['admin']],
   ['/admin/transporte', 'Configurar transporte', Route, ['admin']],
@@ -17,9 +18,9 @@ export const pages = [
   ['/admin/estudiantes', 'Estudiantes', Users, ['admin']],
   ['/admin/pagos', 'Mensualidades', CreditCard, ['admin']],
   ['/admin/integraciones', 'APIs oficiales CR', Settings, ['admin']],
-  ['/chofer/en-ruta', 'En ruta', MapPin, ['chofer']],
+  ['/chofer/en-ruta', 'En ruta', MapPin, ['chofer', 'admin']],
   ['/chofer/abordaje', 'Abordaje', ScanLine, ['chofer', 'admin']],
-  ['/chofer/custodia', 'Custodia', ShieldCheck, ['chofer', 'encargado']],
+  ['/chofer/custodia', 'Custodia', ShieldCheck, ['chofer', 'encargado', 'admin']],
   ['/chofer/gestion', 'Mis rutas y alumnos', Route, ['chofer']],
   ['/chofer/mensualidades', 'Mis mensualidades', CreditCard, ['chofer']],
   ['/chofer/mi-unidad', 'Mi unidad', ClipboardCheck, ['chofer', 'admin']],

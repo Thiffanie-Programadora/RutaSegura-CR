@@ -421,12 +421,14 @@ export async function driverDeleteStop(user, routeId, orden) {
 }
 
 export async function driverUpdateStudent(user, studentId, input) {
+  if (!isAdmin(user)) throw forbidden('Solo Administración puede modificar estudiantes.')
   await assertOwnedStudent(user, studentId)
   await assertLinkedGuardian(user, input.encargado_id)
   return saveResource(user.id, 'estudiantes', input, studentId)
 }
 
 export async function driverDeleteStudent(user, studentId) {
+  if (!isAdmin(user)) throw forbidden('Solo Administración puede eliminar estudiantes.')
   await assertOwnedStudent(user, studentId)
   return deleteResource(user.id, 'estudiantes', studentId)
 }

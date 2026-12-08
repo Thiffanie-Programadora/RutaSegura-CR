@@ -1,5 +1,5 @@
 import { sequelize } from '../config/database.js'
-import { adminList, auditCounts, familyAbsences, familyAssignments, familyPayments, familyStudents } from '../models/operations.js'
+import { adminList, adminOverview, auditCounts, familyAbsences, familyAssignments, familyPayments, familyStudents } from '../models/operations.js'
 
 export async function operationsSummary(_request, response) {
   const [[summary]] = await sequelize.query(`
@@ -12,6 +12,10 @@ export async function operationsSummary(_request, response) {
 
 export function operationsList(module) {
   return async (_request, response) => response.json({ registros: await adminList(module) })
+}
+
+export async function getAdminOverview(_request, response) {
+  response.json({ panorama: await adminOverview() })
 }
 
 export async function getFamilyStudents(request, response) {

@@ -24,6 +24,10 @@ const token = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 const time = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
   && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value
 const roles = choice('admin', 'chofer', 'encargado', 'auditor')
+const roleList = value => Array.isArray(value) && value.length >= 1 && value.length <= 4 &&
+  value.every(roles) && new Set(value).size === value.length
+const optionalCedula = value => value === undefined || value === null || value === '' ||
+  (typeof value === 'string' && /^[1-9]\d{8}$/.test(value.trim()))
 const accountPassword = value => string(1, 72)(value) && Buffer.byteLength(value) <= 72
 const geo = max => value => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= max
 
@@ -45,9 +49,12 @@ featureRouter.post('/auth/restablecer', limitAuthAttempts, body({ token, clave: 
 
 // Administración de usuarios, catálogo y políticas
 featureRouter.get('/admin/usuarios', auth, admin, adminController.getUsers)
+featureRouter.put('/admin/usuarios/:id', auth, admin, numericId,
+  body({ nombre: text, correo: email, cedula: optionalCedula, roles: optional(roleList) }),
+  adminController.updateUserProfile)
+featureRouter.delete('/admin/usuarios/:id', auth, admin, numericId, adminController.removeUser)
 featureRouter.put('/admin/usuarios/:id/roles', auth, admin, numericId,
-  body({ roles: value => Array.isArray(value) && value.length >= 1 && value.length <= 4 &&
-    value.every(roles) && new Set(value).size === value.length }),
+  body({ roles: roleList }),
   adminController.setUserRoles)
 
 const resources = {
@@ -143,9 +150,9 @@ featureRouter.post('/operaciones/chofer/estudiantes', auth, driver,
     orden_parada: optional(integer(1, 200)),
   }),
   transportController.createDriverStudent)
-featureRouter.put('/operaciones/chofer/estudiantes/:id', auth, driver, numericId, body(resources.estudiantes),
+featureRouter.put('/operaciones/chofer/estudiantes/:id', auth, admin, numericId, body(resources.estudiantes),
   transportController.editDriverStudent)
-featureRouter.delete('/operaciones/chofer/estudiantes/:id', auth, driver, numericId, transportController.removeDriverStudent)
+featureRouter.delete('/operaciones/chofer/estudiantes/:id', auth, admin, numericId, transportController.removeDriverStudent)
 featureRouter.put('/operaciones/chofer/asignaciones', auth, driver,
   body({ ruta_id: id, estudiante_id: id, orden_parada: integer(1, 200) }),
   transportController.upsertDriverAssignment)

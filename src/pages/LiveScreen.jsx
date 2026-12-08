@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AccountGovernance } from './AccountGovernance'
 import { PolicyAdministration, UserAdministration } from './Administration'
+import { AdminSupervision } from './AdminSupervision'
 import { AiAgents } from './AiAgents'
 import { AdminDashboard, AuditorDashboard } from './AuditGovernance'
 import { CrudManager } from './CrudManager'
@@ -55,9 +56,10 @@ function FamilyHome({ token, user }) {
 
 export function LiveScreen({ path, token, user }) {
   if (path === '/admin') return <AdminDashboard token={token} />
+  if (path === '/admin/supervision') return <AdminSupervision token={token} />
   if (path === '/auditor') return <AuditorDashboard token={token} />
   if (path === '/admin/transporte') return <TransportSetup token={token} />
-  if (path === '/admin/usuarios') return <UserAdministration token={token} />
+  if (path === '/admin/usuarios') return <UserAdministration token={token} user={user} />
   if (path === '/admin/politicas') return <PolicyAdministration token={token} />
   if (path === '/admin/integraciones') return <IntegrationsPanel token={token} />
   if (path === '/admin/pagos') return <BillingPanel token={token} admin />

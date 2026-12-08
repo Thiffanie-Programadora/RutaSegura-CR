@@ -1,5 +1,5 @@
 import { HttpError } from '../middlewares/errors.js'
-import { listUsers, updateRoles } from '../services/accounts.js'
+import { deleteUser, listUsers, updateRoles, updateUser } from '../services/accounts.js'
 import {
   deleteAssignment,
   deleteResource,
@@ -18,6 +18,15 @@ import { refreshExchangeRate } from '../services/integrations.js'
 
 export async function getUsers(_req, res) {
   res.json(await listUsers())
+}
+
+export async function updateUserProfile(req, res) {
+  res.json(await updateUser(req.user.id, req.resourceId, req.input))
+}
+
+export async function removeUser(req, res) {
+  await deleteUser(req.user.id, req.resourceId)
+  res.sendStatus(204)
 }
 
 export async function setUserRoles(req, res) {

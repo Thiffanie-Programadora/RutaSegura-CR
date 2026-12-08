@@ -220,21 +220,17 @@ export function TransportSetup({ token, driver = false }) {
         {data.students.length > 0 && (
           <div className="top-gap">
             <Table
-              headers={['Estudiante', 'Institución', 'Encargado', 'Acciones']}
+              headers={['Estudiante', 'Institución', 'Encargado']}
               rows={data.students.map(st => [
                 st.id,
                 st.nombre,
                 st.institucion,
                 st.encargado,
-                <button
-                  type="button"
-                  className="button button-light button-sm"
-                  onClick={() => deleteDriverItem(`/operaciones/chofer/estudiantes/${st.id}`, `al estudiante ${st.nombre}`)}
-                >
-                  <Trash2 size={14} aria-hidden="true" /> Eliminar
-                </button>,
               ])}
             />
+            <p className="subtle top-gap">
+              La modificación o eliminación de estudiantes, choferes y padres de familia es exclusiva de Administración.
+            </p>
           </div>
         )}
       </Panel>

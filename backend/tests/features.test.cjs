@@ -348,4 +348,59 @@ test('chofer gestiona sus rutas, mensualidades y envía avisos de llegada al enc
   expect((await call(bioPath + '/huella', 'DELETE', undefined, tokens[2])).status).toBe(204)
   expect((await call(bioPath, 'GET', undefined, tokens[2])).value.metodos).toHaveLength(1)
   expect((await call('/operaciones/chofer/recorridos/' + started.value.id + '/cierre', 'POST', {}, tokens[2])).status).toBe(204)
+
+  // Solo Administración puede modificar o eliminar estudiantes, choferes o padres de familia
+  expect((await call('/operaciones/chofer/estudiantes/' + createdStudent.value.id, 'PUT', {
+    nombre: 'Intento Chofer Editar', encargado_id: activeGuardianId, institucion_id: 1,
+  }, tokens[2])).status).toBe(403)
+  expect((await call('/operaciones/chofer/estudiantes/' + createdStudent.value.id, 'DELETE', undefined, tokens[2])).status).toBe(403)
+  expect((await call('/admin/estudiantes/' + createdStudent.value.id, 'DELETE', undefined, tokens[2])).status).toBe(403)
+  expect((await call('/admin/usuarios/2', 'PUT', { nombre: 'Cambio', correo: 'x@example.com' }, tokens[2])).status).toBe(403)
+  expect((await call('/admin/usuarios/2', 'DELETE', undefined, tokens[2])).status).toBe(403)
+  expect((await call('/operaciones/admin/panorama', 'GET', undefined, tokens[2])).status).toBe(403)
+  expect((await call('/operaciones/admin/panorama', 'GET', undefined, guardianToken)).status).toBe(403)
+
+  // Administración puede ver todo (choferes y padres de familia) y editar/eliminar usuarios y estudiantes
+  const panorama = await call('/operaciones/admin/panorama', 'GET', undefined, tokens[1])
+  expect(panorama.status).toBe(200)
+  expect(panorama.value.panorama.choferes.length).toBeGreaterThan(0)
+  expect(panorama.value.panorama.padres.length).toBeGreaterThan(0)
+  expect(panorama.value.panorama.recorridos.length).toBeGreaterThan(0)
+  expect(panorama.value.panorama.abordajes.length).toBeGreaterThan(0)
+  expect(panorama.value.panorama.asignaciones.length).toBeGreaterThan(0)
+  expect(panorama.value.panorama.notificaciones.length).toBeGreaterThan(0)
+
+  // Admin crea un padre temporal, lo edita, le vincula un estudiante, lo edita/elimina y luego elimina la cuenta
+  const hash = await bcrypt.hash(password, 12)
+  db.prepare("INSERT INTO usuarios(nombre,correo,clave_hash,estado) VALUES ('Padre Temp','padre.temp@example.com',?,'activo')").run(hash)
+  const tempParentId = db.prepare("SELECT id FROM usuarios WHERE correo='padre.temp@example.com'").get().id
+  db.prepare("INSERT INTO usuario_rol VALUES (?,'encargado')").run(tempParentId)
+
+  const editedParent = await call('/admin/usuarios/' + tempParentId, 'PUT', {
+    nombre: 'Padre Editado Admin',
+    correo: 'padre.editado@example.com',
+    cedula: '112340999',
+    roles: ['encargado'],
+  }, tokens[1])
+  expect(editedParent.status).toBe(200)
+  expect(editedParent.value.nombre).toBe('Padre Editado Admin')
+  expect(editedParent.value.cedula).toBe('112340999')
+
+  const tempStudent = await call('/admin/estudiantes', 'POST', {
+    nombre: 'Estudiante Temporal Admin',
+    encargado_id: tempParentId,
+    institucion_id: 1,
+  }, tokens[1])
+  expect(tempStudent.status).toBe(201)
+  expect((await call('/admin/asignaciones', 'PUT', {
+    ruta_id: routeId, estudiante_id: tempStudent.value.id, orden_parada: 1,
+  }, tokens[1])).status).toBe(204)
+  // No puede borrar al padre mientras tenga estudiante vinculado
+  expect((await call('/admin/usuarios/' + tempParentId, 'DELETE', undefined, tokens[1])).status).toBe(409)
+  // Admin elimina al estudiante (limpiando asignaciones) y luego elimina al padre
+  expect((await call('/admin/estudiantes/' + tempStudent.value.id, 'DELETE', undefined, tokens[1])).status).toBe(204)
+  expect((await call('/admin/usuarios/' + tempParentId, 'DELETE', undefined, tokens[1])).status).toBe(204)
+  // Admin no puede autoeliminarse
+  expect((await call('/admin/usuarios/1', 'DELETE', undefined, tokens[1])).status).toBe(409)
+  expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
 })
