@@ -1,4 +1,4 @@
-﻿import express from 'express'
+import express from 'express'
 import { featureRouter } from './routes/features.js'
 import { handleError } from './middlewares/errors.js'
 import { restrictedCors, securityHeaders } from './middlewares/security.js'

@@ -1,4 +1,4 @@
-﻿# Diccionario de datos
+# Diccionario de datos
 
 Los instantes TEXT se escriben en ISO 8601 UTC con milisegundos y sufijo Z. Los instantes INTEGER de sesiones, recuperaciones y PIN se guardan en segundos Unix. Las fechas sin hora usan AAAA-MM-DD en Costa Rica. Los intervalos de integración se miden en milisegundos.
 

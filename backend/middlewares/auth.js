@@ -1,4 +1,4 @@
-﻿import { accountRoles, activeSession } from '../models/auth.js'
+import { accountRoles, activeSession } from '../models/auth.js'
 import { nowInSeconds, verifyToken } from '../services/auth.js'
 import { HttpError } from './errors.js'
 import { extractCookieToken } from './security.js'

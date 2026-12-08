@@ -1,4 +1,4 @@
-﻿# Modelo entidad–relación de RutaSegura CR
+# Modelo entidad–relación de RutaSegura CR
 
 Primera etapa para FWD Costa Rica. El esquema usa SQLite con tablas STRICT, claves foráneas y escrituras transaccionales. Cada operador SaaS tiene su propio archivo de base de datos. El backend deberá resolver ese archivo a partir de una identidad de operador verificada y mantener las conexiones, copias y tareas programadas dentro del mismo ámbito. Los identificadores son locales al operador. El catálogo de operadores y el aprovisionamiento pertenecen a la capa SaaS.
 
