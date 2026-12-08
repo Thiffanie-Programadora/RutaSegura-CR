@@ -28,6 +28,7 @@ Usa [backend/.env.example](backend/.env.example) como plantilla (el archivo `.en
 | --- | --- |
 | `PORT` | Puerto HTTP del backend Express (por defecto `3001`). |
 | `NODE_ENV` | Entorno de ejecución (`development` o `production`). |
+| `ALLOWED_ORIGIN` | Orígenes CORS autorizados separados por coma (ej. `http://localhost:5173`). |
 | `DATABASE_PATH` | Ruta al archivo SQLite (por defecto `data/rutasegura.sqlite`). |
 | `JWT_SECRET` | Secreto aleatorio (mínimo 32 bytes) para firmar los tokens JWT de sesión (expiración 30 min). |
 | `CUSTODY_SECRET` | Secreto aleatorio (mínimo 32 bytes) para proteger los PIN de custodia con `HMAC-SHA256`. |

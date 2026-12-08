@@ -2,7 +2,9 @@ export async function api(path, { body, method = 'GET', token, signal } = {}) {
   let response
   try {
     response = await fetch('/api' + path, {
-      method, signal,
+      method,
+      signal,
+      credentials: 'same-origin',
       headers: {
         ...(body && { 'Content-Type': 'application/json' }),
         ...(token && { Authorization: 'Bearer ' + token }),

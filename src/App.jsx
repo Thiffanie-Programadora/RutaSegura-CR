@@ -9,38 +9,33 @@ import { homeFor, pages, roles } from './routes/portal-config'
 import { api } from './services/api'
 import './styles/App.css'
 
-function getToken() {
-  return sessionStorage.getItem('rutasegura.jwt')
-}
-
 function Application() {
   const navigate = useNavigate()
-  const [session, setSession] = useState(() => ({ token: getToken(), user: null }))
+  const [session, setSession] = useState({ status: 'checking', user: null, error: '' })
   const [logoutError, setLogoutError] = useState('')
-  const { token, user } = session
+  const { status, user } = session
 
   useEffect(() => {
-    if (!token) return
     const controller = new AbortController()
-    const verify = () => api('/auth/yo', { token, signal: controller.signal })
-      .then(({ usuario }) => setSession(current => current.token === token ? { token, user: usuario } : current))
+    const verify = () => api('/auth/yo', { signal: controller.signal })
+      .then(({ usuario }) => {
+        if (!controller.signal.aborted) setSession({ status: 'authenticated', user: usuario, error: '' })
+      })
       .catch(error => {
-        if (error.name === 'AbortError') return
+        if (controller.signal.aborted) return
         if (error.status === 401) {
-          sessionStorage.removeItem('rutasegura.jwt')
-          setSession(current => current.token === token ? { token: null, user: null } : current)
+          setSession({ status: 'anonymous', user: null, error: '' })
         } else {
-          setSession(current => current.token === token ? { ...current, error: error.message } : current)
+          setSession(current => ({ ...current, error: error.message }))
         }
       })
     void verify()
     const timer = setInterval(verify, 30_000)
     return () => { controller.abort(); clearInterval(timer) }
-  }, [token])
+  }, [])
 
-  function onLogin({ token, usuario }) {
-    sessionStorage.setItem('rutasegura.jwt', token)
-    setSession({ token, user: usuario })
+  function onLogin({ usuario }) {
+    setSession({ status: 'authenticated', user: usuario, error: '' })
     const role = homeFor(usuario.roles)
     navigate(role ? roles[role].home : '/', { replace: true })
   }
@@ -48,21 +43,20 @@ function Application() {
   async function onLogout() {
     setLogoutError('')
     try {
-      await api('/auth/logout', { method: 'POST', token })
+      await api('/auth/logout', { method: 'POST' })
     } catch (error) {
       if (error.status !== 401) {
         setLogoutError(error.message)
         return
       }
     }
-    sessionStorage.removeItem('rutasegura.jwt')
-    setSession({ token: null, user: null })
+    setSession({ status: 'anonymous', user: null, error: '' })
     navigate('/login', { replace: true })
   }
 
   function portal(page) {
-    if (!token) return <Navigate to="/login" replace />
-    if (!user) return <main className="centered"><Notice error={Boolean(session.error)}>{session.error || 'Verificando sesión…'}</Notice>
+    if (status === 'anonymous') return <Navigate to="/login" replace />
+    if (status === 'checking' || !user) return <main className="centered"><Notice error={Boolean(session.error)}>{session.error || 'Verificando sesión…'}</Notice>
       {session.error && <button className="button button-light" onClick={() => window.location.reload()}>Reintentar</button>}</main>
     const role = homeFor(user.roles)
     if (!role || !page.allowed.some(value => user.roles.includes(value))) {
@@ -71,7 +65,7 @@ function Application() {
     }
     const activeRole = page.allowed.includes(role) ? role : user.roles.find(value => page.allowed.includes(value))
     return <>{logoutError && <div className="floating-notice"><Notice error>{logoutError}</Notice></div>}
-      <Portal page={page} role={activeRole} assignedRoles={user.roles} user={user} token={token} onLogout={onLogout} /></>
+      <Portal page={page} role={activeRole} assignedRoles={user.roles} user={user} token={null} onLogout={onLogout} /></>
   }
 
   return <Routes>

@@ -1,4 +1,5 @@
-﻿import { currentPolicies } from '../models/auth.js'
+﻿import { clearSessionCookieHeader, sessionCookieHeader } from '../middlewares/security.js'
+import { currentPolicies } from '../models/auth.js'
 import { login, registerGuardian, revokeSession } from '../services/auth.js'
 
 export async function getPolicies(_request, response) {
@@ -11,12 +12,19 @@ export async function register(request, response) {
 }
 
 export async function startSession(request, response) {
-  response.set('Cache-Control', 'no-store').json(await login(request.credentials))
+  const result = await login(request.credentials)
+  response
+    .set('Cache-Control', 'no-store')
+    .set('Set-Cookie', sessionCookieHeader(result.token))
+    .json(result)
 }
 
 export async function endSession(request, response) {
   await revokeSession(request.session)
-  response.status(204).end()
+  response
+    .set('Set-Cookie', clearSessionCookieHeader())
+    .status(204)
+    .end()
 }
 
 export function currentUser(request, response) {

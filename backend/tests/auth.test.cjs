@@ -76,6 +76,15 @@ test('autentica con JWT de 30 minutos, aplica RBAC y revoca al cerrar sesión', 
   expect(invalid.status).toBe(401)
   const response = await request('/auth/login', { method: 'POST', body: credentials })
   expect(response.status).toBe(200)
+  expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+  expect(response.headers.get('x-frame-options')).toBe('DENY')
+  const setCookie = response.headers.get('set-cookie') ?? ''
+  expect(setCookie).toContain('rutasegura_session=')
+  expect(setCookie).toContain('HttpOnly')
+  expect(setCookie).toContain('SameSite=Lax')
+  const sessionCookie = setCookie.split(';')[0]
+  expect((await fetch(baseUrl + '/auth/yo', { headers: { Cookie: sessionCookie } })).status).toBe(200)
+  expect((await fetch(baseUrl + '/auth/politicas', { headers: { Origin: 'https://atacante.example' } })).status).toBe(403)
   ;({ token } = await response.json())
   const claims = jwt.decode(token)
   expect(claims.exp - claims.iat).toBe(1800)

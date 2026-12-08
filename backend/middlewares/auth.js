@@ -1,6 +1,7 @@
 ﻿import { accountRoles, activeSession } from '../models/auth.js'
 import { nowInSeconds, verifyToken } from '../services/auth.js'
 import { HttpError } from './errors.js'
+import { extractCookieToken } from './security.js'
 
 function unauthorized() {
   return new HttpError(401, 'sesion_invalida', 'Inicia sesión para continuar.')
@@ -8,7 +9,8 @@ function unauthorized() {
 
 export async function authenticate(request, response, next) {
   response.set('Cache-Control', 'no-store')
-  const [, token] = /^Bearer ([A-Za-z0-9._-]{1,2048})$/i.exec(request.get('authorization') ?? '') ?? []
+  const [, bearer] = /^Bearer ([A-Za-z0-9._-]{1,2048})$/i.exec(request.get('authorization') ?? '') ?? []
+  const token = bearer || extractCookieToken(request.get('cookie'))
   const session = token && verifyToken(token)
   if (!session) throw unauthorized()
   const user = await activeSession({ ...session, now: nowInSeconds() })

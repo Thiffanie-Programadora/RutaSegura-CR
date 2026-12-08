@@ -1,10 +1,11 @@
-let validateLogin, validateRegistration, allowRoles, handleError, HttpError, input
+let validateLogin, validateRegistration, allowRoles, handleError, HttpError, input, security
 
 beforeAll(async () => {
   ;({ validateLogin, validateRegistration } = await import('../middlewares/validation.js'))
   ;({ allowRoles } = await import('../middlewares/auth.js'))
   ;({ handleError, HttpError } = await import('../middlewares/errors.js'))
   input = await import('../middlewares/input.js')
+  security = await import('../middlewares/security.js')
 })
 
 function mockResponse() {
@@ -90,4 +91,38 @@ test('handleError traduce errores HTTP, JSON inválido y restricciones SQL', () 
   const r3 = mockResponse()
   handleError({ name: 'SequelizeForeignKeyConstraintError' }, {}, r3, jest.fn())
   expect(r3.statusCode).toBe(409)
+})
+
+test('securityHeaders, restrictedCors y cookies HttpOnly aplican protección HTTP', () => {
+  const headers = {}
+  const res = {
+    set(key, val) {
+      if (typeof key === 'object') Object.assign(headers, key)
+      else headers[key] = val
+      return this
+    },
+    sendStatus: jest.fn(),
+  }
+  const next = jest.fn()
+  security.securityHeaders({}, res, next)
+  expect(next).toHaveBeenCalledTimes(1)
+  expect(headers['X-Content-Type-Options']).toBe('nosniff')
+  expect(headers['X-Frame-Options']).toBe('DENY')
+  expect(headers['Content-Security-Policy']).toContain("frame-ancestors 'none'")
+
+  const corsNext = jest.fn()
+  security.restrictedCors({ get: h => (h === 'origin' ? 'http://localhost:5173' : undefined), method: 'GET' }, res, corsNext)
+  expect(corsNext).toHaveBeenCalledTimes(1)
+  expect(headers['Access-Control-Allow-Origin']).toBe('http://localhost:5173')
+
+  expect(() => security.restrictedCors(
+    { get: h => (h === 'origin' ? 'https://sitio-no-autorizado.example' : undefined), method: 'GET' },
+    res,
+    jest.fn(),
+  )).toThrow(expect.objectContaining({ status: 403 }))
+
+  const cookie = security.sessionCookieHeader('abc.def.ghi')
+  expect(cookie).toContain('HttpOnly')
+  expect(cookie).toContain('SameSite=Lax')
+  expect(security.extractCookieToken('foo=1; rutasegura_session=abc.def.ghi')).toBe('abc.def.ghi')
 })
