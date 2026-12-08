@@ -173,7 +173,15 @@ featureRouter.delete('/operaciones/chofer/rutas/:id/paradas/:orden', auth, drive
     if (!Number.isSafeInteger(orden) || orden < 1 || orden > 200) throw new HttpError(400, 'datos_invalidos', 'Orden de parada inválido.')
     return driverDeleteStop(req.user, req.resourceId, orden)
   }, 204))
-featureRouter.post('/operaciones/chofer/estudiantes', auth, driver, body(resources.estudiantes),
+featureRouter.post('/operaciones/chofer/estudiantes', auth, driver,
+  body({
+    nombre: text,
+    institucion_id: id,
+    encargado_correo: optional(email),
+    encargado_id: optional(id),
+    ruta_id: optional(id),
+    orden_parada: optional(integer(1, 200)),
+  }),
   json(req => driverSaveStudent(req.user, req.input), 201))
 featureRouter.put('/operaciones/chofer/estudiantes/:id', auth, driver, numericId, body(resources.estudiantes),
   json(req => driverUpdateStudent(req.user, req.resourceId, req.input)))

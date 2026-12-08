@@ -262,9 +262,21 @@ test('chofer gestiona sus rutas, mensualidades y envía avisos de llegada al enc
   }, tokens[2])).status).toBe(204)
 
   const activeGuardianId = 4
+  const guardianEmail = db.prepare('SELECT correo FROM usuarios WHERE id=4').get().correo
   db.exec("INSERT OR IGNORE INTO usuario_rol VALUES (4,'encargado')")
+
+  // Anti-IDOR: el chofer no puede enumerar encargados ajenos ni adivinar su ID numérico
+  expect(workspace.value.encargados.some(g => g.id === activeGuardianId)).toBe(false)
+  expect((await call('/operaciones/chofer/estudiantes', 'POST', {
+    nombre: 'Intento IDOR', encargado_id: activeGuardianId, institucion_id: 1, ruta_id: routeId, orden_parada: 1,
+  }, tokens[2])).status).toBe(403)
+
   const createdStudent = await call('/operaciones/chofer/estudiantes', 'POST', {
-    nombre: 'Estudiante Chofer Test', encargado_id: activeGuardianId, institucion_id: 1,
+    nombre: 'Estudiante Chofer Test',
+    encargado_correo: guardianEmail,
+    institucion_id: 1,
+    ruta_id: routeId,
+    orden_parada: 1,
   }, tokens[2])
   expect(createdStudent.status).toBe(201)
   expect((await call('/operaciones/chofer/asignaciones', 'PUT', {

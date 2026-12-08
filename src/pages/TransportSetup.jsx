@@ -39,9 +39,32 @@ const adminForms = [
       field('orden_parada', 'Orden de la parada asignada', 'number', 200)] },
 ]
 
-const driverForms = adminForms
-  .filter(spec => spec.path !== '/admin/microbuses')
-  .map(spec => ({ ...spec, path: spec.path.replace('/admin/', '/operaciones/chofer/') }))
+const driverForms = [
+  { title: 'Institución educativa', path: '/operaciones/chofer/instituciones',
+    fields: [field('codigo', 'Código'), field('nombre', 'Nombre')] },
+  { title: 'Ruta', path: '/operaciones/chofer/rutas',
+    fields: [field('codigo', 'Código'), field('nombre', 'Nombre'), select('microbus_id', 'Microbús', 'vehicles'),
+      select('jornada', 'Jornada', 'shifts')] },
+  { title: 'Parada', path: '/operaciones/chofer/rutas', routeStop: true, method: 'PUT',
+    fields: [
+      select('ruta_id', 'Ruta', 'routes'),
+      field('orden', 'Orden de la parada', 'number', 200),
+      field('nombre', 'Nombre de la parada'),
+      field('latitud', 'Latitud GPS (opcional)', 'decimal', 90, true),
+      field('longitud', 'Longitud GPS (opcional)', 'decimal', 180, true),
+    ] },
+  { title: 'Estudiante', path: '/operaciones/chofer/estudiantes',
+    fields: [
+      field('nombre', 'Nombre del estudiante'),
+      field('encargado_correo', 'Correo del encargado registrado', 'email'),
+      select('institucion_id', 'Institución', 'institutions'),
+      select('ruta_id', 'Ruta de tu unidad', 'routes'),
+      field('orden_parada', 'Orden de parada', 'number', 200),
+    ] },
+  { title: 'Cambiar parada / asignación en ruta', path: '/operaciones/chofer/asignaciones', method: 'PUT',
+    fields: [select('ruta_id', 'Ruta', 'routes'), select('estudiante_id', 'Estudiante', 'students'),
+      field('orden_parada', 'Orden de la parada asignada', 'number', 200)] },
+]
 
 function SetupForm({ spec, options, token, onSave }) {
   const [state, setState] = useState({})

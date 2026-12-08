@@ -301,17 +301,19 @@ export async function driverWorkspace(user) {
       FROM rutas r JOIN microbuses m ON m.id=r.microbus_id
       WHERE (m.chofer_id=$id OR $admin=1) ORDER BY r.nombre LIMIT 100`, params),
     select(`SELECT DISTINCT e.id, e.nombre, e.encargado_id, i.nombre AS institucion, u.nombre AS encargado,
-      EXISTS(SELECT 1 FROM asignaciones a JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
-        WHERE a.estudiante_id=e.id AND (m.chofer_id=$id OR $admin=1)) AS en_mi_ruta
+      1 AS en_mi_ruta
       FROM estudiantes e JOIN instituciones i ON i.id=e.institucion_id JOIN usuarios u ON u.id=e.encargado_id
       WHERE e.anonimizado_en IS NULL
         AND ($admin=1 OR EXISTS(SELECT 1 FROM asignaciones a JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
-          WHERE a.estudiante_id=e.id AND m.chofer_id=$id)
-          OR NOT EXISTS(SELECT 1 FROM asignaciones a WHERE a.estudiante_id=e.id))
+          WHERE a.estudiante_id=e.id AND m.chofer_id=$id))
       ORDER BY e.nombre LIMIT 100`, params),
-    select(`SELECT u.id, u.nombre, u.correo FROM usuarios u
+    select(`SELECT DISTINCT u.id, u.nombre, u.correo FROM usuarios u
       JOIN usuario_rol ur ON ur.usuario_id=u.id AND ur.rol='encargado'
-      WHERE u.estado='activo' ORDER BY u.nombre LIMIT 100`),
+      WHERE u.estado='activo'
+        AND ($admin=1 OR EXISTS(SELECT 1 FROM estudiantes e JOIN asignaciones a ON a.estudiante_id=e.id
+          JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
+          WHERE e.encargado_id=u.id AND e.anonimizado_en IS NULL AND m.chofer_id=$id))
+      ORDER BY u.nombre LIMIT 100`, params),
     select(`SELECT DISTINCT m.id, e.nombre, m.periodo, m.vence_el, m.monto_centimos, m.estado, m.folio
       FROM estado_mensualidades m
       JOIN estudiantes e ON e.id=m.estudiante_id
@@ -339,12 +341,54 @@ export async function driverSaveStop(user, routeId, input) {
   await audit(user.id, 'parada_guardada', 'paradas', `${routeId}:${input.orden}`)
 }
 
-export function driverSaveStudent(user, input) {
-  return saveResource(user.id, 'estudiantes', input)
+async function assertLinkedGuardian(user, guardianId) {
+  if (isAdmin(user)) return
+  const [row] = await select(`SELECT e.encargado_id FROM estudiantes e
+    JOIN asignaciones a ON a.estudiante_id=e.id
+    JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
+    WHERE e.encargado_id=$guardian AND e.anonimizado_en IS NULL AND m.chofer_id=$chofer LIMIT 1`,
+  { guardian: guardianId, chofer: user.id })
+  if (!row) throw forbidden('Solo puedes vincular un encargado por su correo exacto o si ya pertenece a tus rutas.')
+}
+
+export async function driverSaveStudent(user, input) {
+  let guardianId = input.encargado_id
+  if (input.encargado_correo) {
+    const [found] = await select(`SELECT u.id FROM usuarios u
+      JOIN usuario_rol ur ON ur.usuario_id=u.id AND ur.rol='encargado'
+      WHERE lower(u.correo)=lower($correo) AND u.estado='activo' LIMIT 1`,
+    { correo: input.encargado_correo.trim() })
+    if (!found) throw new HttpError(400, 'referencia_invalida', 'No se encontró un encargado familiar activo con ese correo.')
+    guardianId = found.id
+  } else if (guardianId) {
+    await assertLinkedGuardian(user, guardianId)
+  } else {
+    throw new HttpError(400, 'datos_invalidos', 'Indica el correo del encargado registrado.')
+  }
+
+  if (!isAdmin(user) && !input.ruta_id) {
+    throw new HttpError(400, 'datos_invalidos', 'Selecciona la ruta de tu unidad para vincular al estudiante.')
+  }
+  if (input.ruta_id) await assertOwnedRoute(user, input.ruta_id)
+
+  const created = await saveResource(user.id, 'estudiantes', {
+    nombre: input.nombre,
+    institucion_id: input.institucion_id,
+    encargado_id: guardianId,
+  })
+  if (input.ruta_id) {
+    await saveAssignment(user.id, {
+      ruta_id: input.ruta_id,
+      estudiante_id: created.id,
+      orden_parada: input.orden_parada ?? 1,
+    })
+  }
+  return created
 }
 
 export async function driverSaveAssignment(user, input) {
   await assertOwnedRoute(user, input.ruta_id)
+  await assertOwnedStudent(user, input.estudiante_id)
   return saveAssignment(user.id, input)
 }
 
@@ -378,6 +422,7 @@ export async function driverDeleteStop(user, routeId, orden) {
 
 export async function driverUpdateStudent(user, studentId, input) {
   await assertOwnedStudent(user, studentId)
+  await assertLinkedGuardian(user, input.encargado_id)
   return saveResource(user.id, 'estudiantes', input, studentId)
 }
 
