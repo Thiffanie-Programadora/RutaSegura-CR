@@ -247,5 +247,6 @@ tbody tr:nth-child(even) { background: #f7fafc; }
 .biometric-panel { display: grid; gap: .85rem; }
 .biometric-camera-wrap { position: relative; width: min(100%, 380px); aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: #0f2236; border: 2px solid #c7ad6e; display: grid; place-items: center; }
 .biometric-video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-.face-guide-oval { position: absolute; width: 52%; height: 74%; border: 2px dashed rgba(246, 221, 159, .85); border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 999px rgba(15, 34, 54, .32); }
+.face-guide-oval { position: absolute; width: 52%; height: 74%; border: 2px dashed rgba(246, 221, 159, .85); border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 999px rgba(15, 34, 54, .32); transition: border-color .2s; }
+.face-guide-ok { border: 3px solid #35d49a; }
 .biometric-placeholder { color: #d5e4ef; display: grid; place-items: center; gap: .5rem; text-align: center; padding: 1rem; font-size: .88rem; }

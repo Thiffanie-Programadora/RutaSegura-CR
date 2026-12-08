@@ -1,7 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, CheckCircle2, Fingerprint, ShieldCheck, Trash2, VideoOff } from 'lucide-react'
+import { Camera, CheckCircle2, Eye, Fingerprint, Loader2, ShieldCheck, Trash2, VideoOff } from 'lucide-react'
 import { Notice, Status } from './ui'
 import { api } from '../services/api'
+
+let faceApiPromise = null
+
+async function loadFaceEngine() {
+  if (!faceApiPromise) {
+    faceApiPromise = (async () => {
+      const faceapi = await import('@vladmandic/face-api')
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri('/models'),
+        faceapi.nets.faceLandmark68TinyNet.loadFromUri('/models'),
+        faceapi.nets.faceRecognitionNet.loadFromUri('/models'),
+      ])
+      return faceapi
+    })()
+  }
+  return faceApiPromise
+}
 
 function toBase64Url(buffer) {
   const bytes = new Uint8Array(buffer)
@@ -18,40 +35,30 @@ function fromBase64Url(value) {
   return bytes.buffer
 }
 
-function extractFacialDescriptor(video) {
-  const width = video.videoWidth || 320
-  const height = video.videoHeight || 240
-  const side = Math.min(width, height) * 0.62
-  const sx = (width - side) / 2
-  const sy = (height - side) / 2
-  const canvas = document.createElement('canvas')
-  canvas.width = 8
-  canvas.height = 8
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.drawImage(video, sx, sy, side, side, 0, 0, 8, 8)
-  const { data } = ctx.getImageData(0, 0, 8, 8)
-  const values = []
-  for (let i = 0; i < data.length; i += 4) {
-    const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
-    values.push(lum)
-  }
-  const mean = values.reduce((sum, v) => sum + v, 0) / values.length
-  const centered = values.map(v => v - mean)
-  const norm = Math.hypot(...centered) || 1
-  return centered.map(v => Number((v / norm).toFixed(4)))
+function dist(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y)
 }
 
-function cosineSimilarity(a, b) {
-  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return 0
-  let dot = 0
-  let na = 0
-  let nb = 0
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i]
-    na += a[i] * a[i]
-    nb += b[i] * b[i]
-  }
-  return dot / ((Math.sqrt(na) * Math.sqrt(nb)) || 1)
+function eyeAspectRatio(eye) {
+  const vertical1 = dist(eye[1], eye[5])
+  const vertical2 = dist(eye[2], eye[4])
+  const horizontal = dist(eye[0], eye[3]) || 1
+  return (vertical1 + vertical2) / (2 * horizontal)
+}
+
+function headYawRatio(landmarks) {
+  const leftEye = landmarks.getLeftEye()
+  const rightEye = landmarks.getRightEye()
+  const nose = landmarks.getNose()
+  const leftX = leftEye[0].x
+  const rightX = rightEye[3].x
+  const noseX = nose[3].x
+  const span = Math.abs(rightX - leftX) || 1
+  return (noseX - leftX) / span
+}
+
+function serializeDescriptor(float32) {
+  return JSON.stringify(Array.from(float32, v => Number(v.toFixed(4))))
 }
 
 export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }) {
@@ -59,11 +66,18 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
   const [enrolled, setEnrolled] = useState({ facial: null, huella: null })
   const [consent, setConsent] = useState(false)
   const [cameraOn, setCameraOn] = useState(false)
+  const [engineLoading, setEngineLoading] = useState(false)
+  const [faceDetected, setFaceDetected] = useState(false)
+  const [livenessPassed, setLivenessPassed] = useState(false)
+  const [livenessHint, setLivenessHint] = useState('Parpadea o gira levemente la cabeza para superar la prueba de vida.')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
   const [webauthnReady, setWebauthnReady] = useState(false)
+
   const videoRef = useRef(null)
   const streamRef = useRef(null)
+  const faceApiRef = useRef(null)
+  const livenessRef = useRef({ minEar: 1, maxEar: 0, minYaw: 1, maxYaw: 0, frames: 0 })
 
   useEffect(() => {
     let active = true
@@ -78,12 +92,15 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
   useEffect(() => {
     if (!student) return
     const controller = new AbortController()
+    livenessRef.current = { minEar: 1, maxEar: 0, minYaw: 1, maxYaw: 0, frames: 0 }
     api(`/operaciones/chofer/estudiantes/${student.estudiante_id}/biometria`, { token, signal: controller.signal })
       .then(({ metodos }) => {
         if (controller.signal.aborted) return
         const next = { facial: null, huella: null }
         for (const item of metodos) next[item.metodo] = item
         setEnrolled(next)
+        setLivenessPassed(false)
+        setLivenessHint('Parpadea o gira levemente la cabeza para superar la prueba de vida.')
       })
       .catch(() => {})
     return () => controller.abort()
@@ -94,11 +111,64 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
     streamRef.current = null
   }, [])
 
+  // Bucle real de detección facial (68 puntos) y prueba de vida (anti-fotografía)
+  useEffect(() => {
+    if (!cameraOn || mode !== 'facial') return
+    let cancelled = false
+    let timer
+
+    async function tick() {
+      if (cancelled) return
+      const video = videoRef.current
+      const faceapi = faceApiRef.current
+      if (video && faceapi && video.readyState >= 2) {
+        try {
+          const detection = await faceapi
+            .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }))
+            .withFaceLandmarks(true)
+          if (cancelled) return
+          if (detection) {
+            setFaceDetected(true)
+            const ear = (eyeAspectRatio(detection.landmarks.getLeftEye()) + eyeAspectRatio(detection.landmarks.getRightEye())) / 2
+            const yaw = headYawRatio(detection.landmarks)
+            const tracker = livenessRef.current
+            tracker.frames += 1
+            tracker.minEar = Math.min(tracker.minEar, ear)
+            tracker.maxEar = Math.max(tracker.maxEar, ear)
+            tracker.minYaw = Math.min(tracker.minYaw, yaw)
+            tracker.maxYaw = Math.max(tracker.maxYaw, yaw)
+
+            const blinked = tracker.maxEar - tracker.minEar >= 0.055 && tracker.minEar < 0.27
+            const turned = tracker.maxYaw - tracker.minYaw >= 0.14
+            if (tracker.frames >= 3 && (blinked || turned)) {
+              setLivenessPassed(true)
+              setLivenessHint(blinked ? 'Prueba de vida confirmada (parpadeo natural detectado).' : 'Prueba de vida confirmada (movimiento facial detectado).')
+            }
+          } else {
+            setFaceDetected(false)
+          }
+        } catch {
+          // Reintenta en el siguiente fotograma si el video aún inicializa
+        }
+      }
+      if (!cancelled) timer = setTimeout(tick, 280)
+    }
+
+    timer = setTimeout(tick, 350)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [cameraOn, mode])
+
   function stopCamera() {
     streamRef.current?.getTracks().forEach(track => track.stop())
     streamRef.current = null
     if (videoRef.current) videoRef.current.srcObject = null
     setCameraOn(false)
+    setFaceDetected(false)
+    setLivenessPassed(false)
+    livenessRef.current = { minEar: 1, maxEar: 0, minYaw: 1, maxYaw: 0, frames: 0 }
   }
 
   async function startCamera() {
@@ -107,42 +177,66 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
       setFeedback({ error: true, message: 'Tu navegador no permite acceso a la cámara. Usa HTTPS o localhost.' })
       return
     }
+    setEngineLoading(true)
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false,
-      })
+      const [faceapi, stream] = await Promise.all([
+        loadFaceEngine(),
+        navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        }),
+      ])
+      faceApiRef.current = faceapi
       streamRef.current = stream
+      livenessRef.current = { minEar: 1, maxEar: 0, minYaw: 1, maxYaw: 0, frames: 0 }
+      setLivenessPassed(false)
+      setLivenessHint('Parpadea o gira levemente la cabeza para superar la prueba de vida.')
       setCameraOn(true)
       requestAnimationFrame(() => {
         if (videoRef.current) videoRef.current.srcObject = stream
       })
     } catch {
-      setFeedback({ error: true, message: 'Permite el acceso a la cámara web para usar biometría facial.' })
+      setFeedback({ error: true, message: 'No se pudo iniciar la cámara o cargar los modelos neuronales faciales.' })
+    } finally {
+      setEngineLoading(false)
     }
   }
 
-  async function enrollFacial() {
-    if (!videoRef.current || !cameraOn) {
-      setFeedback({ error: true, message: 'Primero enciende la cámara y centra el rostro.' })
-      return
+  async function captureNeuralDescriptor() {
+    const faceapi = faceApiRef.current
+    const video = videoRef.current
+    if (!faceapi || !video || !cameraOn) throw new Error('Enciende la cámara primero.')
+    const detection = await faceapi
+      .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+      .withFaceLandmarks(true)
+      .withFaceDescriptor()
+    if (!detection?.descriptor) {
+      throw new Error('No se detectó un rostro humano claro frente a la cámara. Mira de frente con buena luz.')
     }
+    return detection.descriptor
+  }
+
+  async function enrollFacial() {
     if (!consent) {
       setFeedback({ error: true, message: 'Confirma el consentimiento informado del encargado antes de registrar biometría.' })
+      return
+    }
+    if (!livenessPassed) {
+      setFeedback({ error: true, message: 'Completa primero la prueba de vida (parpadea o gira suavemente la cabeza).' })
       return
     }
     setBusy(true)
     setFeedback(null)
     try {
-      const vector = extractFacialDescriptor(videoRef.current)
-      const plantilla = JSON.stringify(vector)
+      const descriptor = await captureNeuralDescriptor()
+      const plantilla = serializeDescriptor(descriptor)
       await api(`/operaciones/chofer/estudiantes/${student.estudiante_id}/biometria`, {
         token,
         method: 'POST',
         body: { metodo: 'facial', plantilla, consentimiento: true },
       })
       setEnrolled(cur => ({ ...cur, facial: { metodo: 'facial', plantilla, registrado_en: new Date().toISOString() } }))
-      setFeedback({ message: `Plantilla matemática facial registrada para ${student.nombre} (sin almacenar fotografía).` })
+      setFeedback({ message: `Vector biométrico facial de 128 dimensiones registrado para ${student.nombre} (sin guardar fotografía).` })
       onConfirmed?.(false)
     } catch (failure) {
       setFeedback({ error: true, message: failure.message })
@@ -152,25 +246,30 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
   }
 
   async function verifyFacialAndBoard() {
-    if (!videoRef.current || !cameraOn) {
-      setFeedback({ error: true, message: 'Enciende la cámara para verificar el rostro en vivo.' })
-      return
-    }
     if (!enrolled.facial?.plantilla) {
       setFeedback({ error: true, message: 'Este estudiante aún no tiene biometría facial registrada.' })
+      return
+    }
+    if (!livenessPassed) {
+      setFeedback({ error: true, message: 'Prueba de vida pendiente: parpadea o mueve levemente la cabeza frente a la cámara.' })
       return
     }
     setBusy(true)
     setFeedback(null)
     try {
-      const saved = JSON.parse(enrolled.facial.plantilla)
-      const live = extractFacialDescriptor(videoRef.current)
-      const score = cosineSimilarity(saved, live)
-      const percent = Math.max(0, Math.min(100, Math.round(score * 100)))
-      if (score < 0.78) {
+      const savedArr = JSON.parse(enrolled.facial.plantilla)
+      if (!Array.isArray(savedArr) || savedArr.length !== 128) {
+        setFeedback({ error: true, message: 'La plantilla anterior requiere actualizarse. Pulsa «Actualizar rostro» para registrar el vector neuronal de 128 dimensiones.' })
+        return
+      }
+      const liveDescriptor = await captureNeuralDescriptor()
+      const savedDescriptor = new Float32Array(savedArr)
+      const distance = faceApiRef.current.euclideanDistance(savedDescriptor, liveDescriptor)
+      const confidence = Math.max(0, Math.min(100, Math.round((1 - distance) * 100)))
+      if (distance >= 0.55) {
         setFeedback({
           error: true,
-          message: `Coincidencia facial insuficiente (${percent}%). Mejora la iluminación, centra el rostro o usa respaldo manual/PIN.`,
+          message: `Rostro no coincide con ${student.nombre} (distancia euclidiana ${distance.toFixed(2)} ≥ 0.55). Abordaje no confirmado.`,
         })
         return
       }
@@ -180,7 +279,9 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
         body: { estudianteId: student.estudiante_id, etapa: stage, resultado: 'confirmado', metodo: 'facial' },
       })
       stopCamera()
-      setFeedback({ message: `Abordaje confirmado por biometría facial (${percent}% de coincidencia) para ${student.nombre}.` })
+      setFeedback({
+        message: `Abordaje confirmado por red neuronal facial para ${student.nombre} (similitud ${confidence}%, distancia ${distance.toFixed(2)}).`,
+      })
       onConfirmed?.(true)
     } catch (failure) {
       setFeedback({ error: true, message: failure.message })
@@ -301,7 +402,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
         <div>
           <h3>Verificación biométrica de abordaje</h3>
           <p className="subtle">
-            Estudiante seleccionado: <strong>{student.nombre}</strong> · Privacidad Ley N.º 8968: no se guardan fotos ni imágenes de huellas, solo plantillas matemáticas revocables.
+            Estudiante seleccionado: <strong>{student.nombre}</strong> · Red neuronal facial 128-D con prueba de vida anti-foto y huella WebAuthn (Ley N.º 8968: sin guardar fotografías).
           </p>
         </div>
         <div className="inline-actions">
@@ -310,7 +411,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
             className={'button button-sm ' + (mode === 'facial' ? 'button-primary' : 'button-light')}
             onClick={() => { setMode('facial'); setFeedback(null) }}
           >
-            <Camera size={15} aria-hidden="true" /> Biometría facial
+            <Camera size={15} aria-hidden="true" /> Biometría facial (128-D)
           </button>
           <button
             type="button"
@@ -324,11 +425,21 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
 
       <div className="biometric-status-row">
         <Status tone={enrolled.facial ? 'teal' : 'navy'}>
-          {enrolled.facial ? <><CheckCircle2 size={14} aria-hidden="true" /> Facial registrada</> : 'Facial sin registrar'}
+          {enrolled.facial ? <><CheckCircle2 size={14} aria-hidden="true" /> Facial 128-D registrada</> : 'Facial sin registrar'}
         </Status>
         <Status tone={enrolled.huella ? 'teal' : 'navy'}>
           {enrolled.huella ? <><CheckCircle2 size={14} aria-hidden="true" /> Huella registrada</> : 'Huella sin registrar'}
         </Status>
+        {cameraOn && (
+          <>
+            <Status tone={faceDetected ? 'teal' : 'gold'}>
+              {faceDetected ? 'Rostro detectado (68 puntos)' : 'Buscando rostro humano…'}
+            </Status>
+            <Status tone={livenessPassed ? 'teal' : 'gold'}>
+              <Eye size={14} aria-hidden="true" /> {livenessPassed ? 'Prueba de vida superada' : 'Prueba de vida pendiente'}
+            </Status>
+          </>
+        )}
       </div>
 
       <label className="check-row">
@@ -336,6 +447,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
         Confirmo que el encargado legal otorgó consentimiento informado para verificación biométrica (Ley N.º 8968).
       </label>
 
+      {cameraOn && mode === 'facial' && <p className="subtle">{livenessHint}</p>}
       {feedback && <Notice error={feedback.error}>{feedback.message}</Notice>}
 
       {mode === 'facial' ? (
@@ -344,29 +456,34 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
             {cameraOn ? (
               <>
                 <video ref={videoRef} autoPlay playsInline muted className="biometric-video" />
-                <div className="face-guide-oval" aria-hidden="true" />
+                <div className={'face-guide-oval' + (livenessPassed ? ' face-guide-ok' : '')} aria-hidden="true" />
               </>
             ) : (
               <div className="biometric-placeholder">
-                <Camera size={28} aria-hidden="true" />
-                <span>Enciende la cámara web para enrolar o verificar el rostro en tiempo real</span>
+                {engineLoading ? <Loader2 size={28} className="spin" aria-hidden="true" /> : <Camera size={28} aria-hidden="true" />}
+                <span>
+                  {engineLoading
+                    ? 'Cargando red neuronal de reconocimiento facial y 68 puntos…'
+                    : 'Enciende la cámara web para detección facial 128-D con prueba de vida'}
+                </span>
               </div>
             )}
           </div>
           <div className="inline-actions">
             {!cameraOn ? (
-              <button type="button" className="button button-primary" disabled={busy} onClick={startCamera}>
-                <Camera size={16} aria-hidden="true" /> Encender cámara
+              <button type="button" className="button button-primary" disabled={busy || engineLoading} onClick={startCamera}>
+                {engineLoading ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Camera size={16} aria-hidden="true" />}
+                {engineLoading ? 'Cargando modelos…' : 'Encender cámara'}
               </button>
             ) : (
               <>
                 <button type="button" className="button button-light" disabled={busy} onClick={stopCamera}>
                   <VideoOff size={16} aria-hidden="true" /> Apagar cámara
                 </button>
-                <button type="button" className="button button-light" disabled={busy} onClick={enrollFacial}>
+                <button type="button" className="button button-light" disabled={busy || !livenessPassed} onClick={enrollFacial}>
                   <ShieldCheck size={16} aria-hidden="true" /> {enrolled.facial ? 'Actualizar rostro' : 'Registrar rostro'}
                 </button>
-                <button type="button" className="button button-primary" disabled={busy || !enrolled.facial} onClick={verifyFacialAndBoard}>
+                <button type="button" className="button button-primary" disabled={busy || !enrolled.facial || !livenessPassed} onClick={verifyFacialAndBoard}>
                   <CheckCircle2 size={16} aria-hidden="true" /> Verificar y confirmar abordaje
                 </button>
               </>

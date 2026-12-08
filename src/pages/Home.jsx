@@ -404,21 +404,21 @@ export function Home({ portalPath }) {
 
           <div className="home-pricing-note">
             <div>
-              <strong>¿Quieres ver una demostración antes de instalarlo en tu microbús?</strong>
+              <strong>¿Quieres conocer cómo se instala en tu microbús?</strong>
               <p>
                 Cada transportista cuenta con su propio sistema independiente. Escríbenos y
-                coordinamos una prueba guiada sin compromiso.
+                coordinamos una asesoría personalizada sin compromiso.
               </p>
             </div>
             <a
               className="button button-light home-pricing-contact"
               href={whatsappUrl(
-                'Hola, soy transportista estudiantil y me gustaría agendar una demostración de RutaSegura CR.'
+                'Hola, soy transportista estudiantil y me gustaría recibir asesoría para instalar RutaSegura CR en mi microbús.'
               )}
               target="_blank"
               rel="noopener noreferrer"
             >
-              <MessageCircle size={16} aria-hidden="true" /> Agendar demo por WhatsApp
+              <MessageCircle size={16} aria-hidden="true" /> Solicitar asesoría por WhatsApp
             </a>
           </div>
         </section>
