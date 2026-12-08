@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Eye, EyeOff, Pencil, Trash2, UserPlus } from 'lucide-react'
 import { PolicyList } from '../components/PolicyList'
 import { Notice, Panel, Status, Table } from '../components/ui'
+import { usePolicies } from '../hooks/usePolicies'
 import { roles } from '../routes/portal-config'
 import { api } from '../services/api'
 
@@ -18,6 +19,7 @@ const roleFilters = [
 ]
 
 export function UserAdministration({ token, user }) {
+  const { policies } = usePolicies()
   const [accounts, setAccounts] = useState(null)
   const [filter, setFilter] = useState('todos')
   const [editing, setEditing] = useState(null)
@@ -28,6 +30,9 @@ export function UserAdministration({ token, user }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
+  const [createRole, setCreateRole] = useState('encargado')
+  const [showNewPassword, setShowNewPassword] = useState(false)
+  const [createState, setCreateState] = useState({})
   const roleDialog = useRef(null)
 
   useEffect(() => {
@@ -53,6 +58,39 @@ export function UserAdministration({ token, user }) {
     setSelected(splitRoles(account.roles))
     setError('')
     setFeedback('')
+  }
+
+  async function createAccount(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = Object.fromEntries(new FormData(form))
+    const privacy = policies.find(p => p.tipo === 'privacidad')
+    const terms = policies.find(p => p.tipo === 'terminos')
+    setCreateState({ busy: true })
+    try {
+      const body = {
+        nombre: String(values.nombre).trim(),
+        correo: String(values.correo).trim(),
+        cedula: String(values.cedula || '').trim() || null,
+        clave: String(values.clave),
+        roles: [createRole],
+        ...(privacy && terms ? {
+          consentimiento: {
+            aceptado: true,
+            privacidadId: privacy.id,
+            terminosId: terms.id,
+          },
+        } : {}),
+      }
+      const created = await api('/admin/usuarios', { token, method: 'POST', body })
+      setAccounts(current => [created, ...(current ?? [])])
+      form.reset()
+      setCreateState({
+        message: `Cuenta de ${roleLabels[createRole] ?? createRole} creada para ${created.nombre} (${created.correo}).`,
+      })
+    } catch (failure) {
+      setCreateState({ error: failure.message })
+    }
   }
 
   async function save(event) {
@@ -100,10 +138,77 @@ export function UserAdministration({ token, user }) {
     filter === 'todos' ? true : splitRoles(account.roles).includes(filter),
   )
 
-  return <>
+  return <div className="gov-layout">
+    <Panel title="Crear usuario (Familiares y Choferes · Exclusivo Administración)">
+      <p className="subtle">
+        Solo Administración crea cuentas de padres de familia (encargados), choferes y demás perfiles. Los estudiantes no tienen usuario propio: se vinculan a la cuenta de su padre o encargado en «Estudiantes».
+      </p>
+      <form className="admin-form top-gap" onSubmit={createAccount}>
+        <div className="form-row">
+          <label>
+            Tipo de cuenta
+            <select value={createRole} onChange={event => setCreateRole(event.target.value)} disabled={createState.busy}>
+              <option value="encargado">Padre / Madre / Encargado (Familiar)</option>
+              <option value="chofer">Chofer / Asistente</option>
+              <option value="auditor">Auditor</option>
+              <option value="admin">Administrador</option>
+            </select>
+          </label>
+          <label>
+            Nombre completo
+            <input name="nombre" required maxLength={120} placeholder="Ej. María González" disabled={createState.busy} />
+          </label>
+        </div>
+        <div className="form-row">
+          <label>
+            Correo electrónico
+            <input name="correo" type="email" required maxLength={254} placeholder="nombre@correo.cr" disabled={createState.busy} />
+          </label>
+          <label>
+            Cédula (9 dígitos, opcional)
+            <input name="cedula" pattern="[1-9][0-9]{8}|[1-9]-[0-9]{4}-[0-9]{4}" maxLength={11} placeholder="Ej. 1-2345-6789" disabled={createState.busy} />
+          </label>
+        </div>
+        <label>
+          Contraseña inicial (mínimo 12 caracteres)
+          <span className="password-field">
+            <input
+              name="clave"
+              type={showNewPassword ? 'text' : 'password'}
+              required
+              minLength={12}
+              maxLength={72}
+              autoComplete="new-password"
+              placeholder="Asigna una contraseña segura para entregar al usuario"
+              disabled={createState.busy}
+            />
+            <button
+              type="button"
+              aria-label={showNewPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+              onClick={() => setShowNewPassword(v => !v)}
+            >
+              {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </span>
+        </label>
+        <label className="check-row">
+          <input type="checkbox" required disabled={createState.busy} />
+          Confirmo que el titular aceptó la Política de Privacidad y los Términos vigentes (Ley N.º 8968).
+        </label>
+        {createState.error && <Notice error>{createState.error}</Notice>}
+        {createState.message && <Notice>{createState.message}</Notice>}
+        <div className="admin-actions">
+          <button className="button button-primary" disabled={createState.busy}>
+            <UserPlus size={16} aria-hidden="true" />
+            {createState.busy ? 'Creando usuario…' : 'Crear usuario'}
+          </button>
+        </div>
+      </form>
+    </Panel>
+
     <Panel title="Gestión exclusiva de usuarios (Choferes, Padres de familia y Administración)">
       <p className="subtle">
-        Solo Administración puede modificar los datos, roles o eliminar cuentas de choferes, padres de familia y demás usuarios. Los estudiantes no tienen usuario propio: se vinculan siempre a la cuenta de su padre, madre o encargado en «Estudiantes».
+        Solo Administración puede crear, modificar datos/roles o eliminar cuentas de choferes, padres de familia y demás usuarios. Los estudiantes no tienen usuario propio: se vinculan siempre a la cuenta de su padre, madre o encargado en «Estudiantes».
       </p>
       <div className="actions top-gap">
         {roleFilters.map(([code, label]) => (
@@ -181,9 +286,9 @@ export function UserAdministration({ token, user }) {
           <input
             value={formCedula}
             onChange={event => setFormCedula(event.target.value)}
-            pattern="[1-9][0-9]{8}"
-            maxLength={9}
-            placeholder="Ej. 112340567"
+            pattern="[1-9][0-9]{8}|[1-9]-[0-9]{4}-[0-9]{4}"
+            maxLength={11}
+            placeholder="Ej. 1-2345-6789"
             disabled={busy}
           />
         </label>
@@ -202,7 +307,7 @@ export function UserAdministration({ token, user }) {
         </div>
       </form>
     </dialog>}
-  </>
+  </div>
 }
 
 export function PolicyAdministration({ token }) {

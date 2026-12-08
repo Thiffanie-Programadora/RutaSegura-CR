@@ -27,7 +27,11 @@ const roles = choice('admin', 'chofer', 'encargado', 'auditor')
 const roleList = value => Array.isArray(value) && value.length >= 1 && value.length <= 4 &&
   value.every(roles) && new Set(value).size === value.length
 const optionalCedula = value => value === undefined || value === null || value === '' ||
-  (typeof value === 'string' && /^[1-9]\d{8}$/.test(value.trim()))
+  (typeof value === 'string' && /^[1-9]\d{8}$/.test(value.replace(/-/g, '').trim()))
+const optionalConsent = value => value === undefined || (
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value) &&
+  value.aceptado === true && id(value.privacidadId) && id(value.terminosId)
+)
 const accountPassword = value => string(1, 72)(value) && Buffer.byteLength(value) <= 72
 const geo = max => value => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= max
 
@@ -49,6 +53,9 @@ featureRouter.post('/auth/restablecer', limitAuthAttempts, body({ token, clave: 
 
 // Administración de usuarios, catálogo y políticas
 featureRouter.get('/admin/usuarios', auth, admin, adminController.getUsers)
+featureRouter.post('/admin/usuarios', auth, admin,
+  body({ nombre: text, correo: email, cedula: optionalCedula, clave: password, roles: roleList, consentimiento: optionalConsent }),
+  adminController.createUser)
 featureRouter.put('/admin/usuarios/:id', auth, admin, numericId,
   body({ nombre: text, correo: email, cedula: optionalCedula, roles: optional(roleList) }),
   adminController.updateUserProfile)

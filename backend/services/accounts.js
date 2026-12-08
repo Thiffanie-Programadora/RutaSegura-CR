@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { HttpError } from '../middlewares/errors.js'
-import { authTransaction, findAccount, select, write } from '../models/auth.js'
+import { authTransaction, currentPolicies, findAccount, select, write } from '../models/auth.js'
 import { nowInSeconds } from './auth.js'
 import { sendMail } from './integrations.js'
 
@@ -55,10 +55,59 @@ export function listUsers() {
     FROM usuarios u ORDER BY u.id DESC LIMIT 100`)
 }
 
+export async function createUserByAdmin(actor, { nombre, correo, cedula, clave, roles, consentimiento }) {
+  const cleanName = nombre.trim()
+  const cleanEmail = correo.trim().toLowerCase()
+  const normalizedCedula = cedula ? String(cedula).replace(/-/g, '').trim() : null
+  if (normalizedCedula && !/^[1-9]\d{8}$/.test(normalizedCedula)) {
+    throw new HttpError(400, 'datos_invalidos', 'La cédula debe tener 9 dígitos (sin iniciar en 0).')
+  }
+  const hash = await bcrypt.hash(clave, 12)
+  return authTransaction(async tx => {
+    const [duplicateEmail] = await select('SELECT id FROM usuarios WHERE lower(correo)=lower($correo) LIMIT 1',
+      { correo: cleanEmail }, tx)
+    if (duplicateEmail) throw new HttpError(409, 'correo_duplicado', 'Ya existe una cuenta registrada con ese correo electrónico.')
+    if (normalizedCedula) {
+      const [duplicateCedula] = await select('SELECT id FROM usuarios WHERE cedula=$cedula LIMIT 1',
+        { cedula: normalizedCedula }, tx)
+      if (duplicateCedula) throw new HttpError(409, 'cedula_duplicada', 'Ya existe una cuenta registrada con esa cédula.')
+    }
+
+    const policies = await currentPolicies(tx)
+    const privacy = policies.find(policy => policy.tipo === 'privacidad')
+    const terms = policies.find(policy => policy.tipo === 'terminos')
+    if (consentimiento) {
+      if (!privacy || !terms) {
+        throw new HttpError(503, 'politicas_no_disponibles', 'Publica las políticas vigentes antes de registrar consentimiento.')
+      }
+      if (privacy.id !== consentimiento.privacidadId || terms.id !== consentimiento.terminosId) {
+        throw new HttpError(409, 'politicas_actualizadas', 'Las políticas vigentes cambiaron; recarga antes de guardar.')
+      }
+    }
+
+    await write(`INSERT INTO usuarios(nombre,correo,cedula,clave_hash,estado)
+      VALUES ($nombre,$correo,$cedula,$hash,'activo')`,
+    { nombre: cleanName, correo: cleanEmail, cedula: normalizedCedula, hash }, tx)
+    const [{ id }] = await select('SELECT last_insert_rowid() AS id', {}, tx)
+    for (const role of roles) {
+      await write('INSERT INTO usuario_rol(usuario_id,rol) VALUES ($id,$role)', { id, role }, tx)
+    }
+    if (privacy && terms && (!consentimiento || consentimiento.aceptado)) {
+      await write('INSERT OR IGNORE INTO consentimientos(usuario_id,politica_id) VALUES ($id,$privacyId),($id,$termsId)',
+        { id, privacyId: privacy.id, termsId: terms.id }, tx)
+    }
+    await audit(actor, 'usuario_creado', 'usuarios', id, tx)
+    const [created] = await select(`SELECT u.id,u.nombre,u.correo,u.cedula,u.estado,u.creado_en,
+      (SELECT group_concat(rol, ',' ORDER BY rol) FROM usuario_rol WHERE usuario_id=u.id) AS roles
+      FROM usuarios u WHERE u.id=$id`, { id }, tx)
+    return created
+  })
+}
+
 export function updateUser(actor, id, { nombre, correo, cedula, roles }) {
   const cleanName = nombre.trim()
   const cleanEmail = correo.trim().toLowerCase()
-  const cleanCedula = cedula ? String(cedula).trim() : null
+  const cleanCedula = cedula ? String(cedula).replace(/-/g, '').trim() : null
   return authTransaction(async tx => {
     const [user] = await select("SELECT id FROM usuarios WHERE id=$id AND estado='activo'", { id }, tx)
     if (!user) throw new HttpError(404, 'usuario_no_encontrado', 'Usuario activo no encontrado.')

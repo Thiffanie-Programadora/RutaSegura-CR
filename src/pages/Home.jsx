@@ -186,11 +186,6 @@ export function Home({ portalPath }) {
             <a className="home-nav-link" href="#preguntas">Preguntas</a>
           </nav>
           <div className="home-header-actions">
-            {!portalPath && (
-              <Link className="button button-light home-register-btn" to="/registro">
-                Registro
-              </Link>
-            )}
             {portalPath ? (
               <Link className="button button-primary" to={entry}>
                 {entryLabel}
@@ -451,16 +446,23 @@ export function Home({ portalPath }) {
               </article>
 
               <article className="home-guide-card">
-                <span className="home-step-badge">02 · Registro familiar</span>
-                <h3>Soy padre, madre o encargado</h3>
+                <span className="home-step-badge">02 · Alta por Administración</span>
+                <h3>Cuentas para familias y choferes</h3>
                 <p>
-                  Crea tu cuenta con tu nombre completo, cédula y correo electrónico. Durante el
-                  registro podrás leer y aceptar la Política de Privacidad y los Términos vigentes.
+                  Por seguridad, las cuentas de padres de familia y choferes las crea únicamente
+                  Administración. Solicita tu alta y te entregaremos tus credenciales personales.
                 </p>
                 <div className="home-guide-actions">
-                  <Link className="button button-light" to="/registro">
-                    Registrar encargado
-                  </Link>
+                  <a
+                    className="button button-light"
+                    href={whatsappUrl(
+                      'Hola, necesito solicitar la creación de mi cuenta en RutaSegura CR.'
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <MessageCircle size={16} aria-hidden="true" /> Solicitar alta por WhatsApp
+                  </a>
                 </div>
               </article>
             </div>
@@ -524,7 +526,6 @@ export function Home({ portalPath }) {
           </div>
           <div className="home-footer-links">
             <Link to="/login">Iniciar sesión</Link>
-            <Link to="/registro">Registro familiar</Link>
             <Link to="/recuperar">Recuperar acceso</Link>
             <Link to="/privacidad">Política de privacidad</Link>
             <Link to="/terminos">Términos y condiciones</Link>

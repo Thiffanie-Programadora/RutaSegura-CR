@@ -1,11 +1,9 @@
 import { useState } from 'react'
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { PolicyList } from '../components/PolicyList'
 import { api } from '../services/api'
 import { LiveMap } from '../components/LiveMap'
 import { Brand, Notice } from '../components/ui'
-import { usePolicies } from '../hooks/usePolicies'
 
 function Password({ newPassword = false, label = 'Contraseña' }) {
   const [visible, setVisible] = useState(false)
@@ -165,38 +163,19 @@ export function AuthPage({ mode, onLogin }) {
   const requestedProfile = new URLSearchParams(location.search).get('perfil') || ''
   const activeProfile = !registration && !recovery ? loginProfilesMeta[requestedProfile] : null
   const title = registration
-    ? 'Registro familiar'
+    ? 'Alta gestionada por Administración'
     : recovery
       ? 'Recuperar acceso'
       : activeProfile?.title || 'Iniciar sesión'
-  const { policies, loading, error: policyError } = usePolicies()
 
   async function submit(event) {
     event.preventDefault()
     setBusy(true)
     setError('')
-    const { correo, clave, nombre, cedula, aceptado } = Object.fromEntries(new FormData(event.currentTarget))
+    const { correo, clave } = Object.fromEntries(new FormData(event.currentTarget))
     try {
-      if (registration) {
-        await api('/auth/registro', {
-          method: 'POST',
-          body: {
-            nombre,
-            cedula,
-            correo,
-            clave,
-            consentimiento: {
-              aceptado: aceptado === 'on',
-              privacidadId: policies.find(p => p.tipo === 'privacidad')?.id,
-              terminosId: policies.find(p => p.tipo === 'terminos')?.id,
-            },
-          },
-        })
-        navigate('/login', { state: { registered: true } })
-      } else {
-        const session = await api('/auth/login', { method: 'POST', body: { correo, clave } })
-        onLogin(session)
-      }
+      const session = await api('/auth/login', { method: 'POST', body: { correo, clave } })
+      onLogin(session)
     } catch (failure) {
       setError(failure.message)
     } finally {
@@ -220,7 +199,7 @@ export function AuthPage({ mode, onLogin }) {
           <h1>{title}</h1>
           <p className="subtle auth-description">
             {registration
-              ? 'Crea tu cuenta de padre, madre o encargado.'
+              ? 'Por seguridad, las cuentas de padres de familia y choferes son creadas exclusivamente por Administración.'
               : recovery
                 ? 'Te enviaremos un código temporal de un solo uso válido por 15 minutos.'
                 : activeProfile?.description || 'Ingresa tus credenciales para acceder a tu portal.'}
@@ -248,37 +227,30 @@ export function AuthPage({ mode, onLogin }) {
 
           {recovery ? (
             <RecoveryFlow onSuccess={() => navigate('/login', { state: { reset: true } })} />
+          ) : registration ? (
+            <div className="flow">
+              <Notice>
+                El registro público está deshabilitado. Si eres padre, madre, encargado o chofer, solicita tus credenciales a la administración de tu transporte.
+              </Notice>
+              <Link className="button button-primary full" to="/login">Ir a iniciar sesión</Link>
+              <a
+                className="button button-light full"
+                href="https://wa.me/50662074288?text=Hola%2C%20necesito%20solicitar%20la%20creaci%C3%B3n%20de%20mi%20cuenta%20en%20RutaSegura%20CR."
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Solicitar alta por WhatsApp
+              </a>
+            </div>
           ) : (
             <form className="flow auth-form" onSubmit={submit}>
-              {registration && (
-                <div className="form-row">
-                  <label>Nombre completo<input name="nombre" autoComplete="name" required maxLength={120} /></label>
-                  <label>Cédula<input name="cedula" inputMode="numeric" required placeholder="1-2345-6789" maxLength={11} /></label>
-                </div>
-              )}
               <label>
                 Correo electrónico
                 <input name="correo" type="email" required autoComplete="username" placeholder="nombre@correo.cr" maxLength={254} />
               </label>
-              <Password newPassword={registration} />
-              {registration && (
-                <>
-                  {loading ? (
-                    <p className="subtle">Cargando documentos…</p>
-                  ) : policies.length !== 2 ? (
-                    <Notice error>{policyError || 'Los documentos vigentes todavía no están disponibles.'}</Notice>
-                  ) : (
-                    <>
-                      <PolicyList policies={policies} />
-                      <label className="check-row">
-                        <input name="aceptado" type="checkbox" required /> Acepto expresamente la política de privacidad y los términos de uso.
-                      </label>
-                    </>
-                  )}
-                </>
-              )}
-              <button className="button button-primary full" disabled={busy || (registration && policies.length !== 2)}>
-                {busy ? 'Un momento…' : registration ? 'Crear cuenta' : 'Ingresar al sistema'}
+              <Password />
+              <button className="button button-primary full" disabled={busy}>
+                {busy ? 'Un momento…' : 'Ingresar al sistema'}
               </button>
             </form>
           )}
@@ -287,7 +259,7 @@ export function AuthPage({ mode, onLogin }) {
             {!registration && !recovery ? (
               <>
                 <Link to="/recuperar">Recuperar acceso</Link>
-                <Link to="/registro">Registrar encargado</Link>
+                <span className="subtle">Alta de cuentas: solo Administración</span>
               </>
             ) : (
               <Link to="/login">Volver al inicio de sesión</Link>
