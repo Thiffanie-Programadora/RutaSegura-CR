@@ -78,6 +78,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
   const streamRef = useRef(null)
   const faceApiRef = useRef(null)
   const livenessRef = useRef({ minEar: 1, maxEar: 0, minYaw: 1, maxYaw: 0, frames: 0 })
+  const studentId = student?.estudiante_id
 
   useEffect(() => {
     let active = true
@@ -90,10 +91,10 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
   }, [])
 
   useEffect(() => {
-    if (!student) return
+    if (!studentId) return
     const controller = new AbortController()
     livenessRef.current = { minEar: 1, maxEar: 0, minYaw: 1, maxYaw: 0, frames: 0 }
-    api(`/operaciones/chofer/estudiantes/${student.estudiante_id}/biometria`, { token, signal: controller.signal })
+    api(`/operaciones/chofer/estudiantes/${studentId}/biometria`, { token, signal: controller.signal })
       .then(({ metodos }) => {
         if (controller.signal.aborted) return
         const next = { facial: null, huella: null }
@@ -104,7 +105,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
       })
       .catch(() => {})
     return () => controller.abort()
-  }, [student, token])
+  }, [studentId, token])
 
   useEffect(() => () => {
     streamRef.current?.getTracks().forEach(track => track.stop())
@@ -113,7 +114,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
 
   // Bucle real de detección facial (68 puntos) y prueba de vida (anti-fotografía)
   useEffect(() => {
-    if (!cameraOn || mode !== 'facial') return
+    if (!cameraOn || mode !== 'facial' || livenessPassed || busy) return
     let cancelled = false
     let timer
 
@@ -159,7 +160,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
       cancelled = true
       clearTimeout(timer)
     }
-  }, [cameraOn, mode])
+  }, [cameraOn, mode, livenessPassed, busy])
 
   function stopCamera() {
     streamRef.current?.getTracks().forEach(track => track.stop())
@@ -481,10 +482,12 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
                   <VideoOff size={16} aria-hidden="true" /> Apagar cámara
                 </button>
                 <button type="button" className="button button-light" disabled={busy || !livenessPassed} onClick={enrollFacial}>
-                  <ShieldCheck size={16} aria-hidden="true" /> {enrolled.facial ? 'Actualizar rostro' : 'Registrar rostro'}
+                  {busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}
+                  {busy ? 'Procesando…' : enrolled.facial ? 'Actualizar rostro' : 'Registrar rostro'}
                 </button>
                 <button type="button" className="button button-primary" disabled={busy || !enrolled.facial || !livenessPassed} onClick={verifyFacialAndBoard}>
-                  <CheckCircle2 size={16} aria-hidden="true" /> Verificar y confirmar abordaje
+                  {busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <CheckCircle2 size={16} aria-hidden="true" />}
+                  {busy ? 'Verificando…' : 'Verificar y confirmar abordaje'}
                 </button>
               </>
             )}
@@ -494,6 +497,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
               </button>
             )}
           </div>
+          {feedback && <Notice error={feedback.error}>{feedback.message}</Notice>}
         </div>
       ) : (
         <div className="biometric-panel">
