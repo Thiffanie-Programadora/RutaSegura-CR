@@ -150,7 +150,6 @@ export function UserAdministration({ token, user }) {
             <select value={createRole} onChange={event => setCreateRole(event.target.value)} disabled={createState.busy}>
               <option value="encargado">Padre / Madre / Encargado (Familiar)</option>
               <option value="chofer">Chofer / Asistente</option>
-              <option value="auditor">Auditor</option>
               <option value="admin">Administrador</option>
             </select>
           </label>
