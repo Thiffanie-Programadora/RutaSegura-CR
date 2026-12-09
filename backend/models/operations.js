@@ -127,3 +127,105 @@ export async function adminOverview() {
   ])
   return { choferes, padres, asignaciones, recorridos, abordajes, ausencias, notificaciones }
 }
+
+export async function adminAnalytics() {
+  const [ocupacionRutas, actividadDiaria, metodosAbordaje, mensualidades, usuariosPorRol, [biometria], [totales]] = await Promise.all([
+    select(`SELECT r.id, r.nombre, r.jornada, m.placa, m.capacidad_max,
+      (SELECT COUNT(*) FROM asignaciones a JOIN estudiantes e ON e.id=a.estudiante_id
+        WHERE a.ruta_id=r.id AND e.anonimizado_en IS NULL) AS asignados
+      FROM rutas r JOIN microbuses m ON m.id=r.microbus_id
+      ORDER BY asignados DESC, r.nombre ASC LIMIT 20`),
+    select(`SELECT t.fecha, t.recorridos, t.pasajeros, t.confirmados, t.no_abordo
+      FROM (
+        SELECT c.fecha,
+          COUNT(DISTINCT c.id) AS recorridos,
+          COUNT(DISTINCT CONCAT(p.recorrido_id, ':', p.estudiante_id)) AS pasajeros,
+          (SELECT COUNT(*) FROM abordajes ab JOIN recorridos c2 ON c2.id=ab.recorrido_id
+            WHERE c2.fecha=c.fecha AND ab.resultado='confirmado') AS confirmados,
+          (SELECT COUNT(*) FROM abordajes ab JOIN recorridos c2 ON c2.id=ab.recorrido_id
+            WHERE c2.fecha=c.fecha AND ab.resultado='no_abordo') AS no_abordo
+        FROM recorridos c
+        LEFT JOIN pasajeros_recorrido p ON p.recorrido_id=c.id
+        GROUP BY c.fecha
+        ORDER BY c.fecha DESC
+        LIMIT 14
+      ) t
+      ORDER BY t.fecha ASC`),
+    select(`SELECT metodo_verificacion AS metodo, COUNT(*) AS total
+      FROM abordajes WHERE resultado='confirmado'
+      GROUP BY metodo_verificacion ORDER BY total DESC`),
+    select(`SELECT estado, COUNT(*) AS total, COALESCE(SUM(monto_centimos), 0) AS monto_centimos
+      FROM estado_mensualidades GROUP BY estado ORDER BY estado`),
+    select(`SELECT ur.rol, COUNT(*) AS total
+      FROM usuario_rol ur JOIN usuarios u ON u.id=ur.usuario_id
+      WHERE u.estado='activo' GROUP BY ur.rol ORDER BY total DESC`),
+    select(`SELECT
+      (SELECT COUNT(*) FROM estudiantes WHERE anonimizado_en IS NULL) AS total_estudiantes,
+      (SELECT COUNT(DISTINCT b.estudiante_id) FROM biometria_estudiantes b
+        JOIN estudiantes e ON e.id=b.estudiante_id
+        WHERE e.anonimizado_en IS NULL AND b.metodo='facial') AS con_facial,
+      (SELECT COUNT(DISTINCT b.estudiante_id) FROM biometria_estudiantes b
+        JOIN estudiantes e ON e.id=b.estudiante_id
+        WHERE e.anonimizado_en IS NULL AND b.metodo='huella') AS con_huella,
+      (SELECT COUNT(*) FROM estudiantes e
+        WHERE e.anonimizado_en IS NULL
+          AND NOT EXISTS (SELECT 1 FROM biometria_estudiantes b WHERE b.estudiante_id=e.id)) AS sin_biometria`),
+    select(`SELECT
+      (SELECT COUNT(*) FROM recorridos WHERE inicio_en IS NOT NULL AND cierre_en IS NULL) AS recorridos_activos,
+      (SELECT COUNT(*) FROM recorridos) AS recorridos_total,
+      (SELECT COUNT(*) FROM abordajes WHERE resultado='confirmado') AS abordajes_confirmados,
+      (SELECT COUNT(*) FROM ausencias WHERE cancelado_en IS NULL) AS ausencias_activas,
+      (SELECT COUNT(*) FROM notificaciones WHERE estado='enviada') AS notificaciones_enviadas`),
+  ])
+
+  return {
+    ocupacionRutas: ocupacionRutas.map(r => {
+      const capacidad = Number(r.capacidad_max || 0)
+      const asignados = Number(r.asignados || 0)
+      return {
+        id: r.id,
+        nombre: r.nombre,
+        etiqueta: `${r.nombre} (${r.placa})`,
+        placa: r.placa,
+        jornada: r.jornada,
+        capacidad,
+        asignados,
+        disponibles: Math.max(0, capacidad - asignados),
+        ocupacionPct: capacidad > 0 ? Math.round((asignados / capacidad) * 100) : 0,
+      }
+    }),
+    actividadDiaria: actividadDiaria.map(d => ({
+      fecha: d.fecha,
+      recorridos: Number(d.recorridos || 0),
+      pasajeros: Number(d.pasajeros || 0),
+      confirmados: Number(d.confirmados || 0),
+      noAbordo: Number(d.no_abordo || 0),
+    })),
+    metodosAbordaje: metodosAbordaje.map(m => ({
+      metodo: m.metodo,
+      total: Number(m.total || 0),
+    })),
+    mensualidades: mensualidades.map(m => ({
+      estado: m.estado,
+      total: Number(m.total || 0),
+      montoColones: Math.round(Number(m.monto_centimos || 0) / 100),
+    })),
+    usuariosPorRol: usuariosPorRol.map(u => ({
+      rol: u.rol,
+      total: Number(u.total || 0),
+    })),
+    biometria: {
+      totalEstudiantes: Number(biometria?.total_estudiantes || 0),
+      conFacial: Number(biometria?.con_facial || 0),
+      conHuella: Number(biometria?.con_huella || 0),
+      sinBiometria: Number(biometria?.sin_biometria || 0),
+    },
+    totales: {
+      recorridosActivos: Number(totales?.recorridos_activos || 0),
+      recorridosTotal: Number(totales?.recorridos_total || 0),
+      abordajesConfirmados: Number(totales?.abordajes_confirmados || 0),
+      ausenciasActivas: Number(totales?.ausencias_activas || 0),
+      notificacionesEnviadas: Number(totales?.notificaciones_enviadas || 0),
+    },
+  }
+}

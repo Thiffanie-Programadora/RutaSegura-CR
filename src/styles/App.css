@@ -283,3 +283,16 @@ tbody tr:nth-child(even) { background: #f7fafc; }
 .biometric-link-btn { background: none; border: 0; padding: .25rem .4rem; color: var(--teal); font-size: .82rem; font-weight: 600; cursor: pointer; text-decoration: underline; }
 .biometric-link-btn-danger { color: #b43c3c; }
 .biometric-placeholder { color: #d5e4ef; display: grid; place-items: center; gap: .55rem; text-align: center; padding: 1.25rem; font-size: .86rem; max-width: 26ch; }
+
+.charts-section { display: grid; gap: 1rem; }
+.charts-section-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.charts-section-head h2 { font-size: 1.15rem; color: var(--navy); margin: 0 0 .15rem; }
+.charts-section-head .subtle { margin: 0; font-size: .86rem; }
+.charts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+@media (max-width: 920px) { .charts-grid { grid-template-columns: 1fr; } }
+.chart-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 1.15rem 1.2rem; box-shadow: 0 4px 16px rgba(16, 40, 65, .04); display: grid; gap: .75rem; align-content: start; }
+.chart-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .65rem; flex-wrap: wrap; }
+.chart-card-head h3 { display: inline-flex; align-items: center; gap: .45rem; font-size: .96rem; color: var(--navy); margin: 0 0 .2rem; }
+.chart-card-head .subtle { margin: 0; font-size: .82rem; }
+.chart-box, .chart-donut-wrap { width: 100%; min-height: 240px; }
+.chart-empty { padding: 2.5rem 1rem; text-align: center; background: #f8fbfd; border-radius: 12px; border: 1px dashed #d5e2ec; }

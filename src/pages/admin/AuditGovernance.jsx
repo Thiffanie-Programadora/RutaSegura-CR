@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BusFront, CalendarDays, FileCheck2, Route, ShieldCheck, Users } from 'lucide-react'
+import { Activity, BusFront, CalendarDays, FileCheck2, Route, ShieldCheck, Users } from 'lucide-react'
+import { OperationalCharts } from '../../components/OperationalCharts'
 import { Metrics, Notice, Panel, Status, Table } from '../../components/ui'
 import { api } from '../../services/api'
 
@@ -118,12 +119,13 @@ export function AdminDashboard({ token }) {
     const controller = new AbortController()
     Promise.all([
       api('/operaciones/resumen', { token, signal: controller.signal }),
+      api('/operaciones/admin/estadisticas', { token, signal: controller.signal }),
       api('/auditoria/solicitudes', { token, signal: controller.signal }),
       api('/auditoria/bitacora', { token, signal: controller.signal }),
     ])
-      .then(([summary, solicitudes, bitacora]) => {
+      .then(([summary, analytics, solicitudes, bitacora]) => {
         if (controller.signal.aborted) return
-        setData({ resumen: summary.resumen, solicitudes, bitacora })
+        setData({ resumen: summary.resumen, estadisticas: analytics.estadisticas, solicitudes, bitacora })
         setError('')
       })
       .catch(failure => { if (failure.name !== 'AbortError') setError(failure.message) })
@@ -188,7 +190,10 @@ export function AdminDashboard({ token }) {
             ['Microbuses', data.resumen.microbuses, BusFront],
             ['Rutas', data.resumen.rutas, Route],
             ['Estudiantes', data.resumen.estudiantes, Users],
+            ['Recorridos activos', data.estadisticas?.totales?.recorridosActivos ?? 0, Activity],
           ]} />
+
+          <OperationalCharts stats={data.estadisticas} onRefresh={() => reload(v => v + 1)} />
 
           <Panel title="Accesos directos de supervisión y control exclusivo">
             <p className="subtle">
