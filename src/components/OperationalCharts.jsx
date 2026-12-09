@@ -14,7 +14,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { Activity, BusFront, Clock, CreditCard, Download, Eye, FileSpreadsheet, RefreshCw, ShieldCheck, X } from 'lucide-react'
+import { Activity, BusFront, Clock, CreditCard, Download, Eye, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import { api } from '../services/api'
 import { Notice, Status, Table } from './ui'
 
@@ -119,7 +119,6 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
 
   const latestReport = reports?.ultimoReporte ?? null
   const reportHistory = reports?.historial ?? []
-  const nextCutIso = reports?.proximoCorteEn ?? latestReport?.proximo_corte_en ?? null
 
   const activeModalReport = reportModal
     ? (reportHistory.find(r => Number(r.id) === Number(reportModal.reportId)) ?? latestReport)
@@ -235,37 +234,7 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
 
   return (
     <section className="charts-section" aria-label="Analítica gráfica del panel operativo">
-      <div className="charts-banner">
-        <div>
-          <div className="charts-live-pill">
-            <span className="charts-live-dot" aria-hidden="true" />
-            Datos en vivo · Reporte general automático cada 24 h
-          </div>
-          <h2>Resumen gráfico de operación</h2>
-          <p className="subtle charts-schedule-meta">
-            <Clock size={14} aria-hidden="true" />
-            {latestReport
-              ? `Último corte (${latestReport.fecha_corte}): ${fmtDateTime(latestReport.generado_en)} · Próximo corte 24 h: ${fmtDateTime(nextCutIso)}`
-              : 'Corte automático programado cada 24 horas en MySQL 8.0.'}
-          </p>
-        </div>
-        <div className="charts-banner-actions">
-          <button type="button" className="button button-primary button-sm" disabled={reportBusy} onClick={() => openReport('general')}>
-            <Eye size={14} aria-hidden="true" /> Ver reporte 24 h ({reportHistory.length})
-          </button>
-          <button type="button" className="button button-light button-sm" disabled={reportBusy} onClick={triggerReportNow}>
-            <FileSpreadsheet size={14} aria-hidden="true" />
-            {reportBusy ? 'Generando…' : 'Generar corte ahora'}
-          </button>
-          {onRefresh && (
-            <button type="button" className="button button-light button-sm" disabled={reportBusy} onClick={onRefresh} aria-label="Actualizar gráficas">
-              <RefreshCw size={14} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {reportFeedback && <Notice error={reportFeedback.error}>{reportFeedback.message}</Notice>}
+      {reportFeedback && !reportModal && <Notice error={reportFeedback.error}>{reportFeedback.message}</Notice>}
 
       <div className="charts-grid">
         {/* 1. Tendencia de operación diaria (AreaChart con degradado) */}
