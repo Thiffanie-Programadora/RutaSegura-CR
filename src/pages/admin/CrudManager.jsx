@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pencil, PlusCircle, Trash2, X } from 'lucide-react'
 import { Notice, Panel, Table } from '../../components/ui'
 import { api } from '../../services/api'
@@ -59,10 +59,20 @@ export function CrudManager({ path, token }) {
   const [rows, setRows] = useState(null)
   const [deps, setDeps] = useState({})
   const [error, setError] = useState('')
-  const [feedback, setFeedback] = useState(null)
+  const [createFeedback, setCreateFeedback] = useState(null)
+  const [tableFeedback, setTableFeedback] = useState(null)
   const [editing, setEditing] = useState(null)
+  const [editError, setEditError] = useState('')
   const [busy, setBusy] = useState(false)
   const [refresh, reload] = useState(0)
+  const editDialog = useRef(null)
+
+  useEffect(() => {
+    const dialog = editDialog.current
+    if (!dialog) return
+    dialog.showModal()
+    return () => dialog.close()
+  }, [editing])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -100,9 +110,7 @@ export function CrudManager({ path, token }) {
     shifts: [{ id: 'manana', label: 'Mañana' }, { id: 'tarde', label: 'Tarde' }],
   }
 
-  async function save(event) {
-    event.preventDefault()
-    const form = event.currentTarget
+  function readPayload(form) {
     const raw = new FormData(form)
     const body = {}
     for (const field of cfg.fields) {
@@ -111,113 +119,189 @@ export function CrudManager({ path, token }) {
         ? Number(value)
         : value
     }
+    return body
+  }
+
+  async function createRecord(event) {
+    event.preventDefault()
+    const form = event.currentTarget
     setBusy(true)
-    setFeedback(null)
+    setCreateFeedback(null)
     try {
-      const target = editing ? `${cfg.resourcePath}/${editing.id}` : cfg.resourcePath
-      await api(target, { token, method: editing ? 'PUT' : 'POST', body })
-      setFeedback({ message: editing ? 'Registro actualizado correctamente.' : 'Registro creado correctamente.' })
-      setEditing(null)
+      await api(cfg.resourcePath, { token, method: 'POST', body: readPayload(form) })
+      setCreateFeedback({ message: 'Registro creado correctamente.' })
       form.reset()
       reload(v => v + 1)
     } catch (failure) {
-      setFeedback({ error: true, message: failure.message })
+      setCreateFeedback({ error: true, message: failure.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveEdit(event) {
+    event.preventDefault()
+    if (!editing) return
+    setBusy(true)
+    setEditError('')
+    try {
+      await api(`${cfg.resourcePath}/${editing.id}`, {
+        token,
+        method: 'PUT',
+        body: readPayload(event.currentTarget),
+      })
+      setTableFeedback({ message: `Registro «${editing.nombre || editing.placa || '#' + editing.id}» actualizado correctamente.` })
+      setEditing(null)
+      reload(v => v + 1)
+    } catch (failure) {
+      setEditError(failure.message)
     } finally {
       setBusy(false)
     }
   }
 
   async function remove(row) {
-    if (!window.confirm('¿Deseas eliminar este registro? Si tiene historial operativo o recibos asociados, el sistema impedirá borrarlo para proteger la integridad.')) return
+    const label = row.nombre || row.placa || `#${row.id}`
+    if (!window.confirm(`¿Deseas eliminar «${label}»? Si tiene historial operativo o recibos asociados, el sistema impedirá borrarlo para proteger la integridad.`)) return
     setBusy(true)
-    setFeedback(null)
+    setTableFeedback(null)
     try {
       await api(`${cfg.resourcePath}/${row.id}`, { token, method: 'DELETE' })
-      setFeedback({ message: 'Registro eliminado correctamente.' })
+      setTableFeedback({ message: `Registro «${label}» eliminado correctamente.` })
       if (editing?.id === row.id) setEditing(null)
       reload(v => v + 1)
     } catch (failure) {
-      setFeedback({ error: true, message: failure.message })
+      setTableFeedback({ error: true, message: failure.message })
     } finally {
       setBusy(false)
     }
   }
 
+  function renderField(field, record) {
+    return (
+      <label key={field.name}>
+        {field.label}
+        {field.type === 'select' ? (
+          <select
+            name={field.name}
+            required={field.required}
+            defaultValue={record?.[field.name] ?? ''}
+            disabled={busy}
+          >
+            <option value="" disabled>
+              {options[field.source]?.length ? 'Selecciona una opción' : 'Sin opciones disponibles'}
+            </option>
+            {(options[field.source] ?? []).map(opt => (
+              <option key={opt.id} value={opt.id}>{opt.label}</option>
+            ))}
+          </select>
+        ) : (
+          <input
+            name={field.name}
+            type={field.type}
+            required={field.required}
+            min={field.min}
+            max={field.max}
+            maxLength={field.type === 'text' ? 120 : undefined}
+            defaultValue={record?.[field.name] ?? ''}
+            disabled={busy}
+          />
+        )}
+      </label>
+    )
+  }
+
   return (
     <div className="gov-layout">
-      <Panel title={editing ? `Editar registro #${editing.id}` : `Nuevo registro · ${cfg.title}`}>
+      <Panel title={`Nuevo registro · ${cfg.title}`}>
         {cfg.note && <p className="subtle">{cfg.note}</p>}
-        <form key={editing ? `edit-${editing.id}` : `new-${refresh}`} className="admin-form" onSubmit={save}>
+        <form key={`new-${path}-${refresh}`} className="admin-form" onSubmit={createRecord}>
           <div className="form-row">
-            {cfg.fields.map(field => (
-              <label key={field.name}>
-                {field.label}
-                {field.type === 'select' ? (
-                  <select
-                    name={field.name}
-                    required={field.required}
-                    defaultValue={editing?.[field.name] ?? ''}
-                    disabled={busy}
-                  >
-                    <option value="" disabled>
-                      {options[field.source]?.length ? 'Selecciona una opción' : 'Sin opciones disponibles'}
-                    </option>
-                    {(options[field.source] ?? []).map(opt => (
-                      <option key={opt.id} value={opt.id}>{opt.label}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    name={field.name}
-                    type={field.type}
-                    required={field.required}
-                    min={field.min}
-                    max={field.max}
-                    maxLength={field.type === 'text' ? 120 : undefined}
-                    defaultValue={editing?.[field.name] ?? ''}
-                    disabled={busy}
-                  />
-                )}
-              </label>
-            ))}
+            {cfg.fields.map(field => renderField(field, null))}
           </div>
-          {feedback && <Notice error={feedback.error}>{feedback.message}</Notice>}
+          {createFeedback && <Notice error={createFeedback.error}>{createFeedback.message}</Notice>}
           <div className="admin-actions">
             <button className="button button-primary" disabled={busy}>
               <PlusCircle size={16} aria-hidden="true" />
-              {busy ? 'Guardando…' : editing ? 'Guardar cambios' : 'Crear registro'}
+              {busy ? 'Guardando…' : 'Crear registro'}
             </button>
-            {editing && (
-              <button type="button" className="button button-light" disabled={busy} onClick={() => setEditing(null)}>
-                <X size={16} aria-hidden="true" /> Cancelar edición
-              </button>
-            )}
           </div>
         </form>
       </Panel>
 
       <Panel title={cfg.title}>
         {error && <Notice error>{error}</Notice>}
+        {tableFeedback && <div className="top-gap"><Notice error={tableFeedback.error}>{tableFeedback.message}</Notice></div>}
         {!rows && !error && <Notice>Cargando registros…</Notice>}
         {rows?.length === 0 && <p className="subtle">No hay registros para mostrar.</p>}
         {rows?.length > 0 && (
-          <Table
-            headers={cfg.headers}
-            rows={rows.map(row => [
-              row.id,
-              ...cfg.rowCells(row),
-              <div className="inline-actions">
-                <button type="button" className="button button-light button-sm" disabled={busy} onClick={() => { setEditing(row); setFeedback(null) }}>
-                  <Pencil size={14} aria-hidden="true" /> Editar
-                </button>
-                <button type="button" className="button button-light button-sm" disabled={busy} onClick={() => remove(row)}>
-                  <Trash2 size={14} aria-hidden="true" /> Eliminar
-                </button>
-              </div>,
-            ])}
-          />
+          <div className="top-gap">
+            <Table
+              headers={cfg.headers}
+              rows={rows.map(row => [
+                row.id,
+                ...cfg.rowCells(row),
+                <div className="inline-actions">
+                  <button
+                    type="button"
+                    className="button button-light button-sm"
+                    disabled={busy}
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      setEditError('')
+                      setTableFeedback(null)
+                      setEditing(row)
+                    }}
+                  >
+                    <Pencil size={14} aria-hidden="true" /> Editar
+                  </button>
+                  <button type="button" className="button button-light button-sm" disabled={busy} onClick={() => remove(row)}>
+                    <Trash2 size={14} aria-hidden="true" /> Eliminar
+                  </button>
+                </div>,
+              ])}
+            />
+          </div>
         )}
       </Panel>
+
+      {editing && (
+        <dialog
+          ref={editDialog}
+          className="admin-role-dialog"
+          aria-labelledby="crud-edit-title"
+          onCancel={event => {
+            event.preventDefault()
+            if (!busy) {
+              setEditing(null)
+              setEditError('')
+            }
+          }}
+        >
+          <h2 id="crud-edit-title">Editar · {editing.nombre || editing.placa || `Registro #${editing.id}`}</h2>
+          <form key={`edit-${editing.id}`} className="admin-form" onSubmit={saveEdit}>
+            {editError && <Notice error>{editError}</Notice>}
+            {cfg.fields.map(field => renderField(field, editing))}
+            <div className="admin-actions">
+              <button className="button button-primary" disabled={busy}>
+                <Pencil size={15} aria-hidden="true" />
+                {busy ? 'Guardando…' : 'Guardar cambios'}
+              </button>
+              <button
+                type="button"
+                className="button button-light"
+                disabled={busy}
+                onClick={() => {
+                  setEditing(null)
+                  setEditError('')
+                }}
+              >
+                <X size={15} aria-hidden="true" /> Cancelar
+              </button>
+            </div>
+          </form>
+        </dialog>
+      )}
     </div>
   )
 }
