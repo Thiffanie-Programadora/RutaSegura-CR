@@ -81,6 +81,13 @@ export function saveAssignment(actor, input) {
     if (!row) throw noMatch('Estudiante activo no encontrado.')
     const [targetRoute] = await select('SELECT id, microbus_id FROM rutas WHERE id=$ruta_id', { ruta_id: input.ruta_id }, tx)
     if (!targetRoute) throw noMatch('Ruta no encontrada.')
+    const [stop] = await select('SELECT orden FROM paradas WHERE ruta_id=$ruta_id AND orden=$orden_parada LIMIT 1',
+      { ruta_id: input.ruta_id, orden_parada: input.orden_parada }, tx)
+    if (!stop) {
+      const stops = await select('SELECT orden FROM paradas WHERE ruta_id=$ruta_id ORDER BY orden LIMIT 10', { ruta_id: input.ruta_id }, tx)
+      const available = stops.length ? `Paradas disponibles en esta ruta: ${stops.map(s => '#' + s.orden).join(', ')}.` : 'Primero registra al menos una parada para esta ruta.'
+      throw new HttpError(400, 'parada_invalida', `La parada #${input.orden_parada} no existe en la ruta seleccionada. ${available}`)
+    }
     const [otherBus] = await select(`SELECT m.placa FROM asignaciones a
       JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
       WHERE a.estudiante_id=$estudiante_id AND r.microbus_id<>$microbus_id LIMIT 1`,
@@ -99,6 +106,28 @@ export function saveAssignment(actor, input) {
         WHERE ruta_id=$ruta_id AND estudiante_id=$estudiante_id`, input, tx)
     } else {
       await write('INSERT INTO asignaciones VALUES ($ruta_id,$estudiante_id,$orden_parada)', input, tx)
+    }
+    const [openTrip] = await select(`SELECT id, fecha FROM recorridos
+      WHERE ruta_id=$ruta_id AND inicio_en IS NOT NULL AND cierre_en IS NULL
+      ORDER BY id DESC LIMIT 1`, { ruta_id: input.ruta_id }, tx)
+    if (openTrip) {
+      const [absent] = await select(`SELECT 1 AS ok FROM ausencias
+        WHERE fecha=$fecha AND ruta_id=$ruta_id AND estudiante_id=$estudiante_id AND cancelado_en IS NULL LIMIT 1`,
+      { fecha: openTrip.fecha, ruta_id: input.ruta_id, estudiante_id: input.estudiante_id }, tx)
+      if (!absent) {
+        const [inTrip] = await select(`SELECT 1 AS ok FROM pasajeros_recorrido
+          WHERE recorrido_id=$recorrido_id AND estudiante_id=$estudiante_id LIMIT 1`,
+        { recorrido_id: openTrip.id, estudiante_id: input.estudiante_id }, tx)
+        if (inTrip) {
+          await write(`UPDATE pasajeros_recorrido SET orden_programado=$orden_parada
+            WHERE recorrido_id=$recorrido_id AND estudiante_id=$estudiante_id`,
+          { recorrido_id: openTrip.id, estudiante_id: input.estudiante_id, orden_parada: input.orden_parada }, tx)
+        } else {
+          await write(`INSERT INTO pasajeros_recorrido (recorrido_id, estudiante_id, orden_programado)
+            VALUES ($recorrido_id, $estudiante_id, $orden_parada)`,
+          { recorrido_id: openTrip.id, estudiante_id: input.estudiante_id, orden_parada: input.orden_parada }, tx)
+        }
+      }
     }
     await audit(actor, 'asignacion_guardada', 'asignaciones', input.estudiante_id, tx)
   })

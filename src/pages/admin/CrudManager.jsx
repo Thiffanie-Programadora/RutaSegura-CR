@@ -35,15 +35,21 @@ const configs = {
   },
   '/admin/estudiantes': {
     title: 'Estudiantes registrados',
-    note: 'Los estudiantes no tienen usuario ni acceso propio al sistema; siempre se vinculan y gestionan mediante la cuenta de su padre, madre o encargado. Solo Administración puede modificar o eliminar estudiantes.',
+    note: 'Los estudiantes no tienen usuario ni acceso propio al sistema; siempre se vinculan y gestionan mediante la cuenta de su padre, madre o encargado. Solo Administración puede modificar o eliminar estudiantes. Asigna una ruta para que aparezcan en «Abordaje».',
     listPath: '/operaciones/admin/estudiantes',
     resourcePath: '/admin/estudiantes',
-    deps: { accounts: '/admin/usuarios', institutions: '/admin/instituciones' },
+    deps: {
+      accounts: '/admin/usuarios',
+      institutions: '/admin/instituciones',
+      routes: '/operaciones/admin/rutas',
+    },
     headers: ['Nombre', 'Institución', 'Encargado', 'Transporte asignado', 'Acciones'],
     fields: [
       { name: 'nombre', label: 'Nombre del estudiante', type: 'text', required: true },
       { name: 'encargado_id', label: 'Encargado familiar', type: 'select', source: 'guardians', required: true },
       { name: 'institucion_id', label: 'Institución educativa', type: 'select', source: 'institutions', required: true },
+      { name: 'ruta_id', label: 'Ruta / Microbús (para aparecer en Abordaje)', type: 'select', source: 'routes', required: false, assignmentField: true, emptyLabel: 'Sin ruta asignada' },
+      { name: 'orden_parada', label: 'Número de parada', type: 'number', min: 1, max: 200, required: false, assignmentField: true, defaultWhenEmpty: 1 },
     ],
     rowCells: r => [
       r.nombre,
@@ -107,29 +113,67 @@ export function CrudManager({ path, token }) {
     guardians: accountOptions('encargado'),
     institutions: (deps.institutions ?? []).map(item => ({ id: item.id, label: item.nombre })),
     vehicles: (deps.vehicles ?? []).map(item => ({ id: item.id, label: item.placa })),
+    routes: (deps.routes ?? []).map(item => ({
+      id: item.id,
+      label: `${item.nombre} · ${item.placa} (${shiftLabel(item.jornada)})`,
+    })),
     shifts: [{ id: 'manana', label: 'Mañana' }, { id: 'tarde', label: 'Tarde' }],
   }
 
   function readPayload(form) {
     const raw = new FormData(form)
     const body = {}
+    const assignment = {}
     for (const field of cfg.fields) {
       const value = String(raw.get(field.name) ?? '').trim()
+      if (field.assignmentField) {
+        if (value !== '') assignment[field.name] = Number(value)
+        continue
+      }
       body[field.name] = field.type === 'number' || (field.type === 'select' && field.source !== 'shifts')
         ? Number(value)
         : value
     }
-    return body
+    return { body, assignment }
+  }
+
+  async function assignStudentRoute(studentId, assignment) {
+    if (!assignment.ruta_id) return false
+    const route = (deps.routes ?? []).find(item => Number(item.id) === Number(assignment.ruta_id))
+    const stopOrder = assignment.orden_parada || Number(route?.primera_parada) || 1
+    await api('/admin/asignaciones', {
+      token,
+      method: 'PUT',
+      body: {
+        ruta_id: assignment.ruta_id,
+        estudiante_id: studentId,
+        orden_parada: stopOrder,
+      },
+    })
+    return true
   }
 
   async function createRecord(event) {
     event.preventDefault()
     const form = event.currentTarget
+    const { body, assignment } = readPayload(form)
     setBusy(true)
     setCreateFeedback(null)
     try {
-      await api(cfg.resourcePath, { token, method: 'POST', body: readPayload(form) })
-      setCreateFeedback({ message: 'Registro creado correctamente.' })
+      const created = await api(cfg.resourcePath, { token, method: 'POST', body })
+      if (path === '/admin/estudiantes' && assignment.ruta_id && created?.id) {
+        try {
+          await assignStudentRoute(created.id, assignment)
+          setCreateFeedback({ message: 'Estudiante creado y asignado a la ruta correctamente.' })
+        } catch (assignErr) {
+          setCreateFeedback({
+            error: true,
+            message: `Estudiante creado, pero no se pudo asignar la ruta: ${assignErr.message}`,
+          })
+        }
+      } else {
+        setCreateFeedback({ message: 'Registro creado correctamente.' })
+      }
       form.reset()
       reload(v => v + 1)
     } catch (failure) {
@@ -142,15 +186,30 @@ export function CrudManager({ path, token }) {
   async function saveEdit(event) {
     event.preventDefault()
     if (!editing) return
+    const { body, assignment } = readPayload(event.currentTarget)
     setBusy(true)
     setEditError('')
     try {
       await api(`${cfg.resourcePath}/${editing.id}`, {
         token,
         method: 'PUT',
-        body: readPayload(event.currentTarget),
+        body,
       })
-      setTableFeedback({ message: `Registro «${editing.nombre || editing.placa || '#' + editing.id}» actualizado correctamente.` })
+      let assignedNow = false
+      if (path === '/admin/estudiantes' && assignment.ruta_id) {
+        const stopOrder = assignment.orden_parada || 1
+        const changed = Number(assignment.ruta_id) !== Number(editing.ruta_id || 0)
+          || Number(stopOrder) !== Number(editing.orden_parada || 0)
+        if (changed) {
+          await assignStudentRoute(editing.id, { ...assignment, orden_parada: stopOrder })
+          assignedNow = true
+        }
+      }
+      setTableFeedback({
+        message: assignedNow
+          ? `Registro «${editing.nombre || editing.placa || '#' + editing.id}» actualizado y asignado a la ruta.`
+          : `Registro «${editing.nombre || editing.placa || '#' + editing.id}» actualizado correctamente.`,
+      })
       setEditing(null)
       reload(v => v + 1)
     } catch (failure) {
@@ -188,8 +247,10 @@ export function CrudManager({ path, token }) {
             defaultValue={record?.[field.name] ?? ''}
             disabled={busy}
           >
-            <option value="" disabled>
-              {options[field.source]?.length ? 'Selecciona una opción' : 'Sin opciones disponibles'}
+            <option value="" disabled={field.required}>
+              {field.required
+                ? (options[field.source]?.length ? 'Selecciona una opción' : 'Sin opciones disponibles')
+                : (field.emptyLabel || 'Sin asignar')}
             </option>
             {(options[field.source] ?? []).map(opt => (
               <option key={opt.id} value={opt.id}>{opt.label}</option>
@@ -203,7 +264,7 @@ export function CrudManager({ path, token }) {
             min={field.min}
             max={field.max}
             maxLength={field.type === 'text' ? 120 : undefined}
-            defaultValue={record?.[field.name] ?? ''}
+            defaultValue={record?.[field.name] ?? field.defaultWhenEmpty ?? ''}
             disabled={busy}
           />
         )}

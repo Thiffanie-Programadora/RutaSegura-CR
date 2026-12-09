@@ -4,10 +4,13 @@ const adminQueries = {
   flota: `SELECT m.id, m.placa, m.capacidad_max, m.chofer_id, u.nombre AS chofer FROM microbuses m
     JOIN usuarios u ON u.id=m.chofer_id ORDER BY m.placa LIMIT 100`,
   rutas: `SELECT r.id, r.codigo, r.nombre, r.jornada, r.microbus_id, m.placa,
-    (SELECT GROUP_CONCAT(p.nombre ORDER BY p.orden SEPARATOR ' · ') FROM paradas p WHERE p.ruta_id=r.id) AS paradas
+    (SELECT MIN(p.orden) FROM paradas p WHERE p.ruta_id=r.id) AS primera_parada,
+    (SELECT GROUP_CONCAT(CONCAT('#', p.orden, ' ', p.nombre) ORDER BY p.orden SEPARATOR ' · ') FROM paradas p WHERE p.ruta_id=r.id) AS paradas
     FROM rutas r JOIN microbuses m ON r.microbus_id=m.id ORDER BY r.nombre LIMIT 100`,
   estudiantes: `SELECT e.id, e.nombre, e.encargado_id, e.institucion_id, i.nombre AS institucion,
     u.nombre AS encargado, u.correo AS encargado_correo,
+    (SELECT a.ruta_id FROM asignaciones a WHERE a.estudiante_id=e.id ORDER BY a.ruta_id LIMIT 1) AS ruta_id,
+    (SELECT a.orden_parada FROM asignaciones a WHERE a.estudiante_id=e.id ORDER BY a.ruta_id LIMIT 1) AS orden_parada,
     (SELECT GROUP_CONCAT(CONCAT(m.placa, ' (', r.nombre, ')') SEPARATOR ' · ')
       FROM asignaciones a JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
       WHERE a.estudiante_id=e.id) AS transporte
