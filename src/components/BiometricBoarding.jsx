@@ -128,7 +128,27 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
   const faceApiRef = useRef(null)
   const tripTemplatesRef = useRef([])
   const livenessRef = useRef({ minEar: 1, maxEar: 0, minYaw: 1, maxYaw: 0, frames: 0 })
-  const studentId = student?.estudiante_id
+  const livenessPassedRef = useRef(false)
+  const studentIdRef = useRef(null)
+  const autoSelectModeRef = useRef(true)
+  const lastAutoIdRef = useRef(null)
+  const onSelectStudentRef = useRef(onSelectStudent)
+  const studentId = student?.estudiante_id ?? null
+  const activeEnrolled = studentId ? enrolled : { facial: null, huella: null }
+
+  useEffect(() => {
+    onSelectStudentRef.current = onSelectStudent
+  }, [onSelectStudent])
+
+  useEffect(() => {
+    studentIdRef.current = studentId
+    if (!studentId) {
+      autoSelectModeRef.current = true
+      lastAutoIdRef.current = null
+    } else if (Number(studentId) !== Number(lastAutoIdRef.current)) {
+      autoSelectModeRef.current = false
+    }
+  }, [studentId])
 
   useEffect(() => {
     let active = true
@@ -173,11 +193,12 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
     streamRef.current = null
   }, [])
 
-  // Fase 1: detección facial (68 puntos) y prueba de vida anti-fotografía
+  // Bucle en vivo: prueba de vida (68 puntos) + identificación facial automática 1:N sin requerir nombre previo
   useEffect(() => {
-    if (!cameraOn || mode !== 'facial' || livenessPassed || busy) return
+    if (!cameraOn || mode !== 'facial' || busy) return
     let cancelled = false
     let timer
+    let frameCount = 0
 
     async function tick() {
       if (cancelled) return
@@ -185,86 +206,68 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
       const faceapi = faceApiRef.current
       if (video && faceapi && video.readyState >= 2) {
         try {
-          const detection = await faceapi
-            .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }))
-            .withFaceLandmarks(true)
+          const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })
+          const shouldIdentify = tripTemplatesRef.current.length > 0 && (
+            livenessPassedRef.current || frameCount === 0 || frameCount % 3 === 0
+          )
+          frameCount += 1
+
+          const detection = shouldIdentify
+            ? await faceapi.detectSingleFace(video, opts).withFaceLandmarks(true).withFaceDescriptor()
+            : await faceapi.detectSingleFace(video, opts).withFaceLandmarks(true)
+
           if (cancelled) return
           if (detection) {
             setFaceDetected(true)
-            const ear = (eyeAspectRatio(detection.landmarks.getLeftEye()) + eyeAspectRatio(detection.landmarks.getRightEye())) / 2
-            const yaw = headYawRatio(detection.landmarks)
-            const tracker = livenessRef.current
-            tracker.frames += 1
-            tracker.minEar = Math.min(tracker.minEar, ear)
-            tracker.maxEar = Math.max(tracker.maxEar, ear)
-            tracker.minYaw = Math.min(tracker.minYaw, yaw)
-            tracker.maxYaw = Math.max(tracker.maxYaw, yaw)
+            if (!livenessPassedRef.current) {
+              const ear = (eyeAspectRatio(detection.landmarks.getLeftEye()) + eyeAspectRatio(detection.landmarks.getRightEye())) / 2
+              const yaw = headYawRatio(detection.landmarks)
+              const tracker = livenessRef.current
+              tracker.frames += 1
+              tracker.minEar = Math.min(tracker.minEar, ear)
+              tracker.maxEar = Math.max(tracker.maxEar, ear)
+              tracker.minYaw = Math.min(tracker.minYaw, yaw)
+              tracker.maxYaw = Math.max(tracker.maxYaw, yaw)
 
-            const blinked = tracker.maxEar - tracker.minEar >= 0.055 && tracker.minEar < 0.27
-            const turned = tracker.maxYaw - tracker.minYaw >= 0.14
-            if (tracker.frames >= 3 && (blinked || turned)) {
-              setLivenessPassed(true)
-              setLivenessHint(blinked ? 'Prueba de vida confirmada (parpadeo natural detectado).' : 'Prueba de vida confirmada (movimiento facial detectado).')
+              const blinked = tracker.maxEar - tracker.minEar >= 0.055 && tracker.minEar < 0.27
+              const turned = tracker.maxYaw - tracker.minYaw >= 0.14
+              if (tracker.frames >= 3 && (blinked || turned)) {
+                livenessPassedRef.current = true
+                setLivenessPassed(true)
+                setLivenessHint(blinked ? 'Prueba de vida confirmada (parpadeo natural detectado).' : 'Prueba de vida confirmada (movimiento facial detectado).')
+              }
             }
-          } else {
-            setFaceDetected(false)
-          }
-        } catch {
-          // Reintenta en el siguiente fotograma si el video aún inicializa
-        }
-      }
-      if (!cancelled) timer = setTimeout(tick, 280)
-    }
-
-    timer = setTimeout(tick, 350)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [cameraOn, mode, livenessPassed, busy])
-
-  // Fase 2: reconocimiento facial 1:N en vivo para identificar a quién pertenece el rostro
-  useEffect(() => {
-    if (!cameraOn || mode !== 'facial' || !livenessPassed || busy) return
-    let cancelled = false
-    let timer
-
-    async function identifyLoop() {
-      if (cancelled) return
-      const video = videoRef.current
-      const faceapi = faceApiRef.current
-      if (video && faceapi && video.readyState >= 2) {
-        try {
-          const detection = await faceapi
-            .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }))
-            .withFaceLandmarks(true)
-            .withFaceDescriptor()
-          if (cancelled) return
-          if (detection?.descriptor) {
-            setFaceDetected(true)
-            setRecognized(matchDescriptor(detection.descriptor, tripTemplatesRef.current, faceapi))
+            if (detection.descriptor) {
+              const match = matchDescriptor(detection.descriptor, tripTemplatesRef.current, faceapi)
+              setRecognized(match)
+              if (match.matched && autoSelectModeRef.current && Number(studentIdRef.current) !== Number(match.estudiante_id)) {
+                lastAutoIdRef.current = match.estudiante_id
+                onSelectStudentRef.current?.(match.estudiante_id)
+              }
+            }
           } else {
             setFaceDetected(false)
             setRecognized(null)
           }
         } catch {
-          // Reintenta en el siguiente ciclo
+          // Reintenta en el siguiente fotograma si el video aún inicializa
         }
       }
-      if (!cancelled) timer = setTimeout(identifyLoop, 900)
+      if (!cancelled) timer = setTimeout(tick, livenessPassedRef.current ? 750 : 250)
     }
 
-    timer = setTimeout(identifyLoop, 200)
+    timer = setTimeout(tick, 250)
     return () => {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [cameraOn, mode, livenessPassed, busy, templatesCount])
+  }, [cameraOn, mode, busy, templatesCount])
 
   function stopCamera() {
     streamRef.current?.getTracks().forEach(track => track.stop())
     streamRef.current = null
     if (videoRef.current) videoRef.current.srcObject = null
+    livenessPassedRef.current = false
     setCameraOn(false)
     setFaceDetected(false)
     setLivenessPassed(false)
@@ -291,6 +294,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
       faceApiRef.current = faceapi
       streamRef.current = stream
       livenessRef.current = { minEar: 1, maxEar: 0, minYaw: 1, maxYaw: 0, frames: 0 }
+      livenessPassedRef.current = false
       setLivenessPassed(false)
       setLivenessHint('Parpadea o gira levemente la cabeza para superar la prueba de vida.')
       setCameraOn(true)
@@ -319,6 +323,10 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
   }
 
   async function enrollFacial() {
+    if (!student) {
+      setFeedback({ error: true, message: 'Para registrar un rostro nuevo, selecciona primero al estudiante en la lista de arriba.' })
+      return
+    }
     if (!consent) {
       setFeedback({ error: true, message: 'Confirma el consentimiento informado del encargado antes de registrar biometría.' })
       return
@@ -412,6 +420,10 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
   }
 
   async function enrollFingerprint() {
+    if (!student) {
+      setFeedback({ error: true, message: 'Selecciona primero al estudiante para registrar su huella dactilar.' })
+      return
+    }
     if (!consent) {
       setFeedback({ error: true, message: 'Confirma el consentimiento informado del encargado antes de registrar huella.' })
       return
@@ -459,8 +471,8 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
   }
 
   async function verifyFingerprintAndBoard() {
-    if (!enrolled.huella?.plantilla) {
-      setFeedback({ error: true, message: 'Primero registra la huella dactilar para este estudiante.' })
+    if (!student || !activeEnrolled.huella?.plantilla) {
+      setFeedback({ error: true, message: 'Selecciona al estudiante y registra su huella dactilar primero.' })
       return
     }
     setBusy(true)
@@ -471,7 +483,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
         publicKey: {
           challenge,
           rpId: window.location.hostname,
-          allowCredentials: [{ type: 'public-key', id: fromBase64Url(enrolled.huella.plantilla) }],
+          allowCredentials: [{ type: 'public-key', id: fromBase64Url(activeEnrolled.huella.plantilla) }],
           userVerification: 'required',
           timeout: 60000,
         },
@@ -497,6 +509,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
   }
 
   async function revoke(method) {
+    if (!student) return
     if (!window.confirm(`¿Revocar y eliminar la plantilla de ${method} para ${student.nombre}?`)) return
     setBusy(true)
     setFeedback(null)
@@ -521,15 +534,15 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
     }
   }
 
-  if (!student) return null
-
   return (
     <div className="biometric-box">
       <div className="biometric-head">
         <div>
           <h3>Verificación biométrica de abordaje</h3>
           <p className="subtle">
-            Estudiante seleccionado: <strong>{student.nombre}</strong> · Red neuronal facial 128-D con prueba de vida anti-foto y huella WebAuthn (Ley N.º 8968: sin guardar fotografías).
+            {student
+              ? <>Estudiante seleccionado: <strong>{student.nombre}</strong> · Red neuronal facial 128-D con reconocimiento automático (Ley N.º 8968: sin guardar fotografías).</>
+              : <><strong>Modo identificación automática:</strong> no hace falta elegir el nombre; enciende la cámara y el sistema reconocerá a quién pertenece el rostro.</>}
           </p>
         </div>
         <div className="inline-actions">
@@ -551,12 +564,16 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
       </div>
 
       <div className="biometric-status-row">
-        <Status tone={enrolled.facial ? 'teal' : 'navy'}>
-          {enrolled.facial ? <><CheckCircle2 size={14} aria-hidden="true" /> Facial 128-D registrada</> : 'Facial sin registrar'}
-        </Status>
-        <Status tone={enrolled.huella ? 'teal' : 'navy'}>
-          {enrolled.huella ? <><CheckCircle2 size={14} aria-hidden="true" /> Huella registrada</> : 'Huella sin registrar'}
-        </Status>
+        {student && (
+          <>
+            <Status tone={activeEnrolled.facial ? 'teal' : 'navy'}>
+              {activeEnrolled.facial ? <><CheckCircle2 size={14} aria-hidden="true" /> Facial 128-D registrada</> : 'Facial sin registrar'}
+            </Status>
+            <Status tone={activeEnrolled.huella ? 'teal' : 'navy'}>
+              {activeEnrolled.huella ? <><CheckCircle2 size={14} aria-hidden="true" /> Huella registrada</> : 'Huella sin registrar'}
+            </Status>
+          </>
+        )}
         <Status tone={templatesCount > 0 ? 'teal' : 'navy'}>
           {templatesCount > 0 ? `${templatesCount} rostro(s) en esta ruta` : '0 rostros en esta ruta'}
         </Status>
@@ -587,7 +604,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
               <>
                 <video ref={videoRef} autoPlay playsInline muted className="biometric-video" />
                 <div className={'face-guide-oval' + (livenessPassed ? ' face-guide-ok' : '')} aria-hidden="true" />
-                {livenessPassed && recognized && (
+                {recognized && (
                   <div className={'face-id-badge ' + (recognized.matched ? 'face-id-badge-match' : 'face-id-badge-unknown')}>
                     {recognized.matched
                       ? `Rostro identificado: ${recognized.nombre} (${recognized.confidence}%)`
@@ -603,12 +620,12 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
                 <span>
                   {engineLoading
                     ? 'Cargando red neuronal de reconocimiento facial y 68 puntos…'
-                    : 'Enciende la cámara web para identificación facial 128-D en vivo'}
+                    : 'Enciende la cámara web para reconocer el nombre automáticamente'}
                 </span>
               </div>
             )}
           </div>
-          {cameraOn && livenessPassed && recognized?.matched && (
+          {cameraOn && recognized?.matched && (
             <div className="biometric-match-card">
               <span>
                 <UserCheck size={16} aria-hidden="true" style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />
@@ -617,7 +634,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
                 {recognized.parada ? ` · Parada: ${recognized.parada}` : recognized.orden_programado ? ` · Parada #${recognized.orden_programado}` : ''}
                 {` · Similitud ${recognized.confidence}%`}
               </span>
-              {Number(recognized.estudiante_id) !== Number(student.estudiante_id) && onSelectStudent && (
+              {Number(recognized.estudiante_id) !== Number(student?.estudiante_id || 0) && onSelectStudent && (
                 <button
                   type="button"
                   className="button button-light button-sm"
@@ -640,9 +657,15 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
                 <button type="button" className="button button-light" disabled={busy} onClick={stopCamera}>
                   <VideoOff size={16} aria-hidden="true" /> Apagar cámara
                 </button>
-                <button type="button" className="button button-light" disabled={busy || !livenessPassed} onClick={enrollFacial}>
+                <button type="button" className="button button-light" disabled={busy || !student || !livenessPassed} onClick={enrollFacial}>
                   {busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}
-                  {busy ? 'Procesando…' : enrolled.facial ? `Actualizar rostro (${student.nombre})` : `Registrar rostro (${student.nombre})`}
+                  {busy
+                    ? 'Procesando…'
+                    : !student
+                      ? 'Elige estudiante arriba para registrar'
+                      : activeEnrolled.facial
+                        ? `Actualizar rostro (${student.nombre})`
+                        : `Registrar rostro (${student.nombre})`}
                 </button>
                 <button
                   type="button"
@@ -659,7 +682,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
                 </button>
               </>
             )}
-            {enrolled.facial && (
+            {student && activeEnrolled.facial && (
               <button type="button" className="button button-light button-sm" disabled={busy} onClick={() => revoke('facial')}>
                 <Trash2 size={14} aria-hidden="true" /> Revocar facial
               </button>
@@ -670,18 +693,20 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, 
       ) : (
         <div className="biometric-panel">
           <p className="subtle">
-            {webauthnReady
-              ? 'Lector biométrico del dispositivo (Windows Hello / sensor de huella) detectado y listo.'
-              : 'Este equipo no reporta lector de huella/Windows Hello configurado; puedes intentar vincular un autenticador USB o usar Biometría facial / PIN de custodia.'}
+            {!student
+              ? 'Selecciona un estudiante arriba para registrar o verificar su huella dactilar (WebAuthn).'
+              : webauthnReady
+                ? 'Lector biométrico del dispositivo (Windows Hello / sensor de huella) detectado y listo.'
+                : 'Este equipo no reporta lector de huella/Windows Hello configurado; puedes intentar vincular un autenticador USB o usar Biometría facial / PIN de custodia.'}
           </p>
           <div className="inline-actions">
-            <button type="button" className="button button-light" disabled={busy} onClick={enrollFingerprint}>
-              <Fingerprint size={16} aria-hidden="true" /> {enrolled.huella ? 'Re-registrar huella' : 'Registrar huella dactilar'}
+            <button type="button" className="button button-light" disabled={busy || !student} onClick={enrollFingerprint}>
+              <Fingerprint size={16} aria-hidden="true" /> {activeEnrolled.huella ? 'Re-registrar huella' : 'Registrar huella dactilar'}
             </button>
-            <button type="button" className="button button-primary" disabled={busy || !enrolled.huella} onClick={verifyFingerprintAndBoard}>
+            <button type="button" className="button button-primary" disabled={busy || !student || !activeEnrolled.huella} onClick={verifyFingerprintAndBoard}>
               <CheckCircle2 size={16} aria-hidden="true" /> Verificar huella y confirmar abordaje
             </button>
-            {enrolled.huella && (
+            {student && activeEnrolled.huella && (
               <button type="button" className="button button-light button-sm" disabled={busy} onClick={() => revoke('huella')}>
                 <Trash2 size={14} aria-hidden="true" /> Revocar huella
               </button>

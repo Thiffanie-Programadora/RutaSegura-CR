@@ -339,7 +339,9 @@ function BoardingManifest({ token, trip }) {
   const [pending, setPending] = useState(false)
   const [feedback, setFeedback] = useState(null)
 
-  const currentStudent = data?.find(row => String(row.estudiante_id) === String(selectedStudentId)) ?? data?.[0] ?? null
+  const currentStudent = selectedStudentId
+    ? (data?.find(row => String(row.estudiante_id) === String(selectedStudentId)) ?? null)
+    : null
 
   async function register(event) {
     event.preventDefault()
@@ -370,11 +372,11 @@ function BoardingManifest({ token, trip }) {
         <div className="form-row">
           <label>Estudiante<select
             name="estudiante"
-            required
             disabled={pending}
             value={currentStudent?.estudiante_id ?? ''}
             onChange={event => setSelectedStudentId(event.target.value)}
           >
+            <option value="">— Sin seleccionar (identificación automática por cámara) —</option>
             {data.map(row => <option key={row.estudiante_id} value={row.estudiante_id}>{row.nombre}</option>)}
           </select></label>
           <label>Etapa<select value={stage} disabled={pending} onChange={event => setStage(event.target.value)}>
@@ -383,8 +385,8 @@ function BoardingManifest({ token, trip }) {
         </div>
         {feedback && <Notice error={feedback.error}>{feedback.message}</Notice>}
         <div className="admin-actions">
-          <button className="button button-primary" name="resultado" value="confirmado" disabled={pending}>Confirmar etapa (Manual)</button>
-          {stage !== 'centro_educativo' && <button className="button button-light" name="resultado" value="no_abordo" disabled={pending}>No abordó</button>}
+          <button className="button button-primary" name="resultado" value="confirmado" disabled={pending || !currentStudent}>Confirmar etapa (Manual)</button>
+          {stage !== 'centro_educativo' && <button className="button button-light" name="resultado" value="no_abordo" disabled={pending || !currentStudent}>No abordó</button>}
         </div>
       </form>
 
