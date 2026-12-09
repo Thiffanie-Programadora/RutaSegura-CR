@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Area,
   AreaChart,
@@ -14,7 +14,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { Activity, BusFront, Clock, CreditCard, Download, FileSpreadsheet, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Activity, BusFront, Clock, CreditCard, Download, Eye, FileSpreadsheet, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import { api } from '../services/api'
 import { Notice, Status, Table } from './ui'
 
@@ -91,18 +91,44 @@ const formatDateTime = new Intl.DateTimeFormat('es-CR', {
 })
 const fmtDateTime = value => (value ? formatDateTime.format(new Date(value)) : '—')
 
+const reportSectionTabs = [
+  ['general', 'General 24 h'],
+  ['actividad', 'Actividad'],
+  ['flota', 'Flota'],
+  ['biometria', 'Biometría'],
+  ['finanzas', 'Cobro y usuarios'],
+]
+
 export function OperationalCharts({ stats, reports, token, onRefresh }) {
   const [bioTab, setBioTab] = useState('cobertura')
   const [financeTab, setFinanceTab] = useState('mensualidades')
-  const [showHistory, setShowHistory] = useState(false)
+  const [reportModal, setReportModal] = useState(null) // { seccion, reportId }
   const [reportBusy, setReportBusy] = useState(false)
   const [reportFeedback, setReportFeedback] = useState(null)
+  const reportDialogRef = useRef(null)
+  const modalOpen = Boolean(reportModal)
+
+  useEffect(() => {
+    const dialog = reportDialogRef.current
+    if (!dialog) return
+    dialog.showModal()
+    return () => dialog.close()
+  }, [modalOpen])
 
   if (!stats) return null
 
   const latestReport = reports?.ultimoReporte ?? null
   const reportHistory = reports?.historial ?? []
   const nextCutIso = reports?.proximoCorteEn ?? latestReport?.proximo_corte_en ?? null
+
+  const activeModalReport = reportModal
+    ? (reportHistory.find(r => Number(r.id) === Number(reportModal.reportId)) ?? latestReport)
+    : null
+
+  function openReport(seccion = 'general', reportId = latestReport?.id ?? null) {
+    setReportFeedback(null)
+    setReportModal({ seccion, reportId })
+  }
 
   async function triggerReportNow() {
     setReportBusy(true)
@@ -113,6 +139,9 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
         method: 'POST',
         body: { origen: 'manual' },
       })
+      if (reportModal && res.reporte?.id) {
+        setReportModal(cur => (cur ? { ...cur, reportId: res.reporte.id } : cur))
+      }
       setReportFeedback({
         message: `Reporte general de 24 h actualizado para el corte ${res.reporte?.fecha_corte ?? ''}.`,
       })
@@ -129,6 +158,7 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
     setReportBusy(true)
     setReportFeedback(null)
     try {
+      const targetReport = reportHistory.find(r => Number(r.id) === Number(reportId)) ?? latestReport
       const response = await fetch(`/api/operaciones/admin/reportes-24h/${reportId}/csv?seccion=${encodeURIComponent(seccion)}`, {
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -137,7 +167,7 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download = `rutasegura-reporte-24h-${seccion}-${latestReport?.fecha_corte ?? 'corte'}.csv`
+      anchor.download = `rutasegura-reporte-24h-${seccion}-${targetReport?.fecha_corte ?? 'corte'}.csv`
       document.body.appendChild(anchor)
       anchor.click()
       anchor.remove()
@@ -220,17 +250,12 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
           </p>
         </div>
         <div className="charts-banner-actions">
-          <button type="button" className="button button-primary button-sm" disabled={reportBusy} onClick={triggerReportNow}>
-            <FileSpreadsheet size={14} aria-hidden="true" />
-            {reportBusy ? 'Generando…' : 'Generar corte 24 h'}
+          <button type="button" className="button button-primary button-sm" disabled={reportBusy} onClick={() => openReport('general')}>
+            <Eye size={14} aria-hidden="true" /> Ver reporte 24 h ({reportHistory.length})
           </button>
-          {latestReport && (
-            <button type="button" className="button button-light button-sm" disabled={reportBusy} onClick={() => downloadCsv('general')}>
-              <Download size={14} aria-hidden="true" /> Reporte general (CSV)
-            </button>
-          )}
-          <button type="button" className="button button-light button-sm" onClick={() => setShowHistory(v => !v)}>
-            {showHistory ? 'Ocultar historial' : `Historial 24 h (${reportHistory.length})`}
+          <button type="button" className="button button-light button-sm" disabled={reportBusy} onClick={triggerReportNow}>
+            <FileSpreadsheet size={14} aria-hidden="true" />
+            {reportBusy ? 'Generando…' : 'Generar corte ahora'}
           </button>
           {onRefresh && (
             <button type="button" className="button button-light button-sm" disabled={reportBusy} onClick={onRefresh} aria-label="Actualizar gráficas">
@@ -321,10 +346,13 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
             </div>
           )}
           <div className="chart-card-foot">
-            <span>Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}</span>
+            <button type="button" className="chart-report-btn" disabled={reportBusy} onClick={() => openReport('actividad')}>
+              <Eye size={14} aria-hidden="true" />
+              Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}
+            </button>
             {latestReport && (
               <button type="button" className="chart-foot-btn" disabled={reportBusy} onClick={() => downloadCsv('actividad')}>
-                <Download size={13} aria-hidden="true" /> CSV actividad
+                <Download size={13} aria-hidden="true" /> CSV
               </button>
             )}
           </div>
@@ -394,10 +422,13 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
             </div>
           )}
           <div className="chart-card-foot">
-            <span>Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}</span>
+            <button type="button" className="chart-report-btn" disabled={reportBusy} onClick={() => openReport('flota')}>
+              <Eye size={14} aria-hidden="true" />
+              Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}
+            </button>
             {latestReport && (
               <button type="button" className="chart-foot-btn" disabled={reportBusy} onClick={() => downloadCsv('flota')}>
-                <Download size={13} aria-hidden="true" /> CSV flota
+                <Download size={13} aria-hidden="true" /> CSV
               </button>
             )}
           </div>
@@ -492,10 +523,13 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
             </div>
           )}
           <div className="chart-card-foot">
-            <span>Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}</span>
+            <button type="button" className="chart-report-btn" disabled={reportBusy} onClick={() => openReport('biometria')}>
+              <Eye size={14} aria-hidden="true" />
+              Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}
+            </button>
             {latestReport && (
               <button type="button" className="chart-foot-btn" disabled={reportBusy} onClick={() => downloadCsv('biometria')}>
-                <Download size={13} aria-hidden="true" /> CSV biometría
+                <Download size={13} aria-hidden="true" /> CSV
               </button>
             )}
           </div>
@@ -589,53 +623,201 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
             </div>
           )}
           <div className="chart-card-foot">
-            <span>Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}</span>
+            <button type="button" className="chart-report-btn" disabled={reportBusy} onClick={() => openReport('finanzas')}>
+              <Eye size={14} aria-hidden="true" />
+              Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}
+            </button>
             {latestReport && (
               <button type="button" className="chart-foot-btn" disabled={reportBusy} onClick={() => downloadCsv('finanzas')}>
-                <Download size={13} aria-hidden="true" /> CSV cobro y usuarios
+                <Download size={13} aria-hidden="true" /> CSV
               </button>
             )}
           </div>
         </article>
       </div>
 
-      {showHistory && (
-        <div className="charts-history-card">
-          <div className="chart-card-head">
+      {reportModal && (
+        <dialog
+          ref={reportDialogRef}
+          className="report-24h-dialog"
+          aria-labelledby="report-24h-title"
+          onCancel={event => {
+            event.preventDefault()
+            setReportModal(null)
+          }}
+        >
+          <div className="report-dialog-head">
             <div>
-              <span className="chart-kicker"><FileSpreadsheet size={14} aria-hidden="true" /> Archivo automático cada 24 horas</span>
-              <p className="subtle">Cada corte consolida las 4 gráficas operativas en MySQL 8.0.</p>
+              <span className="chart-kicker"><Clock size={14} aria-hidden="true" /> Estado de reporte automático cada 24 h</span>
+              <h2 id="report-24h-title">
+                {reportSectionTabs.find(([k]) => k === reportModal.seccion)?.[1] ?? 'Reporte general 24 h'}
+              </h2>
             </div>
+            <button type="button" className="button button-light button-sm" onClick={() => setReportModal(null)} aria-label="Cerrar reporte">
+              <X size={16} aria-hidden="true" /> Cerrar
+            </button>
           </div>
-          {reportHistory.length === 0 ? (
-            <p className="subtle">Aún no hay cortes almacenados.</p>
+
+          <div className="report-dialog-toolbar">
+            <div className="biometric-tabs" role="tablist">
+              {reportSectionTabs.map(([code, label]) => (
+                <button
+                  key={code}
+                  type="button"
+                  className={'biometric-tab' + (reportModal.seccion === code ? ' biometric-tab-active' : '')}
+                  onClick={() => setReportModal(cur => ({ ...cur, seccion: code }))}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {reportHistory.length > 0 && (
+              <label className="report-cut-select">
+                <span>Corte 24 h:</span>
+                <select
+                  value={activeModalReport?.id ?? ''}
+                  onChange={event => setReportModal(cur => ({ ...cur, reportId: Number(event.target.value) }))}
+                >
+                  {reportHistory.map(rep => (
+                    <option key={rep.id} value={rep.id}>
+                      {rep.fecha_corte} ({originLabels[rep.origen]?.[0] ?? rep.origen})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+
+          {reportFeedback && <Notice error={reportFeedback.error}>{reportFeedback.message}</Notice>}
+
+          {!activeModalReport ? (
+            <p className="subtle chart-empty">Aún no hay ningún corte generado. Pulsa «Generar corte 24 h ahora» para crearlo.</p>
           ) : (
-            <Table
-              headers={['Corte', 'Origen', 'Recorridos', 'Ocupación', 'Biometría', 'Facturado', 'Generado', 'Acción']}
-              rows={reportHistory.map(rep => {
-                const [originText, tone] = originLabels[rep.origen] ?? [rep.origen, 'navy']
-                return [
-                  rep.id,
-                  rep.fecha_corte,
-                  <Status tone={tone}>{originText}</Status>,
-                  rep.resumen_actividad?.recorridosTotal ?? 0,
-                  `${rep.resumen_flota?.ocupacionGlobalPct ?? 0}%`,
-                  `${rep.resumen_biometria?.coberturaPct ?? 0}%`,
-                  formatColones(rep.resumen_finanzas?.montoTotalColones ?? 0),
-                  fmtDateTime(rep.generado_en),
-                  <button
-                    type="button"
-                    className="button button-light button-sm"
-                    disabled={reportBusy}
-                    onClick={() => downloadCsv('general', rep.id)}
-                  >
-                    <Download size={13} aria-hidden="true" /> CSV
-                  </button>,
-                ]
-              })}
-            />
+            <div className="report-dialog-body">
+              <div className="report-meta-strip">
+                <span><strong>Corte:</strong> {activeModalReport.fecha_corte}</span>
+                <span><strong>Generado:</strong> {fmtDateTime(activeModalReport.generado_en)}</span>
+                <span><strong>Próximo corte 24 h:</strong> {fmtDateTime(activeModalReport.proximo_corte_en)}</span>
+                <Status tone={originLabels[activeModalReport.origen]?.[1] ?? 'navy'}>
+                  {originLabels[activeModalReport.origen]?.[0] ?? activeModalReport.origen}
+                </Status>
+              </div>
+
+              {(reportModal.seccion === 'general' || reportModal.seccion === 'actividad') && (
+                <div className="report-block">
+                  <h3>Actividad operativa (últimas 24 h e histórico)</h3>
+                  <div className="report-kpi-row">
+                    <div><span>Recorridos totales</span><strong>{activeModalReport.resumen_actividad?.recorridosTotal ?? 0}</strong></div>
+                    <div><span>Recorridos activos</span><strong>{activeModalReport.resumen_actividad?.recorridosActivos ?? 0}</strong></div>
+                    <div><span>Abordajes confirmados</span><strong>{activeModalReport.resumen_actividad?.abordajesConfirmados ?? 0}</strong></div>
+                    <div><span>Ausencias activas</span><strong>{activeModalReport.resumen_actividad?.ausenciasActivas ?? 0}</strong></div>
+                  </div>
+                  {(activeModalReport.resumen_actividad?.serieDiaria?.length ?? 0) > 0 && (
+                    <Table
+                      headers={['Fecha', 'Recorridos', 'Pasajeros', 'Abordajes OK', 'No abordó']}
+                      rows={activeModalReport.resumen_actividad.serieDiaria.map(d => [
+                        d.fecha,
+                        d.fecha,
+                        d.recorridos,
+                        d.pasajeros,
+                        d.confirmados,
+                        d.noAbordo,
+                      ])}
+                    />
+                  )}
+                </div>
+              )}
+
+              {(reportModal.seccion === 'general' || reportModal.seccion === 'flota') && (
+                <div className="report-block">
+                  <h3>Ocupación de flota y rutas</h3>
+                  <div className="report-kpi-row">
+                    <div><span>Rutas activas</span><strong>{activeModalReport.resumen_flota?.rutasTotal ?? 0}</strong></div>
+                    <div><span>Estudiantes asignados</span><strong>{activeModalReport.resumen_flota?.estudiantesAsignados ?? 0}</strong></div>
+                    <div><span>Capacidad total</span><strong>{activeModalReport.resumen_flota?.capacidadTotal ?? 0}</strong></div>
+                    <div><span>Ocupación global</span><strong>{activeModalReport.resumen_flota?.ocupacionGlobalPct ?? 0}%</strong></div>
+                  </div>
+                  {(activeModalReport.resumen_flota?.rutas?.length ?? 0) > 0 && (
+                    <Table
+                      headers={['Ruta', 'Placa', 'Jornada', 'Asignados', 'Capacidad', 'Ocupación']}
+                      rows={activeModalReport.resumen_flota.rutas.map(r => [
+                        r.id,
+                        r.nombre,
+                        r.placa,
+                        shiftLabel(r.jornada),
+                        r.asignados,
+                        r.capacidad,
+                        `${r.ocupacionPct}%`,
+                      ])}
+                    />
+                  )}
+                </div>
+              )}
+
+              {(reportModal.seccion === 'general' || reportModal.seccion === 'biometria') && (
+                <div className="report-block">
+                  <h3>Seguridad biométrica y verificación</h3>
+                  <div className="report-kpi-row">
+                    <div><span>Estudiantes activos</span><strong>{activeModalReport.resumen_biometria?.totalEstudiantes ?? 0}</strong></div>
+                    <div><span>Facial 128-D</span><strong>{activeModalReport.resumen_biometria?.conFacial ?? 0}</strong></div>
+                    <div><span>Huella WebAuthn</span><strong>{activeModalReport.resumen_biometria?.conHuella ?? 0}</strong></div>
+                    <div><span>Cobertura</span><strong>{activeModalReport.resumen_biometria?.coberturaPct ?? 0}%</strong></div>
+                  </div>
+                  {(activeModalReport.resumen_biometria?.metodosAbordaje?.length ?? 0) > 0 && (
+                    <Table
+                      headers={['Método de verificación', 'Abordajes confirmados']}
+                      rows={activeModalReport.resumen_biometria.metodosAbordaje.map(m => [
+                        m.metodo,
+                        methodNames[m.metodo] ?? m.metodo,
+                        m.total,
+                      ])}
+                    />
+                  )}
+                </div>
+              )}
+
+              {(reportModal.seccion === 'general' || reportModal.seccion === 'finanzas') && (
+                <div className="report-block">
+                  <h3>Cobro mensual y comunidad activa</h3>
+                  <div className="report-kpi-row">
+                    <div><span>Recibos emitidos</span><strong>{activeModalReport.resumen_finanzas?.recibosTotal ?? 0}</strong></div>
+                    <div><span>Total facturado</span><strong>{formatColones(activeModalReport.resumen_finanzas?.montoTotalColones ?? 0)}</strong></div>
+                    <div><span>Usuarios activos</span><strong>{activeModalReport.resumen_finanzas?.usuariosTotal ?? 0}</strong></div>
+                  </div>
+                  {(activeModalReport.resumen_finanzas?.mensualidades?.length ?? 0) > 0 && (
+                    <Table
+                      headers={['Estado de mensualidad', 'Cantidad', 'Monto (CRC)']}
+                      rows={activeModalReport.resumen_finanzas.mensualidades.map(p => [
+                        p.estado,
+                        billingMeta[p.estado]?.label ?? p.estado,
+                        p.total,
+                        formatColones(p.montoColones),
+                      ])}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
           )}
-        </div>
+
+          <div className="report-dialog-foot">
+            <button type="button" className="button button-primary button-sm" disabled={reportBusy} onClick={triggerReportNow}>
+              <RefreshCw size={14} aria-hidden="true" />
+              {reportBusy ? 'Actualizando…' : 'Actualizar corte 24 h ahora'}
+            </button>
+            {activeModalReport && (
+              <button
+                type="button"
+                className="button button-light button-sm"
+                disabled={reportBusy}
+                onClick={() => downloadCsv(reportModal.seccion, activeModalReport.id)}
+              >
+                <Download size={14} aria-hidden="true" /> Descargar CSV ({reportModal.seccion})
+              </button>
+            )}
+          </div>
+        </dialog>
       )}
     </section>
   )

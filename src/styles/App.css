@@ -338,7 +338,25 @@ tbody tr:nth-child(even) { background: #f7fafc; }
 .charts-schedule-meta { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 .charts-banner-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .chart-card-foot { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; padding-top: .7rem; margin-top: auto; border-top: 1px solid #edf3f8; font-size: .78rem; color: var(--muted); font-weight: 600; }
-.chart-foot-btn { display: inline-flex; align-items: center; gap: .35rem; padding: .28rem .62rem; border-radius: 8px; border: 1px solid #d5e3ed; background: #f8fbfd; color: var(--navy); font-size: .78rem; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s; }
+.chart-report-btn { display: inline-flex; align-items: center; gap: .4rem; padding: .34rem .72rem; border-radius: 9px; border: 1px solid #c5dce2; background: #edf7f6; color: #0a5853; font-size: .8rem; font-weight: 700; cursor: pointer; transition: background .15s, border-color .15s, transform .12s; }
+.chart-report-btn:hover { background: #dff2ef; border-color: #2b9d8b; color: #073d39; }
+.chart-foot-btn { display: inline-flex; align-items: center; gap: .35rem; padding: .32rem .62rem; border-radius: 8px; border: 1px solid #d5e3ed; background: #f8fbfd; color: var(--navy); font-size: .78rem; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s; }
 .chart-foot-btn:hover { background: #eaf4f6; border-color: #9ec5cf; color: var(--teal); }
-.charts-history-card { background: #fff; border: 1px solid #dbe5ee; border-radius: 18px; padding: 1.2rem 1.3rem; box-shadow: 0 6px 22px rgba(16, 40, 65, .04); display: grid; gap: .85rem; }
+.report-24h-dialog { position: fixed; inset: 0; margin: auto; width: min(52rem, calc(100% - 2rem)); max-height: calc(100% - 2.5rem); overflow: auto; padding: 1.4rem; border: 1px solid #d5e2ec; border-radius: 18px; background: #fff; color: var(--ink); box-shadow: 0 24px 60px rgba(10, 26, 44, .28); }
+.report-24h-dialog::backdrop { background: rgba(13, 32, 52, .52); backdrop-filter: blur(3px); }
+.report-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding-bottom: .85rem; border-bottom: 1px solid #e7eff6; }
+.report-dialog-head h2 { margin: .1rem 0 0; font-size: 1.25rem; color: var(--navy); }
+.report-dialog-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin: 1rem 0; }
+.report-cut-select { display: inline-flex; align-items: center; gap: .45rem; font-size: .84rem; font-weight: 600; color: var(--navy); }
+.report-cut-select select { padding: .38rem .65rem; border-radius: 9px; border: 1px solid #cbd9e5; font-size: .84rem; background: #fff; color: var(--navy); }
+.report-dialog-body { display: grid; gap: 1.1rem; }
+.report-meta-strip { display: flex; align-items: center; gap: .6rem 1.1rem; flex-wrap: wrap; padding: .7rem .95rem; border-radius: 12px; background: #f6fafc; border: 1px solid #e2ecf4; font-size: .84rem; color: var(--muted); }
+.report-meta-strip strong { color: var(--navy); }
+.report-block { display: grid; gap: .7rem; padding: 1rem; border-radius: 14px; border: 1px solid #e4edf5; background: #fff; }
+.report-block h3 { margin: 0; font-size: .95rem; color: var(--navy); }
+.report-kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .65rem; }
+.report-kpi-row > div { padding: .65rem .8rem; border-radius: 10px; background: #f7fafc; border: 1px solid #e6eef5; display: grid; gap: .18rem; }
+.report-kpi-row span { font-size: .76rem; color: var(--muted); font-weight: 600; }
+.report-kpi-row strong { font-size: 1.2rem; color: var(--navy); font-weight: 800; }
+.report-dialog-foot { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; flex-wrap: wrap; padding-top: 1rem; margin-top: 1rem; border-top: 1px solid #e7eff6; }
 .chart-empty { padding: 2.25rem 1rem; text-align: center; background: #f8fbfd; border-radius: 12px; border: 1px dashed #d5e2ec; }
