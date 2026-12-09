@@ -25,7 +25,7 @@ async function queueArrivalNotification(guardian, trip, studentId, motivo, tx) {
   const tipo = motivo === 'recoger' ? 'llegada_recoger' : 'llegada_entregar'
   const key = `llegada:${trip}:${studentId}:${motivo}`
   const stamp = now()
-  await write(`INSERT OR IGNORE INTO notificaciones(destinatario_id,abordaje_id,solicitud_id,clave_idempotencia,tipo,estado,intentos,creado_en,enviado_en)
+  await write(`INSERT IGNORE INTO notificaciones(destinatario_id,abordaje_id,solicitud_id,clave_idempotencia,tipo,estado,intentos,creado_en,enviado_en)
     VALUES ($destinatario,NULL,NULL,$key,$tipo,'enviada',1,$stamp,$stamp)`,
   { destinatario: guardian, key, tipo, stamp }, tx)
   return tipo
@@ -75,14 +75,14 @@ export async function manifest(user, trip) {
     const ride = await authorizedTrip(user, trip, tx)
     return select(`SELECT p.estudiante_id,p.orden_programado,e.nombre,
       (SELECT pa.nombre FROM paradas pa WHERE pa.ruta_id=$ruta AND pa.orden=p.orden_programado LIMIT 1) AS parada,
-      (SELECT group_concat(etapa) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
+      (SELECT GROUP_CONCAT(etapa) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
         AND a.estudiante_id=p.estudiante_id AND a.resultado='confirmado') AS etapas,
-      (SELECT group_concat(etapa || ':' || metodo_verificacion) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
+      (SELECT GROUP_CONCAT(CONCAT(etapa, ':', metodo_verificacion)) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
         AND a.estudiante_id=p.estudiante_id AND a.resultado='confirmado') AS etapas_metodo,
-      (SELECT group_concat(etapa) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
+      (SELECT GROUP_CONCAT(etapa) FROM abordajes a WHERE a.recorrido_id=p.recorrido_id
         AND a.estudiante_id=p.estudiante_id AND a.resultado='no_abordo') AS etapas_no_abordo,
-      (SELECT group_concat(b.metodo) FROM biometria_estudiantes b WHERE b.estudiante_id=p.estudiante_id) AS biometria_metodos,
-      (SELECT max(n.tipo) FROM notificaciones n WHERE n.clave_idempotencia LIKE ('llegada:' || p.recorrido_id || ':' || p.estudiante_id || ':%')) AS aviso_llegada
+      (SELECT GROUP_CONCAT(b.metodo) FROM biometria_estudiantes b WHERE b.estudiante_id=p.estudiante_id) AS biometria_metodos,
+      (SELECT MAX(n.tipo) FROM notificaciones n WHERE n.clave_idempotencia LIKE CONCAT('llegada:', p.recorrido_id, ':', p.estudiante_id, ':%')) AS aviso_llegada
       FROM pasajeros_recorrido p JOIN estudiantes e ON e.id=p.estudiante_id
       WHERE p.recorrido_id=$trip AND e.anonimizado_en IS NULL ORDER BY p.orden_programado,p.estudiante_id`,
     { trip, ruta: ride.ruta_id }, tx)
@@ -103,7 +103,7 @@ export function startTrip(user, { rutaId }) {
     if (busy) throw conflict('La ruta, la unidad o el chofer ya tiene un recorrido activo. Finalízalo antes de iniciar otro.')
     await write(`INSERT INTO recorridos(ruta_id,microbus_id,operador_id,fecha,inicio_en)
       VALUES ($rutaId,$microbus_id,$chofer_id,$fecha,$started)`, { rutaId, fecha, started: now(), ...route }, tx)
-    const [{ id }] = await select('SELECT last_insert_rowid() AS id', {}, tx)
+    const [{ id }] = await select('SELECT LAST_INSERT_ID() AS id', {}, tx)
     await write(`INSERT INTO pasajeros_recorrido(recorrido_id,estudiante_id,orden_programado)
       SELECT $id,a.estudiante_id,a.orden_parada FROM asignaciones a JOIN estudiantes e ON e.id=a.estudiante_id
       WHERE a.ruta_id=$rutaId AND e.anonimizado_en IS NULL
@@ -117,7 +117,7 @@ export function closeTrip(user, trip) {
   return authTransaction(async tx => {
     await authorizedTrip(user, trip, tx, true)
     await write('UPDATE recorridos SET cierre_en=$now WHERE id=$trip', { trip, now: now() }, tx)
-    await write(`UPDATE custodia_pines SET revocado_en=max(emitido_en,$seconds)
+    await write(`UPDATE custodia_pines SET revocado_en=GREATEST(emitido_en,$seconds)
       WHERE recorrido_id=$trip AND usado_en IS NULL AND revocado_en IS NULL`, { trip, seconds: nowInSeconds() }, tx)
   })
 }
@@ -125,7 +125,7 @@ export function closeTrip(user, trip) {
 export function saveLocation(user, trip, { latitud, longitud }) {
   return authTransaction(async tx => {
     const ride = await authorizedTrip(user, trip, tx, true)
-    await write('INSERT OR REPLACE INTO ubicaciones_recorrido VALUES ($trip,$now,$latitud,$longitud)',
+    await write('REPLACE INTO ubicaciones_recorrido (recorrido_id,capturado_en,latitud,longitud) VALUES ($trip,$now,$latitud,$longitud)',
       { trip, now: now(), latitud, longitud }, tx)
     const stops = await select(`SELECT p.estudiante_id, e.encargado_id, r.jornada, pa.latitud, pa.longitud
       FROM pasajeros_recorrido p
@@ -180,8 +180,8 @@ export function saveAbsence(user, { rutaId, estudianteId, fecha }, cancel = fals
     } else {
       await write(`INSERT INTO ausencias(ruta_id,estudiante_id,fecha,avisado_por,avisado_en)
         VALUES ($rutaId,$estudianteId,$fecha,$user,$now)
-        ON CONFLICT(ruta_id,estudiante_id,fecha) DO UPDATE SET avisado_en=excluded.avisado_en,cancelado_en=NULL
-        WHERE ausencias.cancelado_en IS NOT NULL`, { ...key, user: user.id, now: stamp }, tx)
+        ON DUPLICATE KEY UPDATE avisado_en=IF(cancelado_en IS NOT NULL, VALUES(avisado_en), avisado_en), cancelado_en=NULL`,
+      { ...key, user: user.id, now: stamp }, tx)
     }
   })
 }
@@ -205,7 +205,7 @@ async function record(user, trip, student, etapa, resultado, tx, metodo = 'manua
   }
   await write(`INSERT INTO abordajes(recorrido_id,estudiante_id,etapa,resultado,registrado_por,metodo_verificacion)
     VALUES ($trip,$student,$etapa,$resultado,$actor,$metodo)`, { trip, student, etapa, resultado, actor: user.id, metodo }, tx)
-  const [{ id }] = await select('SELECT last_insert_rowid() AS id', {}, tx)
+  const [{ id }] = await select('SELECT LAST_INSERT_ID() AS id', {}, tx)
   if (guardian) await queueNotification(guardian, id, 'abordaje', tx)
 }
 
@@ -297,7 +297,7 @@ export async function driverWorkspace(user) {
       JOIN usuarios u ON u.id=m.chofer_id
       WHERE (m.chofer_id=$id OR $admin=1) ORDER BY m.placa LIMIT 100`, params),
     select(`SELECT r.id, r.codigo, r.nombre, r.jornada, r.microbus_id, m.placa,
-      (SELECT group_concat(p.nombre, ' · ' ORDER BY p.orden) FROM paradas p WHERE p.ruta_id=r.id) AS paradas
+      (SELECT GROUP_CONCAT(p.nombre ORDER BY p.orden SEPARATOR ' · ') FROM paradas p WHERE p.ruta_id=r.id) AS paradas
       FROM rutas r JOIN microbuses m ON m.id=r.microbus_id
       WHERE (m.chofer_id=$id OR $admin=1) ORDER BY r.nombre LIMIT 100`, params),
     select(`SELECT DISTINCT e.id, e.nombre, e.encargado_id, i.nombre AS institucion, u.nombre AS encargado,
@@ -335,8 +335,8 @@ export async function driverSaveRoute(user, input) {
 
 export async function driverSaveStop(user, routeId, input) {
   await assertOwnedRoute(user, routeId)
-  await write(`INSERT INTO paradas VALUES ($id,$orden,$nombre,$latitud,$longitud)
-    ON CONFLICT(ruta_id,orden) DO UPDATE SET nombre=excluded.nombre,latitud=excluded.latitud,longitud=excluded.longitud`,
+  await write(`INSERT INTO paradas (ruta_id,orden,nombre,latitud,longitud) VALUES ($id,$orden,$nombre,$latitud,$longitud)
+    ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),latitud=VALUES(latitud),longitud=VALUES(longitud)`,
   { latitud: null, longitud: null, ...input, id: routeId })
   await audit(user.id, 'parada_guardada', 'paradas', `${routeId}:${input.orden}`)
 }
@@ -462,8 +462,8 @@ export async function saveStudentBiometric(user, studentId, { metodo, plantilla,
     if (!student) throw missing()
     await write(`INSERT INTO biometria_estudiantes(estudiante_id,metodo,plantilla_hash,consentimiento_verificado,registrado_por,registrado_en)
       VALUES ($studentId,$metodo,$plantilla,1,$actor,$now)
-      ON CONFLICT(estudiante_id,metodo) DO UPDATE SET plantilla_hash=excluded.plantilla_hash,
-        registrado_por=excluded.registrado_por, registrado_en=excluded.registrado_en`,
+      ON DUPLICATE KEY UPDATE plantilla_hash=VALUES(plantilla_hash),
+        registrado_por=VALUES(registrado_por), registrado_en=VALUES(registrado_en)`,
     { studentId, metodo, plantilla, actor: user.id, now: now() }, tx)
     await audit(user.id, 'biometria_registrada', 'biometria_estudiantes', `${studentId}:${metodo}`, tx)
     return { estudianteId: studentId, metodo, registrado: true }

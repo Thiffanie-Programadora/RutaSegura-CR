@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import mysql from 'mysql2/promise'
 import bcrypt from 'bcryptjs'
 
 if (!process.env.AI_API_URL || !process.env.AI_MODEL || !process.env.AI_API_KEY) {
@@ -23,20 +20,24 @@ const scenarios = [
   ['consultor_admin', 'admin', { ambito: 'todo', consulta: '¿Cuál es el resumen actual de choferes, familias y pagos pendientes?' }],
 ]
 
-const directory = mkdtempSync(join(tmpdir(), 'ruta-ia-'))
-process.env.DATABASE_PATH = join(directory, 'prueba.sqlite')
+const testDbName = 'rutasegura_test_ia_' + randomBytes(4).toString('hex')
+process.env.DB_NAME = testDbName
 process.env.JWT_SECRET = randomBytes(32).toString('hex')
 
-let server, sequelize, db
+let server, sequelize, conn
 try {
   const { initializeDatabase } = await import('../config/bootstrap.js')
-  initializeDatabase({ demo: true })
-  db = new DatabaseSync(process.env.DATABASE_PATH)
+  const { dbConfig } = await import('../config/env.js')
+  await initializeDatabase({ demo: true })
+  conn = await mysql.createConnection({
+    host: dbConfig.host, port: dbConfig.port, user: dbConfig.user, password: dbConfig.password,
+    database: testDbName, allowPublicKeyRetrieval: true,
+  })
   const { app } = await import('../app.js')
   ;({ sequelize } = await import('../config/database.js'))
   const password = randomBytes(20).toString('hex')
   const hash = await bcrypt.hash(password, 12)
-  db.prepare("UPDATE usuarios SET clave_hash=?,estado='activo' WHERE id IN (1,3)").run(hash)
+  await conn.query("UPDATE usuarios SET clave_hash=?,estado='activo' WHERE id IN (1,3)", [hash])
   server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const base = 'http://127.0.0.1:' + server.address().port + '/api'
@@ -49,7 +50,7 @@ try {
   }
   const tokens = {}
   for (const [role, id] of [['admin', 1], ['encargado', 3]]) {
-    const { correo } = db.prepare('SELECT correo FROM usuarios WHERE id=?').get(id)
+    const [[{ correo }]] = await conn.query('SELECT correo FROM usuarios WHERE id=?', [id])
     const login = await post('/auth/login', { correo, clave: password })
     assert.equal(login.status, 200)
     tokens[role] = login.data.token
@@ -63,7 +64,7 @@ try {
       assert.ok(data.respuesta.trim())
       if (agent === 'normativa_rag') assert.ok(data.fuentes.some(source => source.localizador === 'Seguimiento en vivo'))
       if (agent === 'asistente_padre') assert.equal(data.datosPropios.total, 2)
-      const saved = db.prepare('SELECT agente,modelo,estado,duracion_ms FROM ejecuciones_ia WHERE id=?').get(data.id)
+      const [[saved]] = await conn.query('SELECT agente,modelo,estado,duracion_ms FROM ejecuciones_ia WHERE id=?', [data.id])
       assert.equal(saved.agente, agent)
       assert.equal(saved.modelo, process.env.AI_MODEL)
       assert.equal(saved.estado, 'ok')
@@ -78,6 +79,8 @@ try {
 } finally {
   if (server) await new Promise(resolve => server.close(resolve))
   await sequelize?.close()
-  db?.close()
-  rmSync(directory, { recursive: true, force: true })
+  if (conn) {
+    await conn.query(`DROP DATABASE IF EXISTS \`${testDbName}\``)
+    await conn.end()
+  }
 }

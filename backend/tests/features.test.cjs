@@ -1,12 +1,10 @@
-const { DatabaseSync } = require('node:sqlite')
-const { mkdtempSync, rmSync } = require('node:fs')
-const { tmpdir } = require('node:os')
-const { join } = require('node:path')
+const { randomBytes } = require('node:crypto')
 const { once } = require('node:events')
+const mysql = require('mysql2/promise')
 const bcrypt = require('bcryptjs')
 
-jest.setTimeout(30000)
-let dir, server, db, sequelize, url, tokens, agents, integrations, accounts, closureMail
+jest.setTimeout(35000)
+let testDbName, conn, server, sequelize, url, tokens, agents, integrations, accounts, closureMail
 const password = 'prueba con clave segura'
 const secret = 'automatizacion-capaz-de-32-bytes-01'
 
@@ -19,8 +17,8 @@ async function call(path, method = 'GET', data, token) {
 }
 
 beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'ruta-features-'))
-  process.env.DATABASE_PATH = join(dir, 'test.sqlite')
+  testDbName = 'rutasegura_test_feat_' + randomBytes(4).toString('hex')
+  process.env.DB_NAME = testDbName
   process.env.JWT_SECRET = 'clave-interna-de-pruebas-de-32-bytes'
   process.env.CUSTODY_SECRET = 'custodia-de-pruebas-de-mas-de-32-bytes'
   process.env.N8N_API_SECRET = secret
@@ -28,11 +26,15 @@ beforeAll(async () => {
   process.env.MAIL_WEBHOOK_SECRET = 'solo-pruebas'
   process.env.MAIL_OUTBOX_KEY = 'a'.repeat(64)
   const { initializeDatabase } = await import('../config/bootstrap.js')
-  initializeDatabase({ demo: true })
-  initializeDatabase()
-  db = new DatabaseSync(process.env.DATABASE_PATH)
+  const { dbConfig } = await import('../config/env.js')
+  await initializeDatabase({ demo: true })
+  await initializeDatabase()
+  conn = await mysql.createConnection({
+    host: dbConfig.host, port: dbConfig.port, user: dbConfig.user, password: dbConfig.password,
+    database: testDbName, allowPublicKeyRetrieval: true,
+  })
   const hash = await bcrypt.hash(password, 12)
-  db.prepare("UPDATE usuarios SET estado='activo', clave_hash=?").run(hash)
+  await conn.query("UPDATE usuarios SET estado='activo', clave_hash=?", [hash])
   const { app } = await import('../app.js')
   ;({ sequelize } = await import('../config/database.js'))
   agents = await import('../services/agents.js')
@@ -44,7 +46,7 @@ beforeAll(async () => {
   url = 'http://127.0.0.1:' + server.address().port + '/api'
   tokens = {}
   for (const id of [1, 2, 3, 4]) {
-    const { correo } = db.prepare('SELECT correo FROM usuarios WHERE id=?').get(id)
+    const [[{ correo }]] = await conn.query('SELECT correo FROM usuarios WHERE id=?', [id])
     const result = await call('/auth/login', 'POST', { correo, clave: password })
     expect(result.status).toBe(200)
     tokens[id] = result.value.token
@@ -54,8 +56,10 @@ beforeAll(async () => {
 afterAll(async () => {
   if (server) await new Promise(resolve => server.close(resolve))
   await sequelize?.close()
-  db?.close()
-  if (dir) rmSync(dir, { recursive: true, force: true })
+  if (conn) {
+    await conn.query(`DROP DATABASE IF EXISTS \`${testDbName}\``)
+    await conn.end()
+  }
 })
 
 test('valida entradas, permisos, restricciones SQL y altas administrativas', async () => {
@@ -109,9 +113,9 @@ test('abordaje, ausencias, custodia y workflow de avisos respetan pertenencia e 
   expect(view.value[0].latitud).toBe(9.93)
   expect((await call(familyTrail, 'GET', undefined, tokens[3])).value[0].latitud).toBe(9.93)
   expect((await call(familyTrail, 'GET', undefined, tokens[4])).status).toBe(403)
-  db.exec("INSERT INTO usuario_rol VALUES (4,'encargado')")
+  await conn.query("INSERT INTO usuario_rol VALUES (4,'encargado')")
   expect((await call(familyTrail, 'GET', undefined, tokens[4])).status).toBe(404)
-  db.exec("DELETE FROM usuario_rol WHERE usuario_id=4 AND rol='encargado'")
+  await conn.query("DELETE FROM usuario_rol WHERE usuario_id=4 AND rol='encargado'")
   expect((await call(trip + '/ubicacion', 'POST', { latitud: 9.94, longitud: -84.08 }, tokens[2])).status).toBe(204)
   const trail = await call(familyTrail, 'GET', undefined, tokens[3])
   expect(trail.value.map(point => point.latitud)).toEqual([9.93, 9.94])
@@ -123,7 +127,8 @@ test('abordaje, ausencias, custodia y workflow de avisos respetan pertenencia e 
   expect(pin.status).toBe(201)
   const wrong = pin.value.pin === '000000' ? '000001' : '000000'
   expect((await call(trip + '/custodia', 'POST', { estudianteId: 1, pin: wrong }, tokens[2])).status).toBe(403)
-  expect(db.prepare('SELECT intentos_fallidos FROM custodia_pines').get().intentos_fallidos).toBe(1)
+  const [[pinRow]] = await conn.query('SELECT intentos_fallidos FROM custodia_pines')
+  expect(pinRow.intentos_fallidos).toBe(1)
   expect((await call(trip + '/custodia', 'POST', { estudianteId: 1, pin: pin.value.pin }, tokens[2])).status).toBe(204)
   expect((await call(trip + '/custodia', 'POST', { estudianteId: 1, pin: pin.value.pin }, tokens[2])).status).toBe(403)
   expect((await call('/automatizacion/abordajes', 'POST', {}, tokens[2])).status).toBe(401)
@@ -171,7 +176,8 @@ test('los nueve agentes registran ejecuciones, el consultor interno es solo admi
   expect(JSON.stringify(provider.mock.calls)).not.toContain('persona@ejemplo.com')
   expect(JSON.stringify(provider.mock.calls)).not.toContain('correo@ejemplo.com')
   expect(JSON.stringify(provider.mock.calls)).not.toContain('@example.invalid')
-  expect(db.prepare("SELECT count(*) AS n FROM ejecuciones_ia WHERE estado='ok'").get().n).toBe(9)
+  const [[iaCount]] = await conn.query("SELECT COUNT(*) AS n FROM ejecuciones_ia WHERE estado='ok'")
+  expect(iaCount.n).toBe(9)
   // Solo admin puede listar o ejecutar consultor_admin
   expect((await call('/ia', 'GET', undefined, tokens[1])).value.some(a => a.codigo === 'consultor_admin')).toBe(true)
   expect((await call('/ia', 'GET', undefined, tokens[2])).value.some(a => a.codigo === 'consultor_admin')).toBe(false)
@@ -201,11 +207,12 @@ test('valida y almacena la referencia cambiaria y registra errores externos', as
   expect(fetcher.mock.calls[0][0]).toMatch(/\/rate\/USD\/CRC$/)
   await expect(integrations.refreshExchangeRate(async () => new Response('{}'))).rejects.toMatchObject({ status: 502 })
   expect((await call('/integraciones/tipo-cambio', 'GET', undefined, tokens[3])).value.referencia).toBe(500.123456)
-  expect(db.prepare("SELECT count(*) AS n FROM ejecuciones_integracion WHERE integracion='frankfurter'").get().n).toBe(2)
+  const [[intCount]] = await conn.query("SELECT COUNT(*) AS n FROM ejecuciones_integracion WHERE integracion='frankfurter'")
+  expect(intCount.n).toBe(2)
 })
 
 test('el token de recuperación se usa una sola vez y revoca sesiones', async () => {
-  const { correo } = db.prepare('SELECT correo FROM usuarios WHERE id=4').get()
+  const [[{ correo }]] = await conn.query('SELECT correo FROM usuarios WHERE id=4')
   const deliver = jest.fn()
   await accounts.requestReset({ correo }, deliver)
   const { token } = deliver.mock.calls[0][0]
@@ -244,18 +251,22 @@ test('la baja exige contraseña, respeta retención y genera confirmación sin m
   expect((await call('/auth/yo', 'GET', undefined, tokens[3])).status).toBe(401)
   const status = await call('/cuenta/comprobante', 'POST', { comprobante: request.value.comprobante })
   expect(status.value.estado).toBe('resuelta')
-  expect(db.prepare('SELECT correo,clave_hash FROM usuarios WHERE id=3').get()).toEqual({ correo: null, clave_hash: null })
-  expect(db.prepare('SELECT count(*) AS n FROM mensualidades WHERE responsable_id=3').get().n).toBeGreaterThan(0)
-  expect(db.prepare('SELECT count(*) AS n FROM estudiantes WHERE encargado_id=3').get().n).toBe(0)
-  db.prepare('UPDATE correos_baja SET procesar_desde=0 WHERE solicitud_id=?').run(id)
+  const [[anonUser]] = await conn.query('SELECT correo,clave_hash FROM usuarios WHERE id=3')
+  expect(anonUser).toEqual({ correo: null, clave_hash: null })
+  const [[mensBefore]] = await conn.query('SELECT COUNT(*) AS n FROM mensualidades WHERE responsable_id=3')
+  expect(mensBefore.n).toBeGreaterThan(0)
+  const [[estAfter]] = await conn.query('SELECT COUNT(*) AS n FROM estudiantes WHERE encargado_id=3')
+  expect(estAfter.n).toBe(0)
+  await conn.query('UPDATE correos_baja SET procesar_desde=0 WHERE solicitud_id=?', [id])
   const mail = jest.fn()
   expect(await closureMail.deliverClosureMails(mail)).toBe(1)
   expect(mail.mock.calls[0][0].tipo).toBe('supresion_resuelta')
-  expect(db.prepare('SELECT count(*) AS n FROM correos_baja').get().n).toBe(0)
-  db.prepare("UPDATE retenciones SET conservar_hasta='2000-01-01' WHERE solicitud_id=?").run(id)
+  const [[outboxAfter]] = await conn.query('SELECT COUNT(*) AS n FROM correos_baja')
+  expect(outboxAfter.n).toBe(0)
+  await conn.query("UPDATE retenciones SET conservar_hasta='2000-01-01' WHERE solicitud_id=?", [id])
   expect((await call('/automatizacion/supresion', 'POST', {}, secret)).value.retencionesVencidas).toBe(1)
-  expect(db.prepare('SELECT count(*) AS n FROM mensualidades WHERE responsable_id=3').get().n).toBe(0)
-  expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+  const [[mensAfter]] = await conn.query('SELECT COUNT(*) AS n FROM mensualidades WHERE responsable_id=3')
+  expect(mensAfter.n).toBe(0)
 })
 
 test('chofer gestiona sus rutas, mensualidades y envía avisos de llegada al encargado', async () => {
@@ -264,8 +275,9 @@ test('chofer gestiona sus rutas, mensualidades y envía avisos de llegada al enc
   expect(workspace.value.microbuses.length).toBeGreaterThan(0)
   expect(workspace.value.rutas.length).toBeGreaterThan(0)
   expect((await call('/operaciones/chofer/gestion', 'GET', undefined, tokens[1])).status).toBe(200)
+  const [[u4]] = await conn.query('SELECT correo FROM usuarios WHERE id=4')
   const relogin = await call('/auth/login', 'POST', {
-    correo: db.prepare('SELECT correo FROM usuarios WHERE id=4').get().correo,
+    correo: u4.correo,
     clave: 'nueva clave para pruebas',
   })
   expect(relogin.status).toBe(200)
@@ -278,8 +290,8 @@ test('chofer gestiona sus rutas, mensualidades y envía avisos de llegada al enc
   }, tokens[2])).status).toBe(204)
 
   const activeGuardianId = 4
-  const guardianEmail = db.prepare('SELECT correo FROM usuarios WHERE id=4').get().correo
-  db.exec("INSERT OR IGNORE INTO usuario_rol VALUES (4,'encargado')")
+  const guardianEmail = u4.correo
+  await conn.query("INSERT IGNORE INTO usuario_rol VALUES (4,'encargado')")
 
   // Anti-IDOR: el chofer no puede enumerar encargados ajenos ni adivinar su ID numérico
   expect(workspace.value.encargados.some(g => g.id === activeGuardianId)).toBe(false)
@@ -388,9 +400,10 @@ test('chofer gestiona sus rutas, mensualidades y envía avisos de llegada al enc
 
   // Admin crea un padre temporal, lo edita, le vincula un estudiante, lo edita/elimina y luego elimina la cuenta
   const hash = await bcrypt.hash(password, 12)
-  db.prepare("INSERT INTO usuarios(nombre,correo,clave_hash,estado) VALUES ('Padre Temp','padre.temp@example.com',?,'activo')").run(hash)
-  const tempParentId = db.prepare("SELECT id FROM usuarios WHERE correo='padre.temp@example.com'").get().id
-  db.prepare("INSERT INTO usuario_rol VALUES (?,'encargado')").run(tempParentId)
+  await conn.query("INSERT INTO usuarios(nombre,correo,clave_hash,estado) VALUES ('Padre Temp','padre.temp@example.com',?,'activo')", [hash])
+  const [[tempRow]] = await conn.query("SELECT id FROM usuarios WHERE correo='padre.temp@example.com'")
+  const tempParentId = tempRow.id
+  await conn.query("INSERT INTO usuario_rol VALUES (?,'encargado')", [tempParentId])
 
   const editedParent = await call('/admin/usuarios/' + tempParentId, 'PUT', {
     nombre: 'Padre Editado Admin',
@@ -418,5 +431,4 @@ test('chofer gestiona sus rutas, mensualidades y envía avisos de llegada al enc
   expect((await call('/admin/usuarios/' + tempParentId, 'DELETE', undefined, tokens[1])).status).toBe(204)
   // Admin no puede autoeliminarse
   expect((await call('/admin/usuarios/1', 'DELETE', undefined, tokens[1])).status).toBe(409)
-  expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
 })

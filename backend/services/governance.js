@@ -22,7 +22,7 @@ export async function createRequest(user, { tipo, clave }) {
     const now = new Date().toISOString()
     await write(`INSERT INTO solicitudes_baja(titular_id,tipo,solicitada_en,reautenticado_en,estado)
       VALUES ($id,$tipo,$now,$now,'recibida')`, { id, tipo, now }, tx)
-    const [{ solicitud }] = await select('SELECT last_insert_rowid() AS solicitud', {}, tx)
+    const [{ solicitud }] = await select('SELECT LAST_INSERT_ID() AS solicitud', {}, tx)
     if (token) await write('INSERT INTO comprobantes_baja VALUES ($hash,$solicitud)', { hash: tokenHash(token), solicitud }, tx)
     await audit(id, 'solicitud_recibida', 'solicitudes_baja', solicitud, tx)
     return { id: solicitud, estado: 'recibida', comprobante: token }
@@ -59,7 +59,7 @@ export function reviewRequest(actor, id, { estado, ejecutarDesde }) {
 
 export async function queueNotification(destinatario, id, tipo, tx) {
   const source = tipo === 'abordaje'
-  await write(`INSERT OR IGNORE INTO notificaciones(destinatario_id,abordaje_id,solicitud_id,clave_idempotencia,tipo)
+  await write(`INSERT IGNORE INTO notificaciones(destinatario_id,abordaje_id,solicitud_id,clave_idempotencia,tipo)
     VALUES ($destinatario,$abordaje,$solicitud,$key,$tipo)`,
   { destinatario, abordaje: source ? id : null, solicitud: source ? null : id, key: tipo + ':' + id, tipo }, tx)
 }
@@ -70,15 +70,16 @@ export function saveRetention(actor, id, { categoria, fundamento, conservarHasta
     if (!row) throw conflict()
     await write(`INSERT INTO retenciones(solicitud_id,categoria,fundamento,conservar_hasta)
       VALUES ($id,$categoria,$fundamento,$conservarHasta)
-      ON CONFLICT(solicitud_id,categoria) DO UPDATE SET fundamento=excluded.fundamento,conservar_hasta=excluded.conservar_hasta`,
+      ON DUPLICATE KEY UPDATE fundamento=VALUES(fundamento),conservar_hasta=VALUES(conservar_hasta)`,
     { id, categoria, fundamento, conservarHasta }, tx)
     await audit(actor, 'retencion_registrada', 'solicitudes_baja', id, tx)
   })
 }
 
 export async function processSuppression() {
+  const now = new Date().toISOString()
   const rows = await select(`SELECT id FROM solicitudes_baja WHERE tipo='supresion' AND estado='programada'
-    AND ejecutar_desde<=strftime('%Y-%m-%dT%H:%M:%fZ','now') ORDER BY id LIMIT 50`)
+    AND ejecutar_desde<=$now ORDER BY id LIMIT 50`, { now })
   const result = { resueltas: 0, pendientes: 0 }
   for (const row of rows) {
     try {
@@ -93,17 +94,18 @@ export async function processSuppression() {
 
 function suppress(requestId) {
   return authTransaction(async tx => {
+    const now = new Date().toISOString()
+    const today = new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10)
     const [row] = await select(`SELECT titular_id AS id FROM solicitudes_baja WHERE id=$requestId AND estado='programada'
-      AND ejecutar_desde<=strftime('%Y-%m-%dT%H:%M:%fZ','now')`, { requestId }, tx)
+      AND ejecutar_desde<=$now`, { requestId, now }, tx)
     if (!row) return false
     const id = row.id
-    const now = new Date().toISOString()
     const [admin] = await select("SELECT rol FROM usuario_rol WHERE usuario_id=$id AND rol='admin'", { id: row.id }, tx)
     if (admin) await ensureAnotherAdmin(row.id, tx)
     const [retained] = await select(`SELECT id FROM retenciones WHERE solicitud_id=$requestId
-      AND categoria='contabilidad' AND conservar_hasta>=date('now','-6 hours')`, { requestId }, tx)
+      AND categoria='contabilidad' AND conservar_hasta>=$today`, { requestId, today }, tx)
     if (!retained) await deleteBilling(id, tx)
-    await write(`UPDATE custodia_pines SET revocado_en=max(emitido_en,$seconds)
+    await write(`UPDATE custodia_pines SET revocado_en=GREATEST(emitido_en,$seconds)
       WHERE (encargado_id=$id OR estudiante_id IN (SELECT id FROM estudiantes WHERE encargado_id=$id))
         AND usado_en IS NULL AND revocado_en IS NULL`, { id, seconds: nowInSeconds() }, tx)
     await write('DELETE FROM biometria_estudiantes WHERE estudiante_id IN (SELECT id FROM estudiantes WHERE encargado_id=$id)', { id }, tx)
@@ -127,11 +129,12 @@ function suppress(requestId) {
 
 function purgeExpiredBilling() {
   return authTransaction(async tx => {
+    const today = new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10)
     const rows = await select(`SELECT DISTINCT s.id,s.titular_id FROM solicitudes_baja s
       JOIN retenciones r ON r.solicitud_id=s.id AND r.categoria='contabilidad'
-      WHERE s.tipo='supresion' AND s.estado='resuelta' AND r.conservar_hasta<date('now','-6 hours')
+      WHERE s.tipo='supresion' AND s.estado='resuelta' AND r.conservar_hasta<$today
         AND EXISTS (SELECT id FROM mensualidades WHERE responsable_id=s.titular_id)
-      ORDER BY s.id LIMIT 50`, {}, tx)
+      ORDER BY s.id LIMIT 50`, { today }, tx)
     for (const { id, titular_id: owner } of rows) {
       await deleteBilling(owner, tx)
       await audit(null, 'retencion_vencida', 'solicitudes_baja', id, tx)

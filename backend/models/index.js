@@ -1,19 +1,19 @@
-import { DataTypes, literal } from 'sequelize'
+import { DataTypes } from 'sequelize'
 import { sequelize } from '../config/database.js'
 
 function define(modelName, tableName, attributes) {
   return sequelize.define(modelName, attributes, { tableName, timestamps: false })
 }
 
-const { INTEGER, TEXT, REAL } = DataTypes
+const { BIGINT, DOUBLE, INTEGER, TEXT } = DataTypes
 const id = { type: INTEGER, primaryKey: true, autoIncrement: true }
-const now = literal("strftime('%Y-%m-%dT%H:%M:%fZ','now')")
+const now = () => new Date().toISOString()
 
 function generatedInteger() {
   return {
-    type: INTEGER,
+    type: BIGINT,
     set() {
-      throw new Error('SQLite calcula el valor de esta columna.')
+      throw new Error('MySQL calcula el valor de esta columna.')
     },
   }
 }
@@ -93,8 +93,8 @@ export const Parada = define('Parada', 'paradas', {
   ruta_id: { type: INTEGER, primaryKey: true, allowNull: false, references: { model: 'rutas', key: 'id' } },
   orden: { type: INTEGER, primaryKey: true, allowNull: false },
   nombre: { type: TEXT, allowNull: false },
-  latitud: REAL,
-  longitud: REAL,
+  latitud: DOUBLE,
+  longitud: DOUBLE,
 })
 
 export const Estudiante = define('Estudiante', 'estudiantes', {
@@ -149,8 +149,8 @@ export const Abordaje = define('Abordaje', 'abordajes', {
 export const UbicacionRecorrido = define('UbicacionRecorrido', 'ubicaciones_recorrido', {
   recorrido_id: { type: INTEGER, primaryKey: true, allowNull: false, references: { model: 'recorridos', key: 'id' } },
   capturado_en: { type: TEXT, primaryKey: true, allowNull: false },
-  latitud: { type: REAL, allowNull: false },
-  longitud: { type: REAL, allowNull: false },
+  latitud: { type: DOUBLE, allowNull: false },
+  longitud: { type: DOUBLE, allowNull: false },
 })
 
 export const CustodiaPin = define('CustodiaPin', 'custodia_pines', {
@@ -182,7 +182,7 @@ export const Recibo = define('Recibo', 'recibos', {
   referencia: TEXT,
 })
 
-// Vista de solo lectura calculada por SQLite.
+// Vista de solo lectura calculada por MySQL.
 export const EstadoMensualidad = define('EstadoMensualidad', 'estado_mensualidades', {
   id: { type: INTEGER, primaryKey: true },
   estudiante_id: INTEGER,

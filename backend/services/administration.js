@@ -51,8 +51,8 @@ export const listRouteStops = routeId =>
 
 export function saveStop(actor, routeId, input) {
   return authTransaction(async tx => {
-    await write(`INSERT INTO paradas VALUES ($id,$orden,$nombre,$latitud,$longitud)
-      ON CONFLICT(ruta_id,orden) DO UPDATE SET nombre=excluded.nombre,latitud=excluded.latitud,longitud=excluded.longitud`,
+    await write(`INSERT INTO paradas (ruta_id,orden,nombre,latitud,longitud) VALUES ($id,$orden,$nombre,$latitud,$longitud)
+      ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),latitud=VALUES(latitud),longitud=VALUES(longitud)`,
     { latitud: null, longitud: null, ...input, id: routeId }, tx)
     await audit(actor, 'parada_guardada', 'paradas', `${routeId}:${input.orden}`, tx)
   })
@@ -115,9 +115,10 @@ export function publishNotifications() {
   return authTransaction(async tx => {
     const rows = await select(`SELECT n.id FROM notificaciones n JOIN usuarios u ON u.id=n.destinatario_id
       WHERE n.estado='pendiente' AND u.estado='activo' ORDER BY n.id LIMIT 100`, {}, tx)
+    const now = new Date().toISOString()
     for (const { id } of rows) {
       await write(`UPDATE notificaciones SET estado='enviada',intentos=intentos+1,
-        enviado_en=max(creado_en,strftime('%Y-%m-%dT%H:%M:%fZ','now')) WHERE id=$id`, { id }, tx)
+        enviado_en=GREATEST(creado_en,$now) WHERE id=$id`, { id, now }, tx)
       await audit(null, 'notificacion_publicada', 'notificaciones', id, tx)
     }
     return { publicadas: rows.length }
@@ -126,10 +127,11 @@ export function publishNotifications() {
 
 export function publishPolicy(actor, { tipo, version, contenido }) {
   return authTransaction(async tx => {
+    const now = new Date().toISOString()
     await write(`INSERT INTO politicas(tipo,version,contenido,publicada_en)
-      VALUES ($tipo,$version,$contenido,strftime('%Y-%m-%dT%H:%M:%fZ','now'))`,
-    { tipo, version, contenido }, tx)
-    const [{ id }] = await select('SELECT last_insert_rowid() AS id', {}, tx)
+      VALUES ($tipo,$version,$contenido,$now)`,
+    { tipo, version, contenido, now }, tx)
+    const [{ id }] = await select('SELECT LAST_INSERT_ID() AS id', {}, tx)
     await audit(actor, 'politica_publicada', 'politicas', id, tx)
     return { id }
   })
@@ -137,9 +139,10 @@ export function publishPolicy(actor, { tipo, version, contenido }) {
 
 export function publishRag(actor, { titulo, emisor, version, fragmentos }) {
   return authTransaction(async tx => {
+    const today = new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10)
     await write(`INSERT INTO documentos_rag(titulo,emisor,version,publicado_el)
-      VALUES ($titulo,$emisor,$version,date('now','-6 hours'))`, { titulo, emisor, version }, tx)
-    const [{ id }] = await select('SELECT last_insert_rowid() AS id', {}, tx)
+      VALUES ($titulo,$emisor,$version,$today)`, { titulo, emisor, version, today }, tx)
+    const [{ id }] = await select('SELECT LAST_INSERT_ID() AS id', {}, tx)
     for (const [i, contenido] of fragmentos.entries()) {
       await write('INSERT INTO fragmentos_rag VALUES ($id,$orden,$localizador,$contenido)',
         { id, orden: i + 1, localizador: 'Fragmento ' + (i + 1), contenido }, tx)

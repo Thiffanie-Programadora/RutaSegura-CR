@@ -17,8 +17,13 @@ export function handleError(error, _request, response, next) {
   if (error.type === 'entity.too.large') {
     return response.status(413).json({ codigo: 'solicitud_grande', mensaje: 'La solicitud supera el tamaño permitido.' })
   }
-  if (['SequelizeUniqueConstraintError', 'SequelizeForeignKeyConstraintError'].includes(error.name) ||
-      (error.original?.code === 'SQLITE_CONSTRAINT' && error.name === 'SequelizeDatabaseError')) {
+  const dbCode = error.original?.code || error.parent?.code
+  const dbErrno = error.original?.errno || error.parent?.errno
+  if (
+    ['SequelizeUniqueConstraintError', 'SequelizeForeignKeyConstraintError'].includes(error.name) ||
+    ['ER_DUP_ENTRY', 'ER_NO_REFERENCED_ROW_2', 'ER_ROW_IS_REFERENCED_2', 'ER_CHECK_CONSTRAINT_VIOLATED', 'ER_SIGNAL_EXCEPTION'].includes(dbCode) ||
+    [1062, 1451, 1452, 1644, 3819].includes(dbErrno)
+  ) {
     return response.status(409).json({ codigo: 'restriccion_de_datos', mensaje: 'La operacion entra en conflicto con los datos registrados.' })
   }
   console.error('Error interno en la API:', error.name)

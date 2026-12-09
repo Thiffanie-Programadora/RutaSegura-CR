@@ -293,9 +293,10 @@ async function retrieveSources({ pregunta }, _user, citations) {
   const normalize = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
   const withoutEmail = pregunta.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, ' ')
   const terms = [...new Set(normalize(withoutEmail).match(/[a-z]{4,}/g) ?? [])].slice(0, 20)
+  const today = new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10)
   const rows = await select(`SELECT f.documento_id,f.orden,f.localizador,f.contenido,d.titulo,d.version
     FROM fragmentos_rag f JOIN documentos_rag d ON d.id=f.documento_id
-    WHERE d.publicado_el<=date('now','-6 hours') ORDER BY d.id,f.orden LIMIT 1000`)
+    WHERE d.publicado_el<=$today ORDER BY d.id,f.orden LIMIT 1000`, { today })
   const ranked = rows.map(row => {
     const text = normalize(row.titulo + ' ' + row.contenido)
     return { row, matches: terms.filter(term => text.includes(term)) }
@@ -391,7 +392,7 @@ export async function runAgent(code, user, input, answer = modelAnswer) {
     await write(`INSERT INTO ejecuciones_ia(agente,solicitante_id,version_esquema,modelo,iniciado_en,duracion_ms,estado)
       VALUES ($code,$user,$version,$model,$started,$duration,$state)`,
     { code, user: user.id, version: meta.version_esquema, model, started: new Date(started).toISOString(), duration: Date.now() - started, state }, tx)
-    const [{ id }] = await select('SELECT last_insert_rowid() AS id', {}, tx)
+    const [{ id }] = await select('SELECT LAST_INSERT_ID() AS id', {}, tx)
     for (const citation of citations) {
       await write('INSERT INTO citas_ia VALUES ($id,$documento_id,$orden)',
         { id, documento_id: citation.documento_id, orden: citation.orden }, tx)

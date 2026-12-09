@@ -27,9 +27,15 @@ export async function deliverClosureMails(deliver = sendMail) {
   const rows = await select('SELECT solicitud_id AS id FROM correos_baja WHERE procesar_desde<=$now LIMIT 50', { now })
   let sent = 0
   for (const { id } of rows) {
-    const [job] = await authTransaction(tx => select(`UPDATE correos_baja SET procesar_desde=$retry
-      WHERE solicitud_id=$id AND procesar_desde<=$now AND vence_en>$now RETURNING contacto_cifrado`,
-    { id, now, retry: now + 300_000 }, tx))
+    const job = await authTransaction(async tx => {
+      const [row] = await select(`SELECT contacto_cifrado FROM correos_baja
+        WHERE solicitud_id=$id AND procesar_desde<=$now AND vence_en>$now FOR UPDATE`,
+      { id, now }, tx)
+      if (!row) return null
+      await write('UPDATE correos_baja SET procesar_desde=$retry WHERE solicitud_id=$id',
+        { id, retry: now + 300_000 }, tx)
+      return row
+    })
     if (!job) continue
     try {
       const payload = Buffer.from(job.contacto_cifrado, 'base64')
@@ -43,8 +49,8 @@ export async function deliverClosureMails(deliver = sendMail) {
     }
     await authTransaction(async tx => {
       await write('DELETE FROM correos_baja WHERE solicitud_id=$id', { id }, tx)
-      await write("UPDATE solicitudes_baja SET notificada_en=max(resuelta_en,strftime('%Y-%m-%dT%H:%M:%fZ','now')) WHERE id=$id",
-        { id }, tx)
+      await write('UPDATE solicitudes_baja SET notificada_en=GREATEST(resuelta_en,$stamp) WHERE id=$id',
+        { id, stamp: new Date().toISOString() }, tx)
     })
     sent++
   }

@@ -1,4 +1,4 @@
-﻿import { QueryTypes, Transaction } from 'sequelize'
+﻿import { QueryTypes } from 'sequelize'
 import { sequelize } from '../config/database.js'
 
 export function select(sql, bind = {}, transaction) {
@@ -10,7 +10,7 @@ export function write(sql, bind, transaction) {
 }
 
 export function authTransaction(callback) {
-  return sequelize.transaction({ type: Transaction.TYPES.IMMEDIATE }, callback)
+  return sequelize.transaction(callback)
 }
 
 export async function findAccount(correo) {
@@ -31,9 +31,9 @@ export function currentPolicies(transaction) {
     SELECT id, tipo, version, contenido, publicada_en FROM (
       SELECT id, tipo, version, contenido, publicada_en,
         row_number() OVER (PARTITION BY tipo ORDER BY publicada_en DESC, id DESC) AS posicion
-      FROM politicas WHERE publicada_en <= strftime('%Y-%m-%dT%H:%M:%fZ','now')
-    ) WHERE posicion=1 ORDER BY tipo
-  `, {}, transaction)
+      FROM politicas WHERE publicada_en <= $now
+    ) ranked WHERE posicion=1 ORDER BY tipo
+  `, { now: new Date().toISOString() }, transaction)
 }
 
 export async function activeSession({ id, jti, now }) {

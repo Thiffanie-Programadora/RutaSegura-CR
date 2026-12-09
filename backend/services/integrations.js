@@ -25,8 +25,8 @@ export async function refreshExchangeRate(fetcher = fetch) {
     const tasa = Math.round(row?.rate * 1_000_000)
     if (!date(row?.date) || row.base !== 'USD' || row.quote !== 'CRC' ||
         typeof row.rate !== 'number' || !Number.isSafeInteger(tasa) || tasa <= 0) throw new Error('Tasa inválida')
-    await write(`INSERT INTO tasas_referencia VALUES ($fecha,$tasa,$consultado)
-      ON CONFLICT(fecha) DO UPDATE SET tasa_millonimos=excluded.tasa_millonimos, consultado_en=excluded.consultado_en`, {
+    await write(`INSERT INTO tasas_referencia (fecha,tasa_millonimos,consultado_en) VALUES ($fecha,$tasa,$consultado)
+      ON DUPLICATE KEY UPDATE tasa_millonimos=VALUES(tasa_millonimos), consultado_en=VALUES(consultado_en)`, {
       fecha: row.date, tasa, consultado: new Date().toISOString(),
     })
   } catch (error) {
@@ -72,8 +72,8 @@ export async function refreshHaciendaRate(fetcher = fetch) {
     }
     await write(`INSERT INTO tipos_cambio(fecha,compra_millonimos,venta_millonimos,consultado_en)
       VALUES ($fecha,$compra,$venta,$consultado)
-      ON CONFLICT(fecha) DO UPDATE SET compra_millonimos=excluded.compra_millonimos,
-        venta_millonimos=excluded.venta_millonimos, consultado_en=excluded.consultado_en`, {
+      ON DUPLICATE KEY UPDATE compra_millonimos=VALUES(compra_millonimos),
+        venta_millonimos=VALUES(venta_millonimos), consultado_en=VALUES(consultado_en)`, {
       fecha, compra: compraM, venta: ventaM, consultado: new Date().toISOString(),
     })
   } catch (error) {

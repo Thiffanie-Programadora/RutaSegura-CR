@@ -1,10 +1,10 @@
 # RutaSegura CR
 
-Portal de transporte estudiantil para Costa Rica. La interfaz usa React y Vite. La API usa Express, Sequelize y SQLite.
+Portal de transporte estudiantil para Costa Rica. La interfaz usa React y Vite. La API usa Express, Sequelize y MySQL 8.0.
 
 ## Ejecutar en local
 
-Con Node.js 24, instala las dependencias desde la raíz del repositorio.
+Con Node.js 24 y MySQL 8.0, instala las dependencias desde la raíz del repositorio.
 
 ```powershell
 npm.cmd ci
@@ -29,11 +29,11 @@ Usa [backend/.env.example](backend/.env.example) como plantilla (el archivo `.en
 | `PORT` | Puerto HTTP del backend Express (por defecto `3001`). |
 | `NODE_ENV` | Entorno de ejecución (`development` o `production`). |
 | `ALLOWED_ORIGIN` | Orígenes CORS autorizados separados por coma (ej. `http://localhost:5173`). |
-| `DATABASE_PATH` | Ruta al archivo SQLite (por defecto `data/rutasegura.sqlite`). |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Parámetros de conexión a la base de datos relacional **MySQL 8.0** (por defecto `127.0.0.1:3306`, base `rutasegura_cr`). |
 | `JWT_SECRET` | Secreto aleatorio (mínimo 32 bytes) para firmar los tokens JWT de sesión (expiración 30 min). |
 | `CUSTODY_SECRET` | Secreto aleatorio (mínimo 32 bytes) para proteger los PIN de custodia con `HMAC-SHA256`. |
 | `N8N_API_SECRET` | Secreto aleatorio (mínimo 32 bytes) para autenticar los workflows de n8n (`WF-01` a `WF-03`). |
-| `AI_API_URL`, `AI_API_KEY`, `AI_MODEL` | Endpoint, clave y modelo compatible con Chat Completions para los 8 agentes de IA (en local: `qwen2.5-1.5b-instruct` en `127.0.0.1:8089`). |
+| `AI_API_URL`, `AI_API_KEY`, `AI_MODEL` | Endpoint, clave y modelo compatible con Chat Completions para los 9 agentes de IA (en local: `qwen2.5-1.5b-instruct` en `127.0.0.1:8089`). |
 | `AI_TIMEOUT_MS`, `AI_JSON_SCHEMA` | Tiempo máximo de espera y modo de respuesta JSON estricta para los agentes de IA. |
 | `MAIL_WEBHOOK_URL`, `MAIL_WEBHOOK_SECRET` | URL del webhook de correo en n8n (`WF-04`) y token Bearer de autorización. |
 | `MAIL_OUTBOX_KEY` | Clave de 64 caracteres hexadecimales para cifrar temporalmente el correo de confirmación de baja (`AES-256-GCM`). |
@@ -41,11 +41,10 @@ Usa [backend/.env.example](backend/.env.example) como plantilla (el archivo `.en
 
 ## Configurar el transporte y compartir ubicación
 
-1. En **Políticas y términos**, publica los dos documentos vigentes para habilitar el registro familiar.
-2. Registra las cuentas del chofer y del encargado. Asigna el rol de chofer en **Usuarios y roles**.
-3. En **Configurar transporte**, agrega la institución, el microbús, la ruta, la parada y el estudiante. Vincula al estudiante con su encargado y asigna la parada de la ruta.
-4. Desde un dispositivo con GPS en la unidad, inicia sesión como chofer. En **En ruta**, selecciona la ruta, elige **Iniciar recorrido** y pulsa **Compartir ubicación**. Autoriza el GPS y mantén la página abierta en primer plano.
-5. Desde una cuenta familiar vinculada al recorrido, abre **Mi familia**. La ubicación y los puntos trazados por el GPS se consultan cada cinco segundos. La familia pierde acceso al mapa del recorrido cuando el chofer lo finaliza.
+1. En **Usuarios y roles**, Administración crea las cuentas del chofer y del padre/madre o encargado (los estudiantes no tienen cuenta propia).
+2. En **Configurar transporte**, agrega la institución, el microbús, la ruta, la parada y el estudiante. Vincula al estudiante con su encargado y asigna la parada de la ruta (cada estudiante solo puede estar inscrito en un microbús).
+3. Desde un dispositivo con GPS en la unidad, inicia sesión como chofer. En **En ruta**, selecciona la ruta, elige **Iniciar recorrido** y pulsa **Compartir ubicación**. Autoriza el GPS y mantén la página abierta en primer plano.
+4. Desde una cuenta familiar vinculada al recorrido, abre **Mi familia**. La ubicación y los puntos trazados por el GPS se consultan cada cinco segundos. La familia pierde acceso al mapa del recorrido cuando el chofer lo finaliza.
 
 En un teléfono, el navegador requiere HTTPS para acceder al GPS. `localhost` permite probarlo en el mismo dispositivo. El mapa muestra los puntos observados y utiliza [teselas de OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) por defecto. Para configurar otro proveedor de teselas, define `VITE_MAP_TILE_URL` con su plantilla y `VITE_MAP_ATTRIBUTION` con la atribución requerida.
 

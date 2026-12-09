@@ -4,7 +4,7 @@ import { sequelize } from './config/database.js'
 import { serverPort } from './config/env.js'
 
 try {
-  initializeDatabase()
+  await initializeDatabase()
   await sequelize.authenticate()
   const server = app.listen(serverPort, '127.0.0.1', () => {
     console.log(`RutaSegura CR: http://127.0.0.1:${serverPort}/api/health`)

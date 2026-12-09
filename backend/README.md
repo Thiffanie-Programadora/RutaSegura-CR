@@ -15,23 +15,19 @@ Invoke-RestMethod http://127.0.0.1:3001/api/health
 
 La respuesta 200 indica que Sequelize pudo consultar la tabla de usuarios. Una consulta fallida devuelve 503. Para detener el servidor, pulsa Ctrl+C en la terminal donde lo iniciaste.
 
-Al arrancar, el backend abre o crea `backend/data/rutasegura.sqlite` y aplica las migraciones pendientes en una transacción. También puedes aplicarlas sin iniciar el servidor.
+Al arrancar, el backend se conecta a **MySQL 8.0** (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`), crea la base de datos si no existe (`rutasegura_cr`) y aplica automáticamente las migraciones pendientes de `database/mysql/`. También puedes aplicarlas sin iniciar el servidor:
 
 ```powershell
 npm --prefix backend run db:migrate
 ```
 
-SQLite registra la versión aplicada en `PRAGMA user_version`. Las bases que ya estaban en la versión 1 conservan sus datos. Para cambiar el esquema, agrega el siguiente archivo numerado en `database/migrations`, por ejemplo `003-cambio.sql`. El backend administra la transacción, así que omite `BEGIN` y `COMMIT` en los archivos de migración.
-
-Los modelos Sequelize se exportan desde `backend/models/index.js`. Usa las migraciones para modificar tablas, índices y disparadores. La vista `EstadoMensualidad` es de solo lectura. Para consultar un registro con clave compuesta, usa `findOne` con todas las columnas de la clave en `where`.
-
-Para cargar los datos sintéticos, ejecuta este comando antes del primer arranque en un archivo nuevo.
+El control de versiones aplicadas se registra en la tabla `schema_migrations`. Para cargar los datos sintéticos en una base MySQL nueva de pruebas:
 
 ```powershell
 npm --prefix backend run db:init -- --demo
 ```
 
-Si ya existe una base inicializada, puedes elegir otro archivo con DATABASE_PATH. Copia backend/.env.example a backend/.env para ajustar PORT o DATABASE_PATH. Las rutas relativas se resuelven desde backend/.
+Los modelos Sequelize se exportan desde `backend/models/index.js`. La vista `EstadoMensualidad` (`estado_mensualidades`) es de solo lectura calculada por MySQL. Copia `backend/.env.example` a `backend/.env` para ajustar `PORT` y las credenciales de MySQL 8.0.
 
 ## Autenticación y permisos
 

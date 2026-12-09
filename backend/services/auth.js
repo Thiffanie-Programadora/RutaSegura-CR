@@ -40,7 +40,7 @@ export async function registerGuardian({ nombre, correo, cedula, clave, consenti
         INSERT INTO usuarios(nombre,correo,cedula,clave_hash,estado)
         VALUES ($nombre,$correo,$cedula,$hash,'activo')
       `, { nombre, correo, cedula, hash }, transaction)
-      const [{ id }] = await select('SELECT last_insert_rowid() AS id', {}, transaction)
+      const [{ id }] = await select('SELECT LAST_INSERT_ID() AS id', {}, transaction)
       await write("INSERT INTO usuario_rol(usuario_id,rol) VALUES ($id,'encargado')", { id }, transaction)
       await write(`
         INSERT INTO consentimientos(usuario_id,politica_id) VALUES ($id,$privacyId),($id,$termsId)

@@ -1,4 +1,4 @@
-﻿import { Router } from 'express'
+import { Router } from 'express'
 import { currentUser, endSession, getPolicies, register, startSession } from '../controllers/auth.js'
 import { allowRoles, authenticate } from '../middlewares/auth.js'
 import { limitAuthAttempts } from '../middlewares/rate-limit.js'

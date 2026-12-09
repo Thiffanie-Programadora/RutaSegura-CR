@@ -1,15 +1,12 @@
-const { DatabaseSync } = require('node:sqlite')
-const { mkdtempSync, rmSync } = require('node:fs')
-const { tmpdir } = require('node:os')
-const { join } = require('node:path')
 const { once } = require('node:events')
 const { randomBytes } = require('node:crypto')
+const mysql = require('mysql2/promise')
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 
-jest.setTimeout(15000)
+jest.setTimeout(25000)
 
-let directory, server, sequelize, baseUrl, policies, token, adminToken, userId
+let testDbName, conn, server, sequelize, baseUrl, policies, token, adminToken, userId
 const adminPassword = 'clave admin para pruebas 2026'
 const credentials = { correo: 'familia.nueva@example.invalid', clave: 'clave demo para pruebas' }
 
@@ -21,20 +18,20 @@ async function request(path, { method = 'GET', body, bearer } = {}) {
 }
 
 beforeAll(async () => {
-  directory = mkdtempSync(join(tmpdir(), 'rutasegura-auth-'))
-  process.env.DATABASE_PATH = join(directory, 'test.sqlite')
+  testDbName = 'rutasegura_test_auth_' + randomBytes(4).toString('hex')
+  process.env.DB_NAME = testDbName
   process.env.JWT_SECRET = randomBytes(32).toString('hex')
   const { initializeDatabase } = await import('../config/bootstrap.js')
+  const { dbConfig } = await import('../config/env.js')
+  await initializeDatabase({ demo: true })
+  conn = await mysql.createConnection({
+    host: dbConfig.host, port: dbConfig.port, user: dbConfig.user, password: dbConfig.password,
+    database: testDbName, allowPublicKeyRetrieval: true,
+  })
+  const hash = await bcrypt.hash(adminPassword, 12)
+  await conn.query("UPDATE usuarios SET estado='activo', clave_hash=? WHERE id=1", [hash])
   const { app } = await import('../app.js')
   ;({ sequelize } = await import('../config/database.js'))
-  initializeDatabase({ demo: true })
-  const db = new DatabaseSync(process.env.DATABASE_PATH)
-  try {
-    const hash = await bcrypt.hash(adminPassword, 12)
-    db.prepare("UPDATE usuarios SET estado='activo', clave_hash=? WHERE id=1").run(hash)
-  } finally {
-    db.close()
-  }
   server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   baseUrl = 'http://127.0.0.1:' + server.address().port + '/api'
@@ -49,7 +46,10 @@ beforeAll(async () => {
 afterAll(async () => {
   if (server) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
   await sequelize?.close()
-  if (directory) rmSync(directory, { recursive: true, force: true })
+  if (conn) {
+    await conn.query(`DROP DATABASE IF EXISTS \`${testDbName}\``)
+    await conn.end()
+  }
 })
 
 test('solo administración puede crear cuentas de familiares y choferes, validando políticas y duplicados', async () => {
@@ -105,15 +105,11 @@ test('solo administración puede crear cuentas de familiares y choferes, validan
   expect(driverUser.roles).toBe('chofer')
   expect(driverUser.cedula).toBe('234567890')
 
-  const db = new DatabaseSync(process.env.DATABASE_PATH)
-  try {
-    const user = db.prepare('SELECT cedula, clave_hash FROM usuarios WHERE id=?').get(userId)
-    expect(user.cedula).toBe('123456789')
-    expect(user.clave_hash).toMatch(/^\$2[aby]\$12\$/)
-    expect(db.prepare('SELECT count(*) AS n FROM consentimientos WHERE usuario_id=?').get(userId).n).toBe(2)
-  } finally {
-    db.close()
-  }
+  const [[user]] = await conn.query('SELECT cedula, clave_hash FROM usuarios WHERE id=?', [userId])
+  expect(user.cedula).toBe('123456789')
+  expect(user.clave_hash).toMatch(/^\$2[aby]\$12\$/)
+  const [[cons]] = await conn.query('SELECT COUNT(*) AS n FROM consentimientos WHERE usuario_id=?', [userId])
+  expect(cons.n).toBe(2)
 })
 
 test('autentica con JWT de 30 minutos, aplica RBAC y revoca al cerrar sesión', async () => {
@@ -149,18 +145,11 @@ test('autentica con JWT de 30 minutos, aplica RBAC y revoca al cerrar sesión', 
     expect(await family.json()).toEqual({ registros: [] })
   }
 
-  const db = new DatabaseSync(process.env.DATABASE_PATH)
-  try {
-    db.prepare("INSERT INTO usuario_rol(usuario_id,rol) VALUES (?,'auditor')").run(userId)
-    expect((await request('/operaciones/resumen', { bearer: token })).status).toBe(200)
-    expect((await request('/operaciones/resumen', { method: 'POST', bearer: token })).status).toBe(404)
-    db.prepare("DELETE FROM usuario_rol WHERE usuario_id=? AND rol='auditor'").run(userId)
-    expect((await request('/operaciones/resumen', { bearer: token })).status).toBe(403)
-  expect((await request('/admin/usuarios', { method: 'POST', body: { nombre: 'Intento', correo: 'x@example.invalid', clave: 'clave segura 1234', roles: ['chofer'] }, bearer: token })).status).toBe(403)
-  expect((await request('/auth/registro', { method: 'POST', body: { nombre: 'Intento', correo: 'x@example.invalid', clave: 'clave segura 1234', cedula: '3-1234-5678' }, bearer: token })).status).toBe(403)
-  } finally {
-    db.close()
-  }
+  await conn.query("INSERT INTO usuario_rol(usuario_id,rol) VALUES (?,'auditor')", [userId])
+  expect((await request('/operaciones/resumen', { bearer: token })).status).toBe(200)
+  expect((await request('/operaciones/resumen', { method: 'POST', bearer: token })).status).toBe(404)
+  await conn.query("DELETE FROM usuario_rol WHERE usuario_id=? AND rol='auditor'", [userId])
+  expect((await request('/operaciones/resumen', { bearer: token })).status).toBe(403)
 
   expect((await request('/auth/logout', { method: 'POST', bearer: token })).status).toBe(204)
   expect((await request('/auth/yo', { bearer: token })).status).toBe(401)

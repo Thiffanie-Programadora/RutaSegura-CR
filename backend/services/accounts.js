@@ -51,7 +51,7 @@ export async function confirmPassword(id, clave) {
 
 export function listUsers() {
   return select(`SELECT u.id,u.nombre,u.correo,u.cedula,u.estado,u.creado_en,
-    (SELECT group_concat(rol, ',' ORDER BY rol) FROM usuario_rol WHERE usuario_id=u.id) AS roles
+    (SELECT GROUP_CONCAT(rol ORDER BY rol SEPARATOR ',') FROM usuario_rol WHERE usuario_id=u.id) AS roles
     FROM usuarios u ORDER BY u.id DESC LIMIT 100`)
 }
 
@@ -88,17 +88,17 @@ export async function createUserByAdmin(actor, { nombre, correo, cedula, clave, 
     await write(`INSERT INTO usuarios(nombre,correo,cedula,clave_hash,estado)
       VALUES ($nombre,$correo,$cedula,$hash,'activo')`,
     { nombre: cleanName, correo: cleanEmail, cedula: normalizedCedula, hash }, tx)
-    const [{ id }] = await select('SELECT last_insert_rowid() AS id', {}, tx)
+    const [{ id }] = await select('SELECT LAST_INSERT_ID() AS id', {}, tx)
     for (const role of roles) {
       await write('INSERT INTO usuario_rol(usuario_id,rol) VALUES ($id,$role)', { id, role }, tx)
     }
     if (privacy && terms && (!consentimiento || consentimiento.aceptado)) {
-      await write('INSERT OR IGNORE INTO consentimientos(usuario_id,politica_id) VALUES ($id,$privacyId),($id,$termsId)',
+      await write('INSERT IGNORE INTO consentimientos(usuario_id,politica_id) VALUES ($id,$privacyId),($id,$termsId)',
         { id, privacyId: privacy.id, termsId: terms.id }, tx)
     }
     await audit(actor, 'usuario_creado', 'usuarios', id, tx)
     const [created] = await select(`SELECT u.id,u.nombre,u.correo,u.cedula,u.estado,u.creado_en,
-      (SELECT group_concat(rol, ',' ORDER BY rol) FROM usuario_rol WHERE usuario_id=u.id) AS roles
+      (SELECT GROUP_CONCAT(rol ORDER BY rol SEPARATOR ',') FROM usuario_rol WHERE usuario_id=u.id) AS roles
       FROM usuarios u WHERE u.id=$id`, { id }, tx)
     return created
   })
@@ -131,7 +131,7 @@ export function updateUser(actor, id, { nombre, correo, cedula, roles }) {
       { id, nombre: cleanName, correo: cleanEmail, cedula: cleanCedula }, tx)
     await audit(actor, 'usuario_actualizado', 'usuarios', id, tx)
     const [updated] = await select(`SELECT u.id,u.nombre,u.correo,u.cedula,u.estado,u.creado_en,
-      (SELECT group_concat(rol, ',' ORDER BY rol) FROM usuario_rol WHERE usuario_id=u.id) AS roles
+      (SELECT GROUP_CONCAT(rol ORDER BY rol SEPARATOR ',') FROM usuario_rol WHERE usuario_id=u.id) AS roles
       FROM usuarios u WHERE u.id=$id`, { id }, tx)
     return updated
   })

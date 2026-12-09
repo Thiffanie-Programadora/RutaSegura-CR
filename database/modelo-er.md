@@ -1,6 +1,6 @@
 # Modelo entidad–relación de RutaSegura CR
 
-Primera etapa para FWD Costa Rica. El esquema usa SQLite con tablas STRICT, claves foráneas y escrituras transaccionales. Cada operador SaaS tiene su propio archivo de base de datos. El backend deberá resolver ese archivo a partir de una identidad de operador verificada y mantener las conexiones, copias y tareas programadas dentro del mismo ámbito. Los identificadores son locales al operador. El catálogo de operadores y el aprovisionamiento pertenecen a la capa SaaS.
+Proyecto Full Stack para FWD Costa Rica. El esquema utiliza **MySQL 8.0** (motor `InnoDB`, `utf8mb4_unicode_ci`) con claves foráneas, restricciones `CHECK`, columnas virtuales para índices únicos condicionales, vista `estado_mensualidades` y disparadores transaccionales definidos en [database/mysql/001-schema.sql](mysql/001-schema.sql) y [database/mysql/002-triggers.sql](mysql/002-triggers.sql). Cada transportista cuenta con su propia instancia lógica (`rutasegura_cr`).
 
 ## Flota, servicio diario y finanzas
 

@@ -4,11 +4,11 @@ const adminQueries = {
   flota: `SELECT m.id, m.placa, m.capacidad_max, m.chofer_id, u.nombre AS chofer FROM microbuses m
     JOIN usuarios u ON u.id=m.chofer_id ORDER BY m.placa LIMIT 100`,
   rutas: `SELECT r.id, r.codigo, r.nombre, r.jornada, r.microbus_id, m.placa,
-    (SELECT group_concat(p.nombre, ' · ' ORDER BY p.orden) FROM paradas p WHERE p.ruta_id=r.id) AS paradas
+    (SELECT GROUP_CONCAT(p.nombre ORDER BY p.orden SEPARATOR ' · ') FROM paradas p WHERE p.ruta_id=r.id) AS paradas
     FROM rutas r JOIN microbuses m ON r.microbus_id=m.id ORDER BY r.nombre LIMIT 100`,
   estudiantes: `SELECT e.id, e.nombre, e.encargado_id, e.institucion_id, i.nombre AS institucion,
     u.nombre AS encargado, u.correo AS encargado_correo,
-    (SELECT group_concat(m.placa || ' (' || r.nombre || ')', ' · ')
+    (SELECT GROUP_CONCAT(CONCAT(m.placa, ' (', r.nombre, ')') SEPARATOR ' · ')
       FROM asignaciones a JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
       WHERE a.estudiante_id=e.id) AS transporte
     FROM estudiantes e JOIN instituciones i ON i.id=e.institucion_id JOIN usuarios u ON u.id=e.encargado_id
@@ -54,7 +54,7 @@ export function auditCounts() {
 export async function adminOverview() {
   const [choferes, padres, asignaciones, recorridos, abordajes, ausencias, notificaciones] = await Promise.all([
     select(`SELECT u.id, u.nombre, u.correo, u.cedula, u.estado,
-      (SELECT group_concat(m.placa, ', ' ORDER BY m.placa) FROM microbuses m WHERE m.chofer_id=u.id) AS microbuses,
+      (SELECT GROUP_CONCAT(m.placa ORDER BY m.placa SEPARATOR ', ') FROM microbuses m WHERE m.chofer_id=u.id) AS microbuses,
       (SELECT count(*) FROM rutas r JOIN microbuses m ON m.id=r.microbus_id WHERE m.chofer_id=u.id) AS rutas_total,
       (SELECT count(*) FROM recorridos c WHERE c.operador_id=u.id AND c.inicio_en IS NOT NULL AND c.cierre_en IS NULL) AS recorridos_activos,
       (SELECT count(*) FROM recorridos c WHERE c.operador_id=u.id) AS recorridos_total
@@ -62,7 +62,7 @@ export async function adminOverview() {
       JOIN usuario_rol ur ON ur.usuario_id=u.id AND ur.rol='chofer'
       ORDER BY u.estado ASC, u.nombre ASC LIMIT 100`),
     select(`SELECT u.id, u.nombre, u.correo, u.cedula, u.estado,
-      (SELECT group_concat(e.nombre, ', ' ORDER BY e.nombre) FROM estudiantes e
+      (SELECT GROUP_CONCAT(e.nombre ORDER BY e.nombre SEPARATOR ', ') FROM estudiantes e
         WHERE e.encargado_id=u.id AND e.anonimizado_en IS NULL) AS estudiantes,
       (SELECT count(*) FROM estudiantes e WHERE e.encargado_id=u.id AND e.anonimizado_en IS NULL) AS estudiantes_total,
       (SELECT count(*) FROM estado_mensualidades m WHERE m.responsable_id=u.id AND m.estado<>'pagado') AS pagos_pendientes,

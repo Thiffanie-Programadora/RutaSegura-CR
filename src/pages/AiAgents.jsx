@@ -29,7 +29,7 @@ const agentMeta = {
   cobro_amable: { Icon: CreditCard, badge: 'Finanzas', description: 'Prepara recordatorios respetuosos de mensualidades en colones sin exponer identidades.' },
   normativa_rag: { Icon: BookOpen, badge: 'RAG con citas', description: 'Responde preguntas usando únicamente documentos oficiales publicados y cita cada fuente.' },
   analista_flota: { Icon: Activity, badge: 'Analítica', description: 'Resume conteos agregados de unidades, rutas, asignaciones y recorridos abiertos.' },
-  asistente_padre: { Icon: House, badge: 'Portal familiar', description: 'Orienta sobre tus secciones familiares y adjunta tu conteo personal desde SQLite.' },
+  asistente_padre: { Icon: House, badge: 'Portal familiar', description: 'Orienta sobre tus secciones familiares y adjunta tu conteo personal desde MySQL.' },
   auditor_privacidad: { Icon: ShieldCheck, badge: 'Ley N.º 8968', description: 'Propone verificaciones internas de consentimiento, supresión y retención de datos.' },
 }
 
@@ -210,7 +210,7 @@ function AgentRunner({ agent, token, onExecuted }) {
           </div>
         ) : (
           <p className="subtle">
-            Este agente consulta automáticamente los conteos agregados actuales de tu flota en SQLite.
+            Este agente consulta automáticamente los conteos agregados actuales de tu flota en MySQL.
           </p>
         )}
 

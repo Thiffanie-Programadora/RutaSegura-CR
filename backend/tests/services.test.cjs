@@ -1,16 +1,20 @@
-const { mkdtempSync, rmSync } = require('node:fs')
-const { tmpdir } = require('node:os')
-const { join } = require('node:path')
+const { randomBytes } = require('node:crypto')
+const mysql = require('mysql2/promise')
 
-jest.setTimeout(20000)
+jest.setTimeout(25000)
 
-let dir, sequelize, integrations, agents, administration
+let testDbName, conn, sequelize, integrations, agents, administration
 
 beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'ruta-services-'))
-  process.env.DATABASE_PATH = join(dir, 'test.sqlite')
+  testDbName = 'rutasegura_test_svc_' + randomBytes(4).toString('hex')
+  process.env.DB_NAME = testDbName
   const { initializeDatabase } = await import('../config/bootstrap.js')
-  initializeDatabase({ demo: true })
+  const { dbConfig } = await import('../config/env.js')
+  await initializeDatabase({ demo: true })
+  conn = await mysql.createConnection({
+    host: dbConfig.host, port: dbConfig.port, user: dbConfig.user, password: dbConfig.password,
+    database: testDbName, allowPublicKeyRetrieval: true,
+  })
   ;({ sequelize } = await import('../config/database.js'))
   integrations = await import('../services/integrations.js')
   agents = await import('../services/agents.js')
@@ -19,7 +23,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await sequelize?.close()
-  if (dir) rmSync(dir, { recursive: true, force: true })
+  if (conn) {
+    await conn.query(`DROP DATABASE IF EXISTS \`${testDbName}\``)
+    await conn.end()
+  }
 })
 
 test('sanitizeNote elimina correos electrónicos y cédulas antes de enviar contexto a la IA', () => {
