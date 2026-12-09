@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Activity, BusFront, CalendarDays, FileCheck2, Route, ShieldCheck, Users } from 'lucide-react'
+import { ExpiryAgentPanel } from '../../components/ExpiryAgentPanel'
 import { OperationalCharts } from '../../components/OperationalCharts'
 import { Metrics, Notice, Panel, Status, Table } from '../../components/ui'
 import { api } from '../../services/api'
@@ -121,12 +122,20 @@ export function AdminDashboard({ token }) {
       api('/operaciones/resumen', { token, signal: controller.signal }),
       api('/operaciones/admin/estadisticas', { token, signal: controller.signal }),
       api('/operaciones/admin/reportes-24h', { token, signal: controller.signal }),
+      api('/operaciones/admin/vencimientos-auto', { token, signal: controller.signal }),
       api('/auditoria/solicitudes', { token, signal: controller.signal }),
       api('/auditoria/bitacora', { token, signal: controller.signal }),
     ])
-      .then(([summary, analytics, reportes, solicitudes, bitacora]) => {
+      .then(([summary, analytics, reportes, vencimientos, solicitudes, bitacora]) => {
         if (controller.signal.aborted) return
-        setData({ resumen: summary.resumen, estadisticas: analytics.estadisticas, reportes, solicitudes, bitacora })
+        setData({
+          resumen: summary.resumen,
+          estadisticas: analytics.estadisticas,
+          reportes,
+          vencimientos: vencimientos.reporte,
+          solicitudes,
+          bitacora,
+        })
         setError('')
       })
       .catch(failure => { if (failure.name !== 'AbortError') setError(failure.message) })
@@ -217,8 +226,9 @@ export function AdminDashboard({ token }) {
             stats={data.estadisticas}
             reports={data.reportes}
             token={token}
-            onRefresh={() => reload(v => v + 1)}
           />
+
+          <ExpiryAgentPanel report={data.vencimientos} />
 
           <Panel title="Accesos directos de supervisión y control exclusivo">
             <p className="subtle">

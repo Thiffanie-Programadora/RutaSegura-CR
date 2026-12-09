@@ -44,6 +44,7 @@ const methodNames = {
 const billingMeta = {
   pagado: { label: 'Pagadas', color: BRAND.emerald },
   pendiente: { label: 'Pendientes', color: BRAND.gold },
+  moroso: { label: 'Vencidas', color: BRAND.red },
   vencido: { label: 'Vencidas', color: BRAND.red },
 }
 
@@ -191,8 +192,8 @@ export function OperationalCharts({ stats, reports, token }) {
   }))
   const totalBoardings = boardingMethodsData.reduce((sum, item) => sum + item.value, 0)
 
-  const billingData = ['pagado', 'pendiente', 'vencido'].map(key => {
-    const found = (stats.mensualidades ?? []).find(item => item.estado === key)
+  const billingData = ['pagado', 'pendiente', 'moroso'].map(key => {
+    const found = (stats.mensualidades ?? []).find(item => item.estado === key || (key === 'moroso' && item.estado === 'vencido'))
     return {
       estado: key,
       name: billingMeta[key].label,

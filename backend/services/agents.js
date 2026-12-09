@@ -111,6 +111,14 @@ const agents = {
     task: 'Eres el Agente Generador de Reportes Operativos cada 24 horas de RutaSegura CR. Redacta un reporte ejecutivo conciso en español a partir de los indicadores agregados de las 4 gráficas (actividad diaria, ocupación de flota, seguridad biométrica y cobro/usuarios) e incluye una recomendación práctica. No inventes cifras ni incluyas datos personales.',
     context: buildReport24hContext,
   },
+  vigilante_vencimientos: {
+    fields: {
+      dias: quantity(integer(1, 30)),
+      nota: note,
+    },
+    task: 'Eres el Agente Automático de Vencimientos de RutaSegura CR. A partir de los conteos agregados de mensualidades por vencer y vencidas (en colones), redacta una alerta ejecutiva breve en español con la acción prioritaria de seguimiento para Administración. No inventes nombres ni correos ni cifras fuera del contexto.',
+    context: buildExpiryAgentContext,
+  },
 }
 
 const normalizeSearch = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -497,6 +505,80 @@ export async function runReport24hAgent(actorId, sections, answer = modelAnswer)
       por_grafica: diagnostics.por_grafica,
       recomendaciones: diagnostics.recomendaciones,
     },
+  }
+}
+
+async function buildExpiryAgentContext({ dias = 7, nota } = {}) {
+  const rows = await select(`SELECT m.estado, m.monto_centimos,
+    DATEDIFF(STR_TO_DATE(m.vence_el, '%Y-%m-%d'), DATE(UTC_TIMESTAMP() - INTERVAL 6 HOUR)) AS dias_restantes
+    FROM estado_mensualidades m
+    WHERE m.estado <> 'pagado'
+      AND DATEDIFF(STR_TO_DATE(m.vence_el, '%Y-%m-%d'), DATE(UTC_TIMESTAMP() - INTERVAL 6 HOUR)) <= $dias`, { dias })
+  const vencidas = rows.filter(r => Number(r.dias_restantes) < 0)
+  const venceHoy = rows.filter(r => Number(r.dias_restantes) === 0)
+  const porVencer = rows.filter(r => Number(r.dias_restantes) > 0)
+  const montoColones = Math.round(rows.reduce((sum, r) => sum + Number(r.monto_centimos || 0), 0) / 100)
+  return {
+    ventana_dias: dias,
+    total_en_alerta: rows.length,
+    vencidas: vencidas.length,
+    vencen_hoy: venceHoy.length,
+    por_vencer: porVencer.length,
+    monto_riesgo_colones: montoColones,
+    ...(sanitizeNote(nota) && { nota: sanitizeNote(nota) }),
+  }
+}
+
+export async function runExpiryAgentSummary(statsPayload, answer = modelAnswer) {
+  const started = Date.now()
+  const formatCRC = v => `₡${Number(v || 0).toLocaleString('es-CR')}`
+  const { ventana_dias, total_en_alerta, vencidas, vencen_hoy, por_vencer, monto_riesgo_colones } = statsPayload
+
+  let fallback
+  if (total_en_alerta === 0) {
+    fallback = `Sin alertas de vencimiento: no existen mensualidades vencidas ni por vencer en los próximos ${ventana_dias} días.`
+  } else {
+    const partes = []
+    if (vencidas > 0) partes.push(`${vencidas} vencida(s)`)
+    if (vencen_hoy > 0) partes.push(`${vencen_hoy} que vence(n) hoy`)
+    if (por_vencer > 0) partes.push(`${por_vencer} por vencer en los próximos ${ventana_dias} días`)
+    fallback = `Alerta automática de cobranza: se detectaron ${total_en_alerta} mensualidad(es) en riesgo (${partes.join(', ')}) por un total de ${formatCRC(monto_riesgo_colones)}. Prioriza el envío de recordatorio a los encargados antes del vencimiento.`
+  }
+
+  let resumenIa = fallback
+  let state = 'ok'
+  let model = process.env.AI_MODEL ?? null
+  try {
+    const aiRes = await answer(agents.vigilante_vencimientos.task, statsPayload)
+    if (aiRes?.respuesta) resumenIa = aiRes.respuesta
+  } catch {
+    state = 'degradado'
+    model = 'motor-analitico-local'
+  }
+
+  const duration = Date.now() - started
+  const ejecucionId = await authTransaction(async tx => {
+    const [agentRow] = await select("SELECT version_esquema FROM agentes_ia WHERE codigo='vigilante_vencimientos' LIMIT 1", {}, tx)
+    if (!agentRow) return null
+    await write(`INSERT INTO ejecuciones_ia(agente,solicitante_id,version_esquema,modelo,iniciado_en,duracion_ms,estado,salida_anonimizada)
+      VALUES ('vigilante_vencimientos',NULL,$version,$model,$started,$duration,$state,$salida)`,
+    {
+      version: agentRow.version_esquema,
+      model,
+      started: new Date(started).toISOString(),
+      duration,
+      state,
+      salida: resumenIa.slice(0, 1200),
+    }, tx)
+    const [{ id }] = await select('SELECT LAST_INSERT_ID() AS id', {}, tx)
+    return Number(id)
+  })
+
+  return {
+    ejecucionId,
+    resumen_ia: resumenIa,
+    modelo: model || 'motor-analitico-local',
+    estado_ia: state,
   }
 }
 

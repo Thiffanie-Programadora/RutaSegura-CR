@@ -5,6 +5,7 @@ import {
   getAdminAnalytics,
   getAdminOverview,
   getAuditCounts,
+  getAutomaticExpiryAlerts,
   getFamilyAbsences,
   getFamilyAssignments,
   getFamilyPayments,
@@ -22,6 +23,7 @@ operationsRouter.get('/resumen', allowRoles('admin', 'auditor'), operationsSumma
 operationsRouter.get('/admin/panorama', allowRoles('admin'), getAdminOverview)
 operationsRouter.get('/admin/estadisticas', allowRoles('admin', 'auditor'), getAdminAnalytics)
 operationsRouter.get('/admin/reportes-24h', allowRoles('admin', 'auditor'), getOperationalReports)
+operationsRouter.get('/admin/vencimientos-auto', allowRoles('admin', 'auditor'), getAutomaticExpiryAlerts)
 operationsRouter.post('/admin/reportes-24h', allowRoles('admin'), createOperationalReport)
 operationsRouter.get('/admin/reportes-24h/:id/csv', allowRoles('admin', 'auditor'), downloadOperationalReportCsv)
 for (const module of ['flota', 'rutas', 'estudiantes', 'pagos', 'integraciones']) {

@@ -24,6 +24,7 @@ const operationalCodes = new Set(['ruta_optima', 'aviso_familia', 'incidente_gua
 const agentMeta = {
   consultor_admin: { Icon: Lock, badge: 'Solo Administración', description: 'Consultor interno exclusivo para preguntar por choferes, padres de familia, estudiantes, recorridos, ausencias y pagos en vivo.' },
   reporte_24h: { Icon: Activity, badge: 'Reportes cada 24 h', description: 'Genera automáticamente cada 24 horas el reporte ejecutivo de las 4 gráficas del Panel operativo (actividad, flota, biometría y cobro).' },
+  vigilante_vencimientos: { Icon: AlertTriangle, badge: 'Cobranza automática', description: 'Detecta automáticamente mensualidades vencidas o por vencer y genera el reporte sin pedirlo en el Panel operativo.' },
   ruta_optima: { Icon: Route, badge: 'Logística', description: 'Sugiere priorización de paradas y cupos disponibles sin exponer datos de estudiantes.' },
   aviso_familia: { Icon: MessageSquareText, badge: 'Comunicación', description: 'Redacta borradores breves y cordiales para notificar eventos en ruta a las familias.' },
   incidente_guard: { Icon: AlertTriangle, badge: 'Seguridad vial', description: 'Genera pasos de comunicación y registro ante imprevistos siguiendo el protocolo humano.' },
@@ -49,6 +50,7 @@ const fieldLabels = {
   proceso: { label: 'Proceso de privacidad a revisar' },
   ambito: { label: 'Área interna a consultar' },
   seccion: { label: 'Gráfica o reporte 24 h a analizar' },
+  dias: { label: 'Ventana de días hacia adelante', min: 1, max: 30, placeholder: 'Ej. 7' },
   consulta: { label: 'Pregunta interna para Administración', placeholder: 'Ej. ¿Qué choferes tienen recorridos activos, qué familias tienen pagos pendientes o en qué microbús viaja Sofía?' },
 }
 
@@ -99,6 +101,8 @@ function defaultValuesFor(agent) {
       values[name] = '10'
     } else if (name === 'montoCentimos') {
       values[name] = '35000'
+    } else if (name === 'dias') {
+      values[name] = '7'
     } else {
       values[name] = ''
     }

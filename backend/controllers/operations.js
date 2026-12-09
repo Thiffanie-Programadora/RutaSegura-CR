@@ -1,7 +1,7 @@
 import { sequelize } from '../config/database.js'
 import { HttpError } from '../middlewares/errors.js'
 import { adminAnalytics, adminList, adminOverview, auditCounts, familyAbsences, familyAssignments, familyPayments, familyStudents } from '../models/operations.js'
-import { buildOperationalReportCsv, generateOperationalReport, listOperationalReports } from '../services/reports.js'
+import { buildOperationalReportCsv, generateOperationalReport, getAutomaticExpiryReport, listOperationalReports } from '../services/reports.js'
 
 export async function operationsSummary(_request, response) {
   const [[summary]] = await sequelize.query(`
@@ -26,6 +26,10 @@ export async function getAdminAnalytics(_request, response) {
 
 export async function getOperationalReports(_request, response) {
   response.json(await listOperationalReports(30))
+}
+
+export async function getAutomaticExpiryAlerts(_request, response) {
+  response.json({ reporte: await getAutomaticExpiryReport(7) })
 }
 
 export async function createOperationalReport(request, response) {

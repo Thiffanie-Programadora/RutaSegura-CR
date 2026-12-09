@@ -2,7 +2,7 @@ import { HttpError } from '../middlewares/errors.js'
 import { authTransaction, select, write } from '../models/auth.js'
 import { adminAnalytics } from '../models/operations.js'
 import { audit } from './accounts.js'
-import { runReport24hAgent } from './agents.js'
+import { runExpiryAgentSummary, runReport24hAgent } from './agents.js'
 
 export const REPORT_INTERVAL_HOURS = 24
 const REPORT_INTERVAL_MS = REPORT_INTERVAL_HOURS * 60 * 60 * 1000
@@ -246,11 +246,144 @@ export async function buildOperationalReportCsv(reportId, seccion = 'general') {
   }
 }
 
+async function queryUpcomingBillings(ventanaDias = 7) {
+  const rows = await select(`SELECT m.id, m.estudiante_id, m.responsable_id,
+    e.nombre AS estudiante, u.nombre AS responsable, u.correo,
+    m.periodo, m.vence_el, m.monto_centimos, m.estado,
+    DATEDIFF(STR_TO_DATE(m.vence_el, '%Y-%m-%d'), DATE(UTC_TIMESTAMP() - INTERVAL 6 HOUR)) AS dias_restantes
+    FROM estado_mensualidades m
+    JOIN estudiantes e ON e.id = m.estudiante_id
+    JOIN usuarios u ON u.id = m.responsable_id
+    WHERE m.estado <> 'pagado'
+      AND e.anonimizado_en IS NULL
+      AND DATEDIFF(STR_TO_DATE(m.vence_el, '%Y-%m-%d'), DATE(UTC_TIMESTAMP() - INTERVAL 6 HOUR)) <= $dias
+    ORDER BY m.vence_el ASC, m.id ASC
+    LIMIT 100`, { dias: ventanaDias })
+
+  return rows.map(r => {
+    const diasRestantes = Number(r.dias_restantes)
+    const urgencia = diasRestantes < 0 ? 'vencida' : diasRestantes === 0 ? 'hoy' : 'por_vencer'
+    return {
+      id: Number(r.id),
+      estudiante_id: Number(r.estudiante_id),
+      estudiante: r.estudiante,
+      responsable: r.responsable,
+      correo: r.correo,
+      periodo: r.periodo,
+      vence_el: r.vence_el,
+      monto_colones: Math.round(Number(r.monto_centimos || 0) / 100),
+      estado: r.estado,
+      dias_restantes: diasRestantes,
+      urgencia,
+    }
+  })
+}
+
+function hydrateExpiryReport(row, liveItems = null) {
+  if (!row) return null
+  const detalle = liveItems ?? parseJson(row.detalle, [])
+  return {
+    id: Number(row.id),
+    fecha_corte: row.fecha_corte,
+    ventana_dias: Number(row.ventana_dias || 7),
+    generado_en: row.generado_en,
+    ejecucion_ia_id: row.ejecucion_ia_id ? Number(row.ejecucion_ia_id) : null,
+    agente: 'vigilante_vencimientos',
+    agente_nombre: 'Agente Automático de Vencimientos',
+    modelo: row.modelo || 'motor-analitico-local',
+    estado_ia: row.estado_ia || 'ok',
+    resumen_ia: row.resumen_ia,
+    total_por_vencer: Number(row.total_por_vencer || 0),
+    total_vencidas: Number(row.total_vencidas || 0),
+    monto_riesgo_colones: Number(row.monto_riesgo_colones || 0),
+    mensualidades: detalle,
+  }
+}
+
+export async function generateAutomaticExpiryReport(ventanaDias = 7) {
+  const dias = Math.max(1, Math.min(30, Number(ventanaDias) || 7))
+  const items = await queryUpcomingBillings(dias)
+  const vencidas = items.filter(i => i.urgencia === 'vencida').length
+  const vencenHoy = items.filter(i => i.urgencia === 'hoy').length
+  const porVencer = items.filter(i => i.urgencia === 'por_vencer').length + vencenHoy
+  const montoRiesgo = items.reduce((sum, i) => sum + i.monto_colones, 0)
+
+  const ai = await runExpiryAgentSummary({
+    ventana_dias: dias,
+    total_en_alerta: items.length,
+    vencidas,
+    vencen_hoy: vencenHoy,
+    por_vencer: items.filter(i => i.urgencia === 'por_vencer').length,
+    monto_riesgo_colones: montoRiesgo,
+  })
+
+  const fechaCorte = dateCR()
+  const stamp = nowIso()
+
+  return authTransaction(async tx => {
+    await write(`INSERT INTO reportes_vencimientos
+      (fecha_corte, ventana_dias, generado_en, ejecucion_ia_id, resumen_ia, modelo, estado_ia,
+       total_por_vencer, total_vencidas, monto_riesgo_colones, detalle)
+      VALUES ($fechaCorte, $dias, $stamp, $ejecucionId, $resumenIa, $modelo, $estadoIa,
+       $porVencer, $vencidas, $montoRiesgo, $detalle)
+      ON DUPLICATE KEY UPDATE
+        ventana_dias=VALUES(ventana_dias),
+        generado_en=VALUES(generado_en),
+        ejecucion_ia_id=VALUES(ejecucion_ia_id),
+        resumen_ia=VALUES(resumen_ia),
+        modelo=VALUES(modelo),
+        estado_ia=VALUES(estado_ia),
+        total_por_vencer=VALUES(total_por_vencer),
+        total_vencidas=VALUES(total_vencidas),
+        monto_riesgo_colones=VALUES(monto_riesgo_colones),
+        detalle=VALUES(detalle)`,
+    {
+      fechaCorte,
+      dias,
+      stamp,
+      ejecucionId: ai.ejecucionId,
+      resumenIa: ai.resumen_ia,
+      modelo: ai.modelo,
+      estadoIa: ai.estado_ia,
+      porVencer,
+      vencidas,
+      montoRiesgo,
+      detalle: JSON.stringify(items),
+    }, tx)
+
+    const [saved] = await select('SELECT * FROM reportes_vencimientos WHERE fecha_corte=$fechaCorte LIMIT 1', { fechaCorte }, tx)
+    await audit(null, 'reporte_vencimientos_auto', 'reportes_vencimientos', String(saved?.id ?? fechaCorte), tx)
+    return hydrateExpiryReport(saved, items)
+  })
+}
+
+export async function getAutomaticExpiryReport(ventanaDias = 7) {
+  const dias = Math.max(1, Math.min(30, Number(ventanaDias) || 7))
+  const liveItems = await queryUpcomingBillings(dias)
+  const [latest] = await select('SELECT * FROM reportes_vencimientos ORDER BY fecha_corte DESC, id DESC LIMIT 1')
+  const today = dateCR()
+  const liveVencidas = liveItems.filter(i => i.urgencia === 'vencida').length
+  const livePorVencer = liveItems.length - liveVencidas
+  const liveMonto = liveItems.reduce((sum, i) => sum + i.monto_colones, 0)
+
+  const stale = !latest
+    || latest.fecha_corte < today
+    || Number(latest.total_vencidas) !== liveVencidas
+    || Number(latest.total_por_vencer) !== livePorVencer
+    || Number(latest.monto_riesgo_colones) !== liveMonto
+
+  if (stale) {
+    return generateAutomaticExpiryReport(dias)
+  }
+  return hydrateExpiryReport(latest, liveItems)
+}
+
 let schedulerTimer = null
 
 export async function start24hReportScheduler() {
   try {
     await ensureScheduled24hReport()
+    await getAutomaticExpiryReport(7)
   } catch (error) {
     console.error('No se pudo inicializar el corte de reporte 24h:', error.message)
   }
@@ -258,6 +391,9 @@ export async function start24hReportScheduler() {
   schedulerTimer = setInterval(() => {
     ensureScheduled24hReport().catch(error => {
       console.error('Error en generación automática de reporte 24h:', error.message)
+    })
+    getAutomaticExpiryReport(7).catch(error => {
+      console.error('Error en agente automático de vencimientos:', error.message)
     })
   }, CHECK_INTERVAL_MS)
   schedulerTimer.unref?.()

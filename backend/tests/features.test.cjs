@@ -149,7 +149,7 @@ test('abordaje, ausencias, custodia y workflow de avisos respetan pertenencia e 
   expect((await call(nextTrip + '/cierre', 'POST', {}, tokens[2])).status).toBe(204)
 })
 
-test('los diez agentes registran ejecuciones, el consultor interno es solo admin y el RAG cita fuentes sin transferir PII', async () => {
+test('los once agentes registran ejecuciones, el consultor interno es solo admin y el RAG cita fuentes sin transferir PII', async () => {
   const inputs = {
     ruta_optima: { pasajeros: 12, capacidad: 20, paradas: 6 },
     aviso_familia: { evento: 'retraso', minutos: 5 },
@@ -161,6 +161,7 @@ test('los diez agentes registran ejecuciones, el consultor interno es solo admin
     auditor_privacidad: { proceso: 'supresion' },
     consultor_admin: { ambito: 'todo', consulta: '¿Cómo están los choferes, pagos pendientes y familias? No filtrar correo@ejemplo.com' },
     reporte_24h: { seccion: 'general', nota: 'Corte diario sin correo@ejemplo.com' },
+    vigilante_vencimientos: { dias: 7, nota: 'Revisar sin correo@ejemplo.com' },
   }
   const provider = jest.fn(async () => ({ respuesta: 'Resultado simulado' }))
   for (const [code, input] of Object.entries(inputs)) {
@@ -178,7 +179,7 @@ test('los diez agentes registran ejecuciones, el consultor interno es solo admin
   expect(JSON.stringify(provider.mock.calls)).not.toContain('correo@ejemplo.com')
   expect(JSON.stringify(provider.mock.calls)).not.toContain('@example.invalid')
   const [[iaCount]] = await conn.query("SELECT COUNT(*) AS n FROM ejecuciones_ia WHERE estado='ok'")
-  expect(iaCount.n).toBe(10)
+  expect(iaCount.n).toBe(11)
   // Solo admin puede listar o ejecutar consultor_admin
   expect((await call('/ia', 'GET', undefined, tokens[1])).value.some(a => a.codigo === 'consultor_admin')).toBe(true)
   expect((await call('/ia', 'GET', undefined, tokens[2])).value.some(a => a.codigo === 'consultor_admin')).toBe(false)
