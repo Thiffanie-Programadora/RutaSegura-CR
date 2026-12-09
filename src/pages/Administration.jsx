@@ -367,7 +367,7 @@ export function PolicyAdministration({ token }) {
     </Panel>
     <Panel title="Documentos vigentes">
       {loadError ? <Notice error>{loadError}</Notice> : !policies ? <Notice>Cargando documentos…</Notice> :
-        policies.length ? <PolicyList policies={policies} /> : <p className="subtle">Todavía no hay documentos publicados.</p>}
+        policies.length ? <PolicyList policies={policies} defaultOpen /> : <p className="subtle">Todavía no hay documentos publicados.</p>}
     </Panel>
   </>
 }

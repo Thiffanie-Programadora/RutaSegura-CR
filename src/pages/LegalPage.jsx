@@ -1,5 +1,6 @@
 import { ArrowLeft, FileText, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { PolicyDocument } from '../components/PolicyList'
 import { Brand, Notice, Panel, Status } from '../components/ui'
 import { usePolicies } from '../hooks/usePolicies'
 
@@ -42,9 +43,7 @@ export function LegalPage({ type }) {
                   <span className="subtle">Referencia normativa: Ley N.º 8968 de Costa Rica</span>
                 </div>
                 <div className="legal-body">
-                  {current.contenido.split('\n').map((line, index) => (
-                    line.trim() ? <p key={index}>{line}</p> : <br key={index} />
-                  ))}
+                  <PolicyDocument content={current.contenido} />
                 </div>
               </div>
             )}
@@ -58,8 +57,8 @@ export function LegalPage({ type }) {
                 <Link className="button button-primary" to="/cuenta/gobernanza">
                   Gestionar mi privacidad y baja
                 </Link>
-                <Link className="button button-light" to="/registro">
-                  Ir al registro familiar
+                <Link className="button button-light" to="/login">
+                  Iniciar sesión
                 </Link>
               </div>
             </div>
