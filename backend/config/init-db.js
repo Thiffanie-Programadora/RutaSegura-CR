@@ -1,4 +1,4 @@
-﻿import { initializeDatabase } from './bootstrap.js'
+import { initializeDatabase } from './bootstrap.js'
 import { dbConfig } from './env.js'
 
 try {

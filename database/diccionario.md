@@ -2,7 +2,7 @@
 
 Los instantes de texto (`VARCHAR(30)`) se escriben en ISO 8601 UTC con milisegundos y sufijo Z. Los instantes numéricos (`BIGINT`) de sesiones, recuperaciones y PIN se guardan en segundos Unix (y milisegundos en `correos_baja`). Las fechas sin hora (`CHAR(10)`) usan AAAA-MM-DD en Costa Rica. Los intervalos de integración se miden en milisegundos.
 
-PK indica clave primaria. FK indica clave foránea y UQ indica unicidad. La numeración de PK y FK distingue componentes de una clave compuesta. El esquema oficial en **MySQL 8.0** (`InnoDB`, `utf8mb4_unicode_ci`), restricciones `CHECK`, columnas virtuales y disparadores se especifican en [001-schema.sql](mysql/001-schema.sql), [002-triggers.sql](mysql/002-triggers.sql) y [003-datos-iniciales.sql](mysql/003-datos-iniciales.sql).
+PK indica clave primaria. FK indica clave foránea y UQ indica unicidad. La numeración de PK y FK distingue componentes de una clave compuesta. El esquema oficial en **MySQL 8.0** (`InnoDB`, `utf8mb4_unicode_ci`), restricciones `CHECK`, columnas virtuales y disparadores se especifican en [001-schema.sql](migrations/001-schema.sql), [002-triggers.sql](migrations/002-triggers.sql) y [003-datos-iniciales.sql](migrations/003-datos-iniciales.sql).
 
 ## usuarios
 

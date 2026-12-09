@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { LogOut, Menu, X } from 'lucide-react'
-import { LiveScreen } from '../pages/LiveScreen'
+import { LiveScreen } from '../pages/shared/LiveScreen'
 import { pages, roles } from '../routes/portal-config'
 import { Brand, Status } from '../components/ui'
 

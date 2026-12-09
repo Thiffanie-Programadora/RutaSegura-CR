@@ -15,7 +15,7 @@ Invoke-RestMethod http://127.0.0.1:3001/api/health
 
 La respuesta 200 indica que Sequelize pudo consultar la tabla de usuarios. Una consulta fallida devuelve 503. Para detener el servidor, pulsa Ctrl+C en la terminal donde lo iniciaste.
 
-Al arrancar, el backend se conecta a **MySQL 8.0** (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`), crea la base de datos si no existe (`rutasegura_cr`) y aplica automáticamente las migraciones pendientes de `database/mysql/`. También puedes aplicarlas sin iniciar el servidor:
+Al arrancar, el backend se conecta a **MySQL 8.0** (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`), crea la base de datos si no existe (`rutasegura_cr`) y aplica automáticamente las migraciones pendientes de `database/migrations/`. También puedes aplicarlas sin iniciar el servidor:
 
 ```powershell
 npm --prefix backend run db:migrate

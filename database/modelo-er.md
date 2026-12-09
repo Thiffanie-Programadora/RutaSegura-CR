@@ -1,6 +1,6 @@
 # Modelo entidad–relación de RutaSegura CR
 
-Proyecto Full Stack para FWD Costa Rica. El esquema utiliza **MySQL 8.0** (motor `InnoDB`, `utf8mb4_unicode_ci`) con claves foráneas, restricciones `CHECK`, columnas virtuales para índices únicos condicionales, vista `estado_mensualidades` y disparadores transaccionales definidos en [database/mysql/001-schema.sql](mysql/001-schema.sql) y [database/mysql/002-triggers.sql](mysql/002-triggers.sql). Cada transportista cuenta con su propia instancia lógica (`rutasegura_cr`).
+Proyecto Full Stack para FWD Costa Rica. El esquema utiliza **MySQL 8.0** (motor `InnoDB`, `utf8mb4_unicode_ci`) con claves foráneas, restricciones `CHECK`, columnas virtuales para índices únicos condicionales, vista `estado_mensualidades` y disparadores transaccionales definidos en [database/migrations/001-schema.sql](migrations/001-schema.sql) y [database/migrations/002-triggers.sql](migrations/002-triggers.sql). Cada transportista cuenta con su propia instancia lógica (`rutasegura_cr`).
 
 ## Flota, servicio diario y finanzas
 

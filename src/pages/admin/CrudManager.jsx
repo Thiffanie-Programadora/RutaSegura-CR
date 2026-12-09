@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pencil, PlusCircle, Trash2, X } from 'lucide-react'
-import { Notice, Panel, Table } from '../components/ui'
-import { api } from '../services/api'
+import { Notice, Panel, Table } from '../../components/ui'
+import { api } from '../../services/api'
 
 const shiftLabel = value => (value === 'manana' ? 'Mañana' : 'Tarde')
 

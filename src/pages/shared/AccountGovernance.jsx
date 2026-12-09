@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Bell, Check, Copy, FileSearch, ShieldAlert, Trash2, UserPen } from 'lucide-react'
-import { PolicyList } from '../components/PolicyList'
-import { Notice, Panel, Status, Table } from '../components/ui'
-import { usePolicies } from '../hooks/usePolicies'
-import { api } from '../services/api'
+import { PolicyList } from '../../components/PolicyList'
+import { Notice, Panel, Status, Table } from '../../components/ui'
+import { usePolicies } from '../../hooks/usePolicies'
+import { api } from '../../services/api'
 
 const formatDateTime = new Intl.DateTimeFormat('es-CR', {
   dateStyle: 'short',

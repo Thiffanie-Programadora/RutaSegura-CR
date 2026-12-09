@@ -14,8 +14,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
-import { Notice, Panel, Status, Table } from '../components/ui'
-import { api } from '../services/api'
+import { Notice, Panel, Status, Table } from '../../components/ui'
+import { api } from '../../services/api'
 
 const formatDateTime = new Intl.DateTimeFormat('es-CR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Costa_Rica' })
 

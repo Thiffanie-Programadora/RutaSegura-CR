@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, Pencil, Trash2, UserPlus } from 'lucide-react'
-import { PolicyList } from '../components/PolicyList'
-import { Notice, Panel, Status, Table } from '../components/ui'
-import { usePolicies } from '../hooks/usePolicies'
-import { roles } from '../routes/portal-config'
-import { api } from '../services/api'
+import { PolicyList } from '../../components/PolicyList'
+import { Notice, Panel, Status, Table } from '../../components/ui'
+import { usePolicies } from '../../hooks/usePolicies'
+import { roles } from '../../routes/portal-config'
+import { api } from '../../services/api'
 
 const roleLabels = { ...Object.fromEntries(Object.entries(roles).map(([code, { label }]) => [code, label])), admin: 'Administrador' }
 const accountStatus = { activo: ['Activo', 'teal'], pendiente: ['Pendiente', 'gold'], anonimizado: ['Anonimizado', 'navy'] }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
-import { Notice, Panel, Table } from '../components/ui'
-import { api } from '../services/api'
+import { Notice, Panel, Table } from '../../components/ui'
+import { api } from '../../services/api'
 
 const sources = {
   accounts: '/admin/usuarios',

@@ -1,4 +1,4 @@
-﻿import { QueryTypes } from 'sequelize'
+import { QueryTypes } from 'sequelize'
 import { sequelize } from '../config/database.js'
 
 export function select(sql, bind = {}, transaction) {

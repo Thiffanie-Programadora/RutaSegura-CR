@@ -16,8 +16,8 @@ import {
   Wrench,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Brand } from '../components/ui'
-import '../styles/Home.css'
+import { Brand } from '../../components/ui'
+import '../../styles/Home.css'
 
 const pillars = [
   {

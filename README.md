@@ -59,12 +59,46 @@ npm.cmd test
 - `npm.cmd test` ejecuta la suite de pruebas unitarias y de integración en Jest (`backend/tests/`).
 - `npm.cmd --prefix backend run test:ia:real` valida los 8 agentes contra el motor local de IA.
 
+## Estructura del repositorio
+
+```text
+RutaSegura-CR/
+├── src/                      # Frontend React 19 + Vite 8
+│   ├── components/           # Componentes reutilizables (Biometría, Mapa GPS, Políticas, UI)
+│   ├── hooks/                # Hooks personalizados (usePolicies)
+│   ├── layouts/              # Plantilla del portal autenticado por rol
+│   ├── pages/
+│   │   ├── public/           # Portada (Home), acceso (AuthPage) y páginas legales
+│   │   ├── admin/            # Administración de usuarios, supervisión 360°, CRUD y auditoría
+│   │   ├── operations/       # Rutas/chofer, GPS/abordaje, custodia, ausencias, pagos y APIs CR
+│   │   └── shared/           # Enrutador de vistas (LiveScreen), 9 agentes IA y Mi cuenta
+│   ├── routes/               # Configuración de módulos y permisos por rol
+│   ├── services/             # Cliente HTTP autenticado (cookie HttpOnly + Bearer)
+│   └── styles/               # Hojas de estilo globales y de portada
+├── public/                   # Activos estáticos y modelos neuronales faciales (128-D)
+├── backend/                  # API REST Node.js 24 + Express 5 + Sequelize + MySQL 8.0
+│   ├── config/               # Conexión MySQL, bootstrap de migraciones, IA local y admin inicial
+│   ├── controllers/          # Controladores HTTP por dominio
+│   ├── middlewares/          # Autenticación JWT/cookie, RBAC, validación, seguridad y rate limit
+│   ├── models/               # Modelos Sequelize y consultas operativas MySQL 8.0
+│   ├── routes/               # Rutas REST (auth, health, operations, features)
+│   ├── services/             # Lógica de negocio, 9 agentes de IA, integraciones CR y Ley 8968
+│   └── tests/                # Suites Jest (unitarias e integración) y prueba real de IA
+├── database/                 # Esquema y migraciones oficiales MySQL 8.0
+│   ├── migrations/           # 001-schema.sql, 002-triggers.sql, 003-datos-iniciales.sql
+│   ├── seed.sql              # Datos sintéticos para pruebas y desarrollo
+│   ├── modelo-er.md          # Diagrama entidad–relación
+│   └── diccionario.md        # Diccionario completo de datos
+├── n8n/                      # 4 workflows multi-paso exportados (WF-01 a WF-04) y guía
+└── docs/                     # Anteproyecto, Catálogo de Mockups, Libro de Marca y Políticas
+```
+
 ## Documentación del proyecto
 
 - [Anteproyecto oficial de RutaSegura CR (PDF)](docs/Anteproyecto_RutaSegura_CR.pdf)
 - [Catálogo de Mockups — Anexo A (PDF)](docs/Catalogo_de_Mockups_RutaSegura_CR.pdf)
 - [Libro de Marca — Anexo B (PDF)](docs/Libro_de_Marca_RutaSegura_CR.pdf)
-- [Guía del backend, 8 agentes de IA y APIs externas](backend/README.md)
+- [Política de privacidad y términos de uso (v2.0)](docs/POLITICAS.md)
+- [Guía del backend, 9 agentes de IA y APIs externas](backend/README.md)
 - [Modelo entidad–relación](database/modelo-er.md) y [diccionario de datos](database/diccionario.md)
-- [Política de privacidad y términos de uso](backend/POLITICAS.md)
 - [Workflows de automatización en n8n](n8n/README.md)

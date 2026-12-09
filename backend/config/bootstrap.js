@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import mysql from 'mysql2/promise'
 import { dbConfig } from './env.js'
 
-const migrationsDirectory = new URL('../../database/mysql/', import.meta.url)
+const migrationsDirectory = new URL('../../database/migrations/', import.meta.url)
 
 function listMigrations() {
   const files = readdirSync(migrationsDirectory)
@@ -69,7 +69,7 @@ export async function initializeDatabase({ demo = false } = {}) {
     }
 
     if (demo) {
-      const seedSql = readFileSync(new URL('../../database/mysql/seed.sql', import.meta.url), 'utf8')
+      const seedSql = readFileSync(new URL('../../database/seed.sql', import.meta.url), 'utf8')
       await connection.query(seedSql)
     }
   } finally {

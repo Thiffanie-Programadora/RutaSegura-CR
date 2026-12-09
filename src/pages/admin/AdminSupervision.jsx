@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell, BusFront, CalendarOff, MapPin, RefreshCw, ShieldCheck, Users } from 'lucide-react'
-import { Metrics, Notice, Panel, Status, Table } from '../components/ui'
-import { api } from '../services/api'
+import { Metrics, Notice, Panel, Status, Table } from '../../components/ui'
+import { api } from '../../services/api'
 
 const formatDateTime = new Intl.DateTimeFormat('es-CR', {
   dateStyle: 'short',

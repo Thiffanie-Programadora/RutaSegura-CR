@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { BellRing, CheckCircle2 } from 'lucide-react'
-import { BiometricBoarding } from '../components/BiometricBoarding'
-import { LiveMap } from '../components/LiveMap'
-import { Notice, Panel, Status, Table } from '../components/ui'
-import { api } from '../services/api'
+import { BiometricBoarding } from '../../components/BiometricBoarding'
+import { LiveMap } from '../../components/LiveMap'
+import { Notice, Panel, Status, Table } from '../../components/ui'
+import { api } from '../../services/api'
 
 const interval = 5000
 const driverTripsPath = '/operaciones/chofer/recorridos'

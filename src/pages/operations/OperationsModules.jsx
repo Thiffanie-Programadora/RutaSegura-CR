@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CalendarOff, CheckCircle2, KeyRound, ShieldCheck, XCircle } from 'lucide-react'
-import { Notice, Panel, Status, Table } from '../components/ui'
-import { api } from '../services/api'
+import { Notice, Panel, Status, Table } from '../../components/ui'
+import { api } from '../../services/api'
 
 const shift = value => (value === 'manana' ? 'Mañana' : 'Tarde')
 const formatDateTime = new Intl.DateTimeFormat('es-CR', {

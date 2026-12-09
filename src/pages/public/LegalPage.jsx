@@ -1,8 +1,8 @@
 import { ArrowLeft, FileText, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { PolicyDocument } from '../components/PolicyList'
-import { Brand, Notice, Panel, Status } from '../components/ui'
-import { usePolicies } from '../hooks/usePolicies'
+import { PolicyDocument } from '../../components/PolicyList'
+import { Brand, Notice, Panel, Status } from '../../components/ui'
+import { usePolicies } from '../../hooks/usePolicies'
 
 export function LegalPage({ type }) {
   const { policies, loading, error } = usePolicies()

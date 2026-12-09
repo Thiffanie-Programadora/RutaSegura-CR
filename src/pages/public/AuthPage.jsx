@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { api } from '../services/api'
-import { LiveMap } from '../components/LiveMap'
-import { Brand, Notice } from '../components/ui'
+import { api } from '../../services/api'
+import { LiveMap } from '../../components/LiveMap'
+import { Brand, Notice } from '../../components/ui'
 
 function Password({ newPassword = false, label = 'Contraseña' }) {
   const [visible, setVisible] = useState(false)

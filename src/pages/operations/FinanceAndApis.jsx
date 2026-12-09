@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Building2, DollarSign, PlusCircle, Receipt, RefreshCw, Search, Trash2 } from 'lucide-react'
-import { Notice, Panel, Status, Table } from '../components/ui'
-import { api } from '../services/api'
+import { Notice, Panel, Status, Table } from '../../components/ui'
+import { api } from '../../services/api'
 
 const colones = new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', maximumFractionDigits: 2 })
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
