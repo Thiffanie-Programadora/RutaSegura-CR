@@ -394,8 +394,9 @@ function BoardingManifest({ token, trip }) {
         token={token}
         tripId={trip.id}
         student={currentStudent}
+        passengers={data}
         stage={stage}
-        onSelectStudent={id => setSelectedStudentId(String(id))}
+        onSelectStudent={id => setSelectedStudentId(id ? String(id) : '')}
         onConfirmed={() => reload(value => value + 1)}
       />
 
