@@ -4,12 +4,6 @@ import { Status } from './ui'
 const formatColones = value =>
   new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', maximumFractionDigits: 0 }).format(value || 0)
 
-const formatDateTime = new Intl.DateTimeFormat('es-CR', {
-  dateStyle: 'short',
-  timeStyle: 'short',
-  timeZone: 'America/Costa_Rica',
-})
-
 const formatShortDate = new Intl.DateTimeFormat('es-CR', {
   day: 'numeric',
   month: 'short',
@@ -23,9 +17,8 @@ const formatMonth = new Intl.DateTimeFormat('es-CR', {
   timeZone: 'UTC',
 })
 
-const fmtDateTime = value => (value ? formatDateTime.format(new Date(value)) : '—')
-const fmtDate = iso => (iso ? formatShortDate.format(new Date(`${iso}T12:00:00Z`)) : '—')
-const fmtPeriod = iso => (iso ? formatMonth.format(new Date(`${iso}T12:00:00Z`)) : '—')
+const fmtDate = iso => (iso ? formatShortDate.format(new Date(`${iso.slice(0, 10)}T12:00:00Z`)) : '—')
+const fmtPeriod = iso => (iso ? formatMonth.format(new Date(`${iso.slice(0, 10)}T12:00:00Z`)) : '—')
 
 function initialsOf(name) {
   const parts = String(name || 'E').trim().split(/\s+/)
@@ -51,19 +44,27 @@ export function ExpiryAgentPanel({ report }) {
 
   return (
     <section
-      className={'expiry-card' + (hasAlerts ? ' expiry-card-alert' : ' expiry-card-ok')}
-      aria-label="Reporte automático de mensualidades por vencer"
+      className={'expiry-card' + (hasAlerts ? ' expiry-card-alert expiry-card-blinking' : ' expiry-card-ok')}
+      aria-label="Notificación automática mensual de mensualidades pendientes"
     >
       <div className="expiry-head">
         <div className="expiry-head-left">
-          <span className={'expiry-icon' + (hasAlerts ? ' expiry-icon-alert' : ' expiry-icon-ok')}>
-            {hasAlerts ? <AlertTriangle size={20} aria-hidden="true" /> : <CheckCircle2 size={20} aria-hidden="true" />}
+          <span className={'expiry-icon' + (hasAlerts ? ' expiry-icon-alert expiry-icon-blink' : ' expiry-icon-ok')}>
+            {hasAlerts ? <BellRing size={20} aria-hidden="true" /> : <CheckCircle2 size={20} aria-hidden="true" />}
           </span>
           <div>
-            <h3>{hasAlerts ? 'Mensualidades por vencer' : 'Mensualidades al día'}</h3>
+            <div className="expiry-title-row">
+              <h3>{hasAlerts ? 'Mensualidades pendientes o por vencer' : 'Mensualidades al día'}</h3>
+              {hasAlerts && (
+                <span className="expiry-blink-badge" role="status" aria-live="polite">
+                  <i className="expiry-blink-dot" aria-hidden="true" />
+                  Notificación activa
+                </span>
+              )}
+            </div>
             <p className="expiry-sub">
-              Agente autónomo cada 24 h
-              {report.proximo_corte_en ? ` · Próxima actualización: ${fmtDateTime(report.proximo_corte_en)}` : ''}
+              Agente autónomo mensual
+              {report.proximo_corte_en ? ` · Próxima actualización: ${fmtDate(report.proximo_corte_en)}` : ''}
             </p>
           </div>
         </div>
@@ -75,7 +76,7 @@ export function ExpiryAgentPanel({ report }) {
               <span>{countText} · {report.recordatorios_enviados ?? 0} aviso(s) enviado(s)</span>
             </div>
           )}
-          <Status tone="teal">Automático 24 h</Status>
+          <Status tone={hasAlerts ? 'gold' : 'teal'}>Automático mensual</Status>
         </div>
       </div>
 
@@ -106,13 +107,16 @@ export function ExpiryAgentPanel({ report }) {
                   <span className="expiry-period">
                     Período {fmtPeriod(item.periodo)}
                     {item.recordatorio_enviado && (
-                      <> · <BellRing size={11} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-1px' }} /> Aviso enviado</>
+                      <> · <AlertTriangle size={11} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-1px' }} /> Aviso enviado</>
                     )}
                   </span>
                 </div>
 
                 <div className="expiry-right">
-                  <Status tone={tone}>{badgeText}</Status>
+                  <span className={'expiry-pill-blink status status-' + tone}>
+                    <i className="expiry-blink-dot" aria-hidden="true" />
+                    {badgeText}
+                  </span>
                   <strong className="expiry-amount">{formatColones(item.monto_colones)}</strong>
                 </div>
               </div>

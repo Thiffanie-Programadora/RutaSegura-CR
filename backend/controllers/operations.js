@@ -29,7 +29,7 @@ export async function getOperationalReports(_request, response) {
 }
 
 export async function getAutomaticExpiryAlerts(_request, response) {
-  response.json({ reporte: await getAutomaticExpiryReport(7) })
+  response.json({ reporte: await getAutomaticExpiryReport(30) })
 }
 
 export async function createOperationalReport(request, response) {

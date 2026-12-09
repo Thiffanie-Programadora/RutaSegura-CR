@@ -25,7 +25,7 @@ const autonomousCodes = new Set(['reporte_24h', 'vigilante_vencimientos'])
 const agentMeta = {
   consultor_admin: { Icon: Lock, badge: 'Solo Administración', description: 'Consultor interno exclusivo para preguntar por choferes, padres de familia, estudiantes, recorridos, ausencias y pagos en vivo.' },
   reporte_24h: { Icon: Activity, badge: 'Reportes cada 24 h', description: 'Genera automáticamente cada 24 horas el reporte ejecutivo de las 4 gráficas del Panel operativo (actividad, flota, biometría y cobro).' },
-  vigilante_vencimientos: { Icon: AlertTriangle, badge: 'Cobranza automática', description: 'Detecta automáticamente mensualidades vencidas o por vencer y genera el reporte sin pedirlo en el Panel operativo.' },
+  vigilante_vencimientos: { Icon: AlertTriangle, badge: 'Automático cada mes', description: 'Detecta automáticamente cada mes las mensualidades vencidas o por vencer, notifica parpadeando en el Panel operativo y envía recordatorios.' },
   ruta_optima: { Icon: Route, badge: 'Logística', description: 'Sugiere priorización de paradas y cupos disponibles sin exponer datos de estudiantes.' },
   aviso_familia: { Icon: MessageSquareText, badge: 'Comunicación', description: 'Redacta borradores breves y cordiales para notificar eventos en ruta a las familias.' },
   incidente_guard: { Icon: AlertTriangle, badge: 'Seguridad vial', description: 'Genera pasos de comunicación y registro ante imprevistos siguiendo el protocolo humano.' },
@@ -508,13 +508,17 @@ export function AiAgents({ token, user, mode }) {
           </div>
 
           {activeAgent && (autonomousCodes.has(activeAgent.codigo) ? (
-            <Panel title={`${activeAgent.nombre} · Automático cada 24 h`}>
+            <Panel title={`${activeAgent.nombre} · ${activeAgent.codigo === 'vigilante_vencimientos' ? 'Automático cada mes' : 'Automático cada 24 h'}`}>
               <p className="subtle">
-                Este agente funciona de manera <strong>100 % automática cada 24 horas</strong>, sin botones ni ejecución manual.
+                Este agente funciona de manera <strong>100 % automática {activeAgent.codigo === 'vigilante_vencimientos' ? 'cada mes' : 'cada 24 horas'}</strong>, sin botones ni ejecución manual.
                 Sus reportes se guardan automáticamente en MySQL 8.0 y se muestran directamente en el <strong>Panel operativo</strong>.
               </p>
               <div className="top-gap">
-                <Status tone="teal">Programación activa: corte automático cada 24 horas</Status>
+                <Status tone="teal">
+                  {activeAgent.codigo === 'vigilante_vencimientos'
+                    ? 'Programación activa: corte automático mensual (con alerta parpadeante en Panel operativo)'
+                    : 'Programación activa: corte automático cada 24 horas'}
+                </Status>
               </div>
             </Panel>
           ) : (

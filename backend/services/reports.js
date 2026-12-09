@@ -11,6 +11,14 @@ const CHECK_INTERVAL_MS = 60 * 60 * 1000
 
 const nowIso = () => new Date().toISOString()
 const dateCR = () => new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10)
+const monthCR = () => dateCR().slice(0, 7)
+function nextMonthCutIso(fechaCorte = dateCR()) {
+  const [y, m] = String(fechaCorte).split('-').map(Number)
+  if (!y || !m) return null
+  const nextYear = m === 12 ? y + 1 : y
+  const nextMonth = m === 12 ? 1 : m + 1
+  return new Date(Date.UTC(nextYear, nextMonth - 1, 1, 6, 0, 0)).toISOString()
+}
 
 function parseJson(value, fallback) {
   if (value == null) return fallback
@@ -281,12 +289,12 @@ async function queryUpcomingBillings(ventanaDias = 7) {
   })
 }
 
-async function dispatchAutomaticReminders(items, fechaCorte) {
+async function dispatchAutomaticReminders(items, periodoMes) {
   const stamp = nowIso()
   let sentCount = 0
   const enriched = []
   for (const item of items) {
-    const key = `recordatorio_pago:${item.id}:${fechaCorte}`
+    const key = `recordatorio_pago:${item.id}:${periodoMes}`
     let alreadySent = false
     try {
       const [exists] = await select('SELECT id FROM notificaciones WHERE clave_idempotencia=$key LIMIT 1', { key })
@@ -318,17 +326,14 @@ async function dispatchAutomaticReminders(items, fechaCorte) {
 function hydrateExpiryReport(row, liveItems = null) {
   if (!row) return null
   const detalle = liveItems ?? parseJson(row.detalle, [])
-  const generatedMs = Date.parse(row.generado_en)
-  const nextCut = Number.isFinite(generatedMs)
-    ? new Date(generatedMs + REPORT_INTERVAL_MS).toISOString()
-    : null
   return {
     id: Number(row.id),
     fecha_corte: row.fecha_corte,
-    ventana_dias: Number(row.ventana_dias || 7),
-    periodo_horas: REPORT_INTERVAL_HOURS,
+    periodo_mes: String(row.fecha_corte || '').slice(0, 7),
+    frecuencia: 'mensual',
+    ventana_dias: Number(row.ventana_dias || 30),
     generado_en: row.generado_en,
-    proximo_corte_en: nextCut,
+    proximo_corte_en: nextMonthCutIso(row.fecha_corte),
     ejecucion_ia_id: row.ejecucion_ia_id ? Number(row.ejecucion_ia_id) : null,
     agente: 'vigilante_vencimientos',
     agente_nombre: 'Agente Automático de Vencimientos',
@@ -343,11 +348,11 @@ function hydrateExpiryReport(row, liveItems = null) {
   }
 }
 
-export async function generateAutomaticExpiryReport(ventanaDias = 7) {
-  const dias = Math.max(1, Math.min(30, Number(ventanaDias) || 7))
-  const fechaCorte = dateCR()
+export async function generateAutomaticExpiryReport(ventanaDias = 30) {
+  const dias = Math.max(1, Math.min(30, Number(ventanaDias) || 30))
+  const fechaCorte = `${monthCR()}-01`
   const rawItems = await queryUpcomingBillings(dias)
-  const { enriched: items, sentCount } = await dispatchAutomaticReminders(rawItems, fechaCorte)
+  const { enriched: items, sentCount } = await dispatchAutomaticReminders(rawItems, monthCR())
   const vencidas = items.filter(i => i.urgencia === 'vencida').length
   const vencenHoy = items.filter(i => i.urgencia === 'hoy').length
   const porVencer = items.filter(i => i.urgencia === 'por_vencer').length + vencenHoy
@@ -402,13 +407,12 @@ export async function generateAutomaticExpiryReport(ventanaDias = 7) {
   })
 }
 
-export async function getAutomaticExpiryReport(ventanaDias = 7) {
-  const dias = Math.max(1, Math.min(30, Number(ventanaDias) || 7))
+export async function getAutomaticExpiryReport(ventanaDias = 30) {
+  const dias = Math.max(1, Math.min(30, Number(ventanaDias) || 30))
   const [latest] = await select('SELECT * FROM reportes_vencimientos ORDER BY fecha_corte DESC, id DESC LIMIT 1')
-  const today = dateCR()
-  const ageMs = latest ? Date.now() - Date.parse(latest.generado_en) : Infinity
+  const currentMonth = monthCR()
 
-  if (!latest || latest.fecha_corte < today || !Number.isFinite(ageMs) || ageMs >= REPORT_INTERVAL_MS) {
+  if (!latest || String(latest.fecha_corte || '').slice(0, 7) < currentMonth) {
     return generateAutomaticExpiryReport(dias)
   }
   return hydrateExpiryReport(latest)
@@ -419,17 +423,17 @@ let schedulerTimer = null
 export async function start24hReportScheduler() {
   try {
     await ensureScheduled24hReport()
-    await getAutomaticExpiryReport(7)
+    await getAutomaticExpiryReport(30)
   } catch (error) {
-    console.error('No se pudo inicializar el corte de reporte 24h:', error.message)
+    console.error('No se pudo inicializar el corte de reporte automático:', error.message)
   }
   if (schedulerTimer) return
   schedulerTimer = setInterval(() => {
     ensureScheduled24hReport().catch(error => {
       console.error('Error en generación automática de reporte 24h:', error.message)
     })
-    getAutomaticExpiryReport(7).catch(error => {
-      console.error('Error en agente automático de vencimientos:', error.message)
+    getAutomaticExpiryReport(30).catch(error => {
+      console.error('Error en agente automático mensual de vencimientos:', error.message)
     })
   }, CHECK_INTERVAL_MS)
   schedulerTimer.unref?.()
