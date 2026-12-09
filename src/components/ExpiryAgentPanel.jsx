@@ -63,8 +63,8 @@ export function ExpiryAgentPanel({ report }) {
             {hasAlerts ? `${items.length} en seguimiento · ${formatColones(report.monto_riesgo_colones)}` : 'Sin vencimientos próximos'}
           </Status>
           <span className="expiry-agent-stamp">
-            Actualizado: {fmtDateTime(report.generado_en)}
-            {report.ejecucion_ia_id ? ` · Ejecución #${report.ejecucion_ia_id}` : ''}
+            Corte 24 h: {fmtDateTime(report.generado_en)}
+            {report.proximo_corte_en ? ` · Próximo: ${fmtDateTime(report.proximo_corte_en)}` : ''}
           </span>
         </div>
       </div>
@@ -87,10 +87,10 @@ export function ExpiryAgentPanel({ report }) {
           />
           <div className="expiry-agent-foot">
             <span className="subtle">
-              Monitoreo continuo automático: se actualiza solo cuando cambia cualquier mensualidad o cada 24 h.
+              Ejecución 100 % automática cada 24 horas por el agente (sin acción manual).
             </span>
             <Link className="button button-light button-sm" to="/admin/pagos">
-              <CreditCard size={14} aria-hidden="true" /> Gestionar mensualidades
+              <CreditCard size={14} aria-hidden="true" /> Ver mensualidades
             </Link>
           </div>
         </div>

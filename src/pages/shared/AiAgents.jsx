@@ -20,6 +20,7 @@ import { api } from '../../services/api'
 const formatDateTime = new Intl.DateTimeFormat('es-CR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Costa_Rica' })
 
 const operationalCodes = new Set(['ruta_optima', 'aviso_familia', 'incidente_guard'])
+const autonomousCodes = new Set(['reporte_24h', 'vigilante_vencimientos'])
 
 const agentMeta = {
   consultor_admin: { Icon: Lock, badge: 'Solo Administración', description: 'Consultor interno exclusivo para preguntar por choferes, padres de familia, estudiantes, recorridos, ausencias y pagos en vivo.' },
@@ -506,14 +507,24 @@ export function AiAgents({ token, user, mode }) {
             })}
           </div>
 
-          {activeAgent && (
+          {activeAgent && (autonomousCodes.has(activeAgent.codigo) ? (
+            <Panel title={`${activeAgent.nombre} · Automático cada 24 h`}>
+              <p className="subtle">
+                Este agente funciona de manera <strong>100 % automática cada 24 horas</strong>, sin botones ni ejecución manual.
+                Sus reportes se guardan automáticamente en MySQL 8.0 y se muestran directamente en el <strong>Panel operativo</strong>.
+              </p>
+              <div className="top-gap">
+                <Status tone="teal">Programación activa: corte automático cada 24 horas</Status>
+              </div>
+            </Panel>
+          ) : (
             <AgentRunner
               key={activeAgent.codigo}
               agent={activeAgent}
               token={token}
               onExecuted={() => reloadHistory(v => v + 1)}
             />
-          )}
+          ))}
         </>
       )}
 

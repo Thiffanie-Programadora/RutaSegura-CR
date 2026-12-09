@@ -282,11 +282,17 @@ async function queryUpcomingBillings(ventanaDias = 7) {
 function hydrateExpiryReport(row, liveItems = null) {
   if (!row) return null
   const detalle = liveItems ?? parseJson(row.detalle, [])
+  const generatedMs = Date.parse(row.generado_en)
+  const nextCut = Number.isFinite(generatedMs)
+    ? new Date(generatedMs + REPORT_INTERVAL_MS).toISOString()
+    : null
   return {
     id: Number(row.id),
     fecha_corte: row.fecha_corte,
     ventana_dias: Number(row.ventana_dias || 7),
+    periodo_horas: REPORT_INTERVAL_HOURS,
     generado_en: row.generado_en,
+    proximo_corte_en: nextCut,
     ejecucion_ia_id: row.ejecucion_ia_id ? Number(row.ejecucion_ia_id) : null,
     agente: 'vigilante_vencimientos',
     agente_nombre: 'Agente Automático de Vencimientos',
@@ -359,23 +365,14 @@ export async function generateAutomaticExpiryReport(ventanaDias = 7) {
 
 export async function getAutomaticExpiryReport(ventanaDias = 7) {
   const dias = Math.max(1, Math.min(30, Number(ventanaDias) || 7))
-  const liveItems = await queryUpcomingBillings(dias)
   const [latest] = await select('SELECT * FROM reportes_vencimientos ORDER BY fecha_corte DESC, id DESC LIMIT 1')
   const today = dateCR()
-  const liveVencidas = liveItems.filter(i => i.urgencia === 'vencida').length
-  const livePorVencer = liveItems.length - liveVencidas
-  const liveMonto = liveItems.reduce((sum, i) => sum + i.monto_colones, 0)
+  const ageMs = latest ? Date.now() - Date.parse(latest.generado_en) : Infinity
 
-  const stale = !latest
-    || latest.fecha_corte < today
-    || Number(latest.total_vencidas) !== liveVencidas
-    || Number(latest.total_por_vencer) !== livePorVencer
-    || Number(latest.monto_riesgo_colones) !== liveMonto
-
-  if (stale) {
+  if (!latest || latest.fecha_corte < today || !Number.isFinite(ageMs) || ageMs >= REPORT_INTERVAL_MS) {
     return generateAutomaticExpiryReport(dias)
   }
-  return hydrateExpiryReport(latest, liveItems)
+  return hydrateExpiryReport(latest)
 }
 
 let schedulerTimer = null
