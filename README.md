@@ -56,8 +56,8 @@ npm.cmd run build
 npm.cmd test
 ```
 
-- `npm.cmd test` ejecuta la suite de pruebas unitarias y de integración en Jest (`backend/tests/`).
-- `npm.cmd --prefix backend run test:ia:real` valida los 8 agentes contra el motor local de IA.
+- `npm.cmd test` ejecuta las 4 suites de pruebas unitarias y de integración en Jest (`backend/tests/`) directamente contra **MySQL 8.0** usando bases temporales aisladas (`rutasegura_test_*`) que se crean y eliminan automáticamente sin tocar `rutasegura_cr`.
+- `npm.cmd --prefix backend run test:ia:real` valida los **9 agentes** contra el motor local de IA (`qwen2.5-1.5b-instruct`).
 
 ## Estructura del repositorio
 

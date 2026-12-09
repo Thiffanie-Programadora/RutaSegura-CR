@@ -1,4 +1,4 @@
-let validateLogin, validateRegistration, allowRoles, handleError, HttpError, input, security
+let validateLogin, validateRegistration, allowRoles, handleError, HttpError, input, security, adminController, authController, transportController
 
 beforeAll(async () => {
   ;({ validateLogin, validateRegistration } = await import('../middlewares/validation.js'))
@@ -6,6 +6,9 @@ beforeAll(async () => {
   ;({ handleError, HttpError } = await import('../middlewares/errors.js'))
   input = await import('../middlewares/input.js')
   security = await import('../middlewares/security.js')
+  adminController = await import('../controllers/admin.js')
+  authController = await import('../controllers/auth.js')
+  transportController = await import('../controllers/transport.js')
 })
 
 function mockResponse() {
@@ -91,6 +94,31 @@ test('handleError traduce errores HTTP, JSON inválido y restricciones SQL', () 
   const r3 = mockResponse()
   handleError({ name: 'SequelizeForeignKeyConstraintError' }, {}, r3, jest.fn())
   expect(r3.statusCode).toBe(409)
+
+  const r4 = mockResponse()
+  handleError({ original: { code: 'ER_DUP_ENTRY', errno: 1062 } }, {}, r4, jest.fn())
+  expect(r4.statusCode).toBe(409)
+
+  const r5 = mockResponse()
+  handleError({ original: { code: 'ER_SIGNAL_EXCEPTION', errno: 1644 } }, {}, r5, jest.fn())
+  expect(r5.statusCode).toBe(409)
+})
+
+test('controladores de dominio validan parámetros HTTP y devuelven respuestas esperadas', async () => {
+  const res = mockResponse()
+  authController.currentUser({ user: { id: 1, nombre: 'Admin', roles: ['admin'] } }, res)
+  expect(res.payload).toEqual({ usuario: { id: 1, nombre: 'Admin', roles: ['admin'] } })
+
+  await expect(adminController.removeRouteStop({ params: { orden: '999' }, resourceId: 1, user: { id: 1 } }, mockResponse()))
+    .rejects.toMatchObject({ status: 400, code: 'datos_invalidos' })
+
+  await expect(adminController.updateGovernanceRequest({
+    input: { estado: 'programada' }, resourceId: 1, user: { id: 1 },
+  }, mockResponse())).rejects.toMatchObject({ status: 400, code: 'datos_invalidos' })
+
+  await expect(transportController.revokeStudentBiometric({
+    params: { metodo: 'iris' }, resourceId: 1, user: { id: 1, roles: ['admin'] },
+  }, mockResponse())).rejects.toMatchObject({ status: 400, code: 'datos_invalidos' })
 })
 
 test('securityHeaders, restrictedCors y cookies HttpOnly aplican protección HTTP', () => {
