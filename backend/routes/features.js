@@ -96,11 +96,19 @@ featureRouter.post('/admin/politicas', auth, admin,
   body({ tipo: choice('privacidad', 'terminos'), version: text, contenido: string(20, 12000) }),
   adminController.createPolicy)
 featureRouter.post('/admin/fuentes-ia', auth, admin,
-  body({ titulo: text, emisor: text, version: text,
-    fragmentos: value => Array.isArray(value) && value.length >= 1 && value.length <= 8 && value.every(string(5, 1200)) }),
+  body({
+    titulo: text,
+    emisor: text,
+    version: text,
+    fuente_url: optional(string(8, 512)),
+    fragmentos: value => Array.isArray(value) && value.length >= 1 && value.length <= 20 && value.every(string(5, 1200)),
+  }),
   adminController.createRagSource)
+featureRouter.delete('/admin/fuentes-ia/:id', auth, admin, numericId, aiController.removeRagDocument)
 
-// Agentes de IA e integraciones externas
+// Base de conocimiento RAG y agentes de IA
+featureRouter.get('/rag/documentos', auth, aiController.getRagDocuments)
+featureRouter.post('/rag/consultar', auth, limitAgentCalls, body({ pregunta: string(3, 400) }), aiController.askRag)
 featureRouter.get('/ia', auth, aiController.getAgents)
 featureRouter.get('/ia/historial', auth, aiController.getAgentHistory)
 featureRouter.post('/ia/:codigo', auth, limitAgentCalls, validateAgent, aiController.executeAgent)

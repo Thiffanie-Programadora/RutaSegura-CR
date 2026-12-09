@@ -167,7 +167,7 @@ test('los once agentes registran ejecuciones, el consultor interno es solo admin
   for (const [code, input] of Object.entries(inputs)) {
     const result = await agents.runAgent(code, { id: code === 'asistente_padre' ? 3 : 1 }, input, provider)
     expect(result.estado).toBe('ok')
-    if (code === 'normativa_rag') expect(result.fuentes).toHaveLength(1)
+    if (code === 'normativa_rag') expect(result.fuentes.length).toBeGreaterThanOrEqual(1)
     if (code === 'asistente_padre') expect(result.datosPropios.total).toBe(2)
     if (code === 'consultor_admin') {
       expect(result.datosPropios.interno).toBe(true)

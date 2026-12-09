@@ -1,4 +1,4 @@
-import { Activity, BusFront, CalendarDays, ClipboardCheck, CreditCard, Eye, FileCheck2, House, MapPin, Route, ScanLine, Settings, ShieldCheck, Sparkles, Users } from 'lucide-react'
+import { Activity, BookOpen, BusFront, CalendarDays, ClipboardCheck, CreditCard, Eye, FileCheck2, House, MapPin, Route, ScanLine, Settings, ShieldCheck, Sparkles, Users } from 'lucide-react'
 
 export const roles = {
   admin: { label: 'Administración', home: '/admin', icon: Activity },
@@ -30,6 +30,7 @@ export const pages = [
   ['/auditor', 'Auditoría y gobernanza', FileCheck2, ['auditor']],
   ['/ia/operacion', 'IA operativa', Sparkles, ['admin', 'chofer']],
   ['/ia/asistentes', 'Asistentes IA', Sparkles, Object.keys(roles)],
+  ['/ia/rag', 'Base RAG', BookOpen, Object.keys(roles)],
   ['/cuenta/gobernanza', 'Mi cuenta', ShieldCheck, Object.keys(roles)],
 ].map(([path, title, Icon, allowed]) => ({ path, title, Icon, allowed }))
 

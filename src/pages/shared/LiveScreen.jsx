@@ -10,6 +10,7 @@ import { DriverBoarding, DriverTrips, FamilyTracking } from '../operations/Track
 import { TransportSetup } from '../operations/TransportSetup'
 import { AccountGovernance } from './AccountGovernance'
 import { AiAgents } from './AiAgents'
+import { RagKnowledgeBase } from './RagKnowledgeBase'
 import { api } from '../../services/api'
 import { Notice, Panel, Table } from '../../components/ui'
 
@@ -74,6 +75,7 @@ export function LiveScreen({ path, token, user }) {
   if (path === '/chofer/mi-unidad') return <MyUnitPanel token={token} />
   if (path === '/ia/operacion') return <AiAgents token={token} user={user} mode="operacion" />
   if (path === '/ia/asistentes') return <AiAgents token={token} user={user} mode="asistentes" />
+  if (path === '/ia/rag') return <RagKnowledgeBase token={token} user={user} />
   if (path === '/familia') return <FamilyHome token={token} user={user} />
   if (crudPaths.has(path)) return <CrudManager key={path} path={path} token={token} />
   return <Panel title="Sección no encontrada"><p className="subtle">Esta ruta no está disponible.</p></Panel>

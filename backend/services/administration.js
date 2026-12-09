@@ -166,15 +166,15 @@ export function publishPolicy(actor, { tipo, version, contenido }) {
   })
 }
 
-export function publishRag(actor, { titulo, emisor, version, fragmentos }) {
+export function publishRag(actor, { titulo, emisor, version, fuente_url = null, fragmentos }) {
   return authTransaction(async tx => {
     const today = new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10)
-    await write(`INSERT INTO documentos_rag(titulo,emisor,version,publicado_el)
-      VALUES ($titulo,$emisor,$version,$today)`, { titulo, emisor, version, today }, tx)
+    await write(`INSERT INTO documentos_rag(titulo,emisor,version,fuente_url,publicado_el)
+      VALUES ($titulo,$emisor,$version,$fuente_url,$today)`, { titulo, emisor, version, fuente_url, today }, tx)
     const [{ id }] = await select('SELECT LAST_INSERT_ID() AS id', {}, tx)
     for (const [i, contenido] of fragmentos.entries()) {
       await write('INSERT INTO fragmentos_rag VALUES ($id,$orden,$localizador,$contenido)',
-        { id, orden: i + 1, localizador: 'Fragmento ' + (i + 1), contenido }, tx)
+        { id, orden: i + 1, localizador: 'Sección ' + (i + 1), contenido }, tx)
     }
     await audit(actor, 'fuente_publicada', 'documentos_rag', id, tx)
     return { id }
