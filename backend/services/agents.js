@@ -1,7 +1,7 @@
 import { HttpError } from '../middlewares/errors.js'
 import { choice, integer, optional, parse, string } from '../middlewares/input.js'
 import { authTransaction, select, write } from '../models/auth.js'
-import { adminOverview } from '../models/operations.js'
+import { adminAnalytics, adminOverview } from '../models/operations.js'
 import { requestJson } from './integrations.js'
 
 const number = integer(0, 100000000)
@@ -102,6 +102,14 @@ const agents = {
     task: 'Eres el consultor interno exclusivo de Administración de RutaSegura CR. Responde la pregunta interna del administrador usando únicamente los datos operativos verificados del contexto (choferes, familias, rutas, recorridos, abordajes, ausencias y pagos). Sé concreto con cifras y estados; no inventes información que no aparezca en el contexto.',
     context: buildAdminAiContext,
     local: buildAdminInternalData,
+  },
+  reporte_24h: {
+    fields: {
+      seccion: options('general', 'actividad', 'flota', 'biometria', 'finanzas'),
+      nota: note,
+    },
+    task: 'Eres el Agente Generador de Reportes Operativos cada 24 horas de RutaSegura CR. Redacta un reporte ejecutivo conciso en español a partir de los indicadores agregados de las 4 gráficas (actividad diaria, ocupación de flota, seguridad biométrica y cobro/usuarios) e incluye una recomendación práctica. No inventes cifras ni incluyas datos personales.',
+    context: buildReport24hContext,
   },
 }
 
@@ -364,6 +372,132 @@ export async function modelAnswer(task, context, fetcher = fetch) {
     throw new Error('Salida no válida')
   }
   return { respuesta: output.respuesta }
+}
+
+async function buildReport24hContext({ seccion = 'general', nota } = {}) {
+  const stats = await adminAnalytics()
+  return {
+    seccion,
+    ventana_horas: 24,
+    totales: stats.totales,
+    flota: stats.ocupacionRutas.map(r => ({
+      ruta: r.nombre,
+      placa: r.placa,
+      jornada: r.jornada,
+      asignados: r.asignados,
+      capacidad: r.capacidad,
+      ocupacion_pct: r.ocupacionPct,
+    })),
+    actividad_reciente: stats.actividadDiaria.slice(-7),
+    biometria: stats.biometria,
+    metodos_abordaje: stats.metodosAbordaje,
+    mensualidades: stats.mensualidades,
+    usuarios_por_rol: stats.usuariosPorRol,
+    ...(sanitizeNote(nota) && { nota: sanitizeNote(nota) }),
+  }
+}
+
+function buildChartDiagnostics(sections) {
+  const act = sections.resumen_actividad ?? {}
+  const fl = sections.resumen_flota ?? {}
+  const bio = sections.resumen_biometria ?? {}
+  const fin = sections.resumen_finanzas ?? {}
+  const pendingBills = (fin.mensualidades ?? []).filter(m => m.estado !== 'pagado')
+  const pendingColones = pendingBills.reduce((sum, m) => sum + (m.montoColones || 0), 0)
+  const formatCRC = v => `₡${Number(v || 0).toLocaleString('es-CR')}`
+
+  const actividad = `Se registran ${act.recorridosTotal ?? 0} recorrido(s) en total (${act.recorridosActivos ?? 0} en curso), ${act.abordajesConfirmados ?? 0} abordaje(s) confirmados y ${act.ausenciasActivas ?? 0} ausencia(s) activas.`
+  const flota = `Ocupación global del ${fl.ocupacionGlobalPct ?? 0}% (${fl.estudiantesAsignados ?? 0} de ${fl.capacidadTotal ?? 0} plazas en ${fl.rutasTotal ?? 0} ruta(s)).`
+  const biometria = `Cobertura biométrica del ${bio.coberturaPct ?? 0}% (${bio.enrolados ?? 0} de ${bio.totalEstudiantes ?? 0} estudiantes: ${bio.conFacial ?? 0} con facial 128-D y ${bio.conHuella ?? 0} con huella).`
+  const finanzas = `Facturación registrada de ${formatCRC(fin.montoTotalColones)} en ${fin.recibosTotal ?? 0} recibo(s) (${formatCRC(pendingColones)} por cobrar) y ${fin.usuariosTotal ?? 0} cuentas activas.`
+
+  const recommendations = []
+  if ((bio.sinBiometria ?? 0) > 0) recommendations.push(`Enrolar biometría facial a los ${bio.sinBiometria} estudiante(s) pendientes para agilizar el abordaje automático.`)
+  if (pendingColones > 0) recommendations.push(`Dar seguimiento a los ${formatCRC(pendingColones)} pendientes de cobro desde el módulo de Mensualidades.`)
+  if ((fl.ocupacionGlobalPct ?? 0) < 50 && (fl.rutasTotal ?? 0) > 0) recommendations.push('Revisar la distribución de cupos disponibles en las rutas con baja ocupación.')
+  if (!recommendations.length) recommendations.push('Mantener el monitoreo operativo habitual y el corte automático cada 24 horas.')
+
+  return {
+    resumen_fallback: `${actividad} ${flota} ${biometria} ${finanzas} Recomendación: ${recommendations[0]}`,
+    por_grafica: { actividad, flota, biometria, finanzas },
+    recomendaciones: recommendations,
+  }
+}
+
+export async function runReport24hAgent(actorId, sections, answer = modelAnswer) {
+  const started = Date.now()
+  const diagnostics = buildChartDiagnostics(sections)
+  const aiPayload = {
+    ventana_horas: 24,
+    actividad: {
+      recorridos_total: sections.resumen_actividad?.recorridosTotal ?? 0,
+      recorridos_activos: sections.resumen_actividad?.recorridosActivos ?? 0,
+      abordajes_confirmados: sections.resumen_actividad?.abordajesConfirmados ?? 0,
+      ausencias_activas: sections.resumen_actividad?.ausenciasActivas ?? 0,
+    },
+    flota: {
+      rutas_total: sections.resumen_flota?.rutasTotal ?? 0,
+      asignados: sections.resumen_flota?.estudiantesAsignados ?? 0,
+      capacidad_total: sections.resumen_flota?.capacidadTotal ?? 0,
+      ocupacion_pct: sections.resumen_flota?.ocupacionGlobalPct ?? 0,
+    },
+    biometria: {
+      total_estudiantes: sections.resumen_biometria?.totalEstudiantes ?? 0,
+      con_facial: sections.resumen_biometria?.conFacial ?? 0,
+      con_huella: sections.resumen_biometria?.conHuella ?? 0,
+      pendientes: sections.resumen_biometria?.sinBiometria ?? 0,
+      cobertura_pct: sections.resumen_biometria?.coberturaPct ?? 0,
+    },
+    finanzas: {
+      recibos_total: sections.resumen_finanzas?.recibosTotal ?? 0,
+      monto_total_colones: sections.resumen_finanzas?.montoTotalColones ?? 0,
+      usuarios_activos: sections.resumen_finanzas?.usuariosTotal ?? 0,
+    },
+  }
+
+  let resumenEjecutivo = diagnostics.resumen_fallback
+  let state = 'ok'
+  let model = process.env.AI_MODEL ?? null
+  try {
+    const aiRes = await answer(agents.reporte_24h.task, aiPayload)
+    if (aiRes?.respuesta) resumenEjecutivo = aiRes.respuesta
+  } catch {
+    state = 'degradado'
+    model = 'motor-analitico-local'
+  }
+
+  const duration = Date.now() - started
+  const ejecucionId = await authTransaction(async tx => {
+    const [agentRow] = await select("SELECT version_esquema FROM agentes_ia WHERE codigo='reporte_24h' LIMIT 1", {}, tx)
+    if (!agentRow) return null
+    await write(`INSERT INTO ejecuciones_ia(agente,solicitante_id,version_esquema,modelo,iniciado_en,duracion_ms,estado,salida_anonimizada)
+      VALUES ('reporte_24h',$actor,$version,$model,$started,$duration,$state,$salida)`,
+    {
+      actor: actorId,
+      version: agentRow.version_esquema,
+      model,
+      started: new Date(started).toISOString(),
+      duration,
+      state,
+      salida: resumenEjecutivo.slice(0, 1200),
+    }, tx)
+    const [{ id }] = await select('SELECT LAST_INSERT_ID() AS id', {}, tx)
+    return Number(id)
+  })
+
+  return {
+    ejecucionId,
+    analisis: {
+      agente: 'reporte_24h',
+      agente_nombre: 'Agente Reportes 24 h',
+      modelo: model || 'motor-analitico-local',
+      estado: state,
+      duracion_ms: duration,
+      resumen_ejecutivo: resumenEjecutivo,
+      por_grafica: diagnostics.por_grafica,
+      recomendaciones: diagnostics.recomendaciones,
+    },
+  }
 }
 
 export async function runAgent(code, user, input, answer = modelAnswer) {

@@ -2,6 +2,7 @@ import { HttpError } from '../middlewares/errors.js'
 import { authTransaction, select, write } from '../models/auth.js'
 import { adminAnalytics } from '../models/operations.js'
 import { audit } from './accounts.js'
+import { runReport24hAgent } from './agents.js'
 
 export const REPORT_INTERVAL_HOURS = 24
 const REPORT_INTERVAL_MS = REPORT_INTERVAL_HOURS * 60 * 60 * 1000
@@ -39,6 +40,8 @@ function hydrateReport(row) {
     resumen_biometria: parseJson(row.resumen_biometria, {}),
     resumen_finanzas: parseJson(row.resumen_finanzas, {}),
     totales: parseJson(row.totales, {}),
+    analisis_ia: parseJson(row.analisis_ia, null),
+    ejecucion_ia_id: row.ejecucion_ia_id ? Number(row.ejecucion_ia_id) : null,
   }
 }
 
@@ -101,15 +104,16 @@ export async function generateOperationalReport(actorId = null, origen = 'automa
   const validOrigin = ['automatico_24h', 'manual', 'workflow_n8n'].includes(origen) ? origen : 'manual'
   const stats = await adminAnalytics()
   const sections = buildSectionSummaries(stats)
+  const { ejecucionId, analisis } = await runReport24hAgent(actorId, sections)
   const fechaCorte = dateCR()
   const stamp = nowIso()
 
   return authTransaction(async tx => {
     await write(`INSERT INTO reportes_operativos
       (fecha_corte, periodo_horas, origen, generado_por, generado_en,
-       resumen_actividad, resumen_flota, resumen_biometria, resumen_finanzas, totales)
+       resumen_actividad, resumen_flota, resumen_biometria, resumen_finanzas, totales, analisis_ia, ejecucion_ia_id)
       VALUES ($fechaCorte, $periodo, $origen, $actor, $stamp,
-       $actividad, $flota, $biometria, $finanzas, $totales)
+       $actividad, $flota, $biometria, $finanzas, $totales, $analisisIa, $ejecucionIaId)
       ON DUPLICATE KEY UPDATE
         origen=VALUES(origen),
         generado_por=VALUES(generado_por),
@@ -118,7 +122,9 @@ export async function generateOperationalReport(actorId = null, origen = 'automa
         resumen_flota=VALUES(resumen_flota),
         resumen_biometria=VALUES(resumen_biometria),
         resumen_finanzas=VALUES(resumen_finanzas),
-        totales=VALUES(totales)`,
+        totales=VALUES(totales),
+        analisis_ia=VALUES(analisis_ia),
+        ejecucion_ia_id=VALUES(ejecucion_ia_id)`,
     {
       fechaCorte,
       periodo: REPORT_INTERVAL_HOURS,
@@ -130,6 +136,8 @@ export async function generateOperationalReport(actorId = null, origen = 'automa
       biometria: JSON.stringify(sections.resumen_biometria),
       finanzas: JSON.stringify(sections.resumen_finanzas),
       totales: JSON.stringify(sections.totales),
+      analisisIa: JSON.stringify(analisis),
+      ejecucionIaId: ejecucionId,
     }, tx)
 
     const [saved] = await select('SELECT * FROM reportes_operativos WHERE fecha_corte=$fechaCorte LIMIT 1', { fechaCorte }, tx)
@@ -143,7 +151,7 @@ export async function ensureScheduled24hReport() {
   const today = dateCR()
   if (!latest) return generateOperationalReport(null, 'automatico_24h')
   const ageMs = Date.now() - Date.parse(latest.generado_en)
-  if (latest.fecha_corte < today || !Number.isFinite(ageMs) || ageMs >= REPORT_INTERVAL_MS) {
+  if (!latest.analisis_ia || latest.fecha_corte < today || !Number.isFinite(ageMs) || ageMs >= REPORT_INTERVAL_MS) {
     return generateOperationalReport(null, 'automatico_24h')
   }
   return hydrateReport(latest)
@@ -181,6 +189,9 @@ export async function buildOperationalReportCsv(reportId, seccion = 'general') {
   const rep = hydrateReport(row)
   const lines = [
     ['RutaSegura CR', `Reporte Operativo 24h (${seccion})`, `Corte: ${rep.fecha_corte}`, `Generado: ${rep.generado_en}`, `Origen: ${rep.origen}`],
+    ...(rep.analisis_ia?.resumen_ejecutivo
+      ? [[`Agente (${rep.analisis_ia.agente_nombre || 'Agente Reportes 24 h'} · ${rep.analisis_ia.modelo || 'local'})`, rep.analisis_ia.resumen_ejecutivo]]
+      : []),
     [],
   ]
 

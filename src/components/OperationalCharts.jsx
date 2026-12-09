@@ -14,7 +14,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { Activity, BusFront, Clock, CreditCard, Download, Eye, RefreshCw, ShieldCheck, X } from 'lucide-react'
+import { Activity, BusFront, Clock, CreditCard, Download, Eye, ShieldCheck, Sparkles, X } from 'lucide-react'
 import { api } from '../services/api'
 import { Notice, Status, Table } from './ui'
 
@@ -673,6 +673,34 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
                 </Status>
               </div>
 
+              {activeModalReport.analisis_ia && (
+                <div className="report-agent-card">
+                  <div className="report-agent-head">
+                    <span className="report-agent-title">
+                      <Sparkles size={15} aria-hidden="true" />
+                      {activeModalReport.analisis_ia.agente_nombre || 'Agente Reportes 24 h'}
+                    </span>
+                    <span className="report-agent-meta">
+                      {activeModalReport.analisis_ia.modelo || 'motor-analitico-local'}
+                      {activeModalReport.ejecucion_ia_id ? ` · Ejecución #${activeModalReport.ejecucion_ia_id}` : ''}
+                    </span>
+                  </div>
+                  <p className="report-agent-text">
+                    {reportModal.seccion === 'general'
+                      ? activeModalReport.analisis_ia.resumen_ejecutivo
+                      : (activeModalReport.analisis_ia.por_grafica?.[reportModal.seccion]
+                        || activeModalReport.analisis_ia.resumen_ejecutivo)}
+                  </p>
+                  {reportModal.seccion === 'general' && activeModalReport.analisis_ia.recomendaciones?.length > 0 && (
+                    <ul className="report-agent-list">
+                      {activeModalReport.analisis_ia.recomendaciones.map((rec, i) => (
+                        <li key={i}>{rec}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
               {(reportModal.seccion === 'general' || reportModal.seccion === 'actividad') && (
                 <div className="report-block">
                   <h3>Actividad operativa (últimas 24 h e histórico)</h3>
@@ -772,8 +800,8 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
 
           <div className="report-dialog-foot">
             <button type="button" className="button button-primary button-sm" disabled={reportBusy} onClick={triggerReportNow}>
-              <RefreshCw size={14} aria-hidden="true" />
-              {reportBusy ? 'Actualizando…' : 'Actualizar corte 24 h ahora'}
+              <Sparkles size={14} aria-hidden="true" />
+              {reportBusy ? 'Agente generando reporte…' : 'Generar reporte con Agente 24 h'}
             </button>
             {activeModalReport && (
               <button
