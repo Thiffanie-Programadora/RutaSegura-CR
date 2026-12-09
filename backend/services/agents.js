@@ -536,13 +536,14 @@ export async function runExpiryAgentSummary(statsPayload, answer = modelAnswer) 
 
   let fallback
   if (total_en_alerta === 0) {
-    fallback = `Sin alertas de vencimiento: no existen mensualidades vencidas ni por vencer en los próximos ${ventana_dias} días.`
+    fallback = `Todo al día: no hay mensualidades vencidas ni por vencer en los próximos ${ventana_dias} días.`
   } else {
     const partes = []
-    if (vencidas > 0) partes.push(`${vencidas} vencida(s)`)
-    if (vencen_hoy > 0) partes.push(`${vencen_hoy} que vence(n) hoy`)
-    if (por_vencer > 0) partes.push(`${por_vencer} por vencer en los próximos ${ventana_dias} días`)
-    fallback = `Alerta automática de cobranza: se detectaron ${total_en_alerta} mensualidad(es) en riesgo (${partes.join(', ')}) por un total de ${formatCRC(monto_riesgo_colones)}. Prioriza el envío de recordatorio a los encargados antes del vencimiento.`
+    if (vencidas > 0) partes.push(vencidas === 1 ? '1 vencida' : `${vencidas} vencidas`)
+    if (vencen_hoy > 0) partes.push(vencen_hoy === 1 ? '1 vence hoy' : `${vencen_hoy} vencen hoy`)
+    if (por_vencer > 0) partes.push(por_vencer === 1 ? `1 por vencer en los próximos ${ventana_dias} días` : `${por_vencer} por vencer en los próximos ${ventana_dias} días`)
+    const unidad = total_en_alerta === 1 ? 'mensualidad en seguimiento' : 'mensualidades en seguimiento'
+    fallback = `Se detectó ${total_en_alerta} ${unidad} (${partes.join(', ')}) por ${formatCRC(monto_riesgo_colones)}. Prioriza el recordatorio a los encargados antes del vencimiento.`
   }
 
   let resumenIa = fallback

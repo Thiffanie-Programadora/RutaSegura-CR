@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, CreditCard, Sparkles } from 'lucide-react'
-import { Status, Table } from './ui'
+import { AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Sparkles } from 'lucide-react'
+import { Status } from './ui'
 
 const formatColones = value =>
   new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', maximumFractionDigits: 0 }).format(value || 0)
@@ -10,21 +10,37 @@ const formatDateTime = new Intl.DateTimeFormat('es-CR', {
   timeStyle: 'short',
   timeZone: 'America/Costa_Rica',
 })
-const fmtDateTime = value => (value ? formatDateTime.format(new Date(value)) : '—')
 
-function urgencyBadge(item) {
+const formatShortDate = new Intl.DateTimeFormat('es-CR', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+const formatMonth = new Intl.DateTimeFormat('es-CR', {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+const fmtDateTime = value => (value ? formatDateTime.format(new Date(value)) : '—')
+const fmtDate = iso => (iso ? formatShortDate.format(new Date(`${iso}T12:00:00Z`)) : '—')
+const fmtPeriod = iso => (iso ? formatMonth.format(new Date(`${iso}T12:00:00Z`)) : '—')
+
+function initialsOf(name) {
+  const parts = String(name || 'E').trim().split(/\s+/)
+  return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || 'E'
+}
+
+function urgencyLabel(item) {
   if (item.urgencia === 'vencida') {
     const days = Math.abs(item.dias_restantes)
-    return <Status tone="red">{days === 1 ? 'Vencida hace 1 día' : `Vencida hace ${days} días`}</Status>
+    return [days === 1 ? 'Vencida · 1 día' : `Vencida · ${days} días`, 'red']
   }
-  if (item.urgencia === 'hoy') {
-    return <Status tone="red">Vence hoy</Status>
-  }
-  return (
-    <Status tone="gold">
-      {item.dias_restantes === 1 ? 'Vence mañana (1 día)' : `Vence en ${item.dias_restantes} días`}
-    </Status>
-  )
+  if (item.urgencia === 'hoy') return ['Vence hoy', 'red']
+  if (item.dias_restantes === 1) return ['Vence mañana', 'gold']
+  return [`En ${item.dias_restantes} días`, 'gold']
 }
 
 export function ExpiryAgentPanel({ report }) {
@@ -32,67 +48,74 @@ export function ExpiryAgentPanel({ report }) {
 
   const items = report.mensualidades ?? []
   const hasAlerts = items.length > 0
+  const countText = items.length === 1 ? '1 mensualidad' : `${items.length} mensualidades`
 
   return (
     <section
-      className={'expiry-agent-card' + (hasAlerts ? ' expiry-agent-alert' : ' expiry-agent-ok')}
+      className={'expiry-card' + (hasAlerts ? ' expiry-card-alert' : ' expiry-card-ok')}
       aria-label="Reporte automático de mensualidades por vencer"
     >
-      <div className="expiry-agent-head">
-        <div>
-          <span className="expiry-agent-kicker">
-            <Sparkles size={14} aria-hidden="true" />
-            {report.agente_nombre || 'Agente Automático de Vencimientos'} · Generado automáticamente
+      <div className="expiry-head">
+        <div className="expiry-head-left">
+          <span className={'expiry-icon' + (hasAlerts ? ' expiry-icon-alert' : ' expiry-icon-ok')}>
+            {hasAlerts ? <AlertTriangle size={20} aria-hidden="true" /> : <CheckCircle2 size={20} aria-hidden="true" />}
           </span>
-          <h3>
-            {hasAlerts ? (
-              <>
-                <AlertTriangle size={18} aria-hidden="true" />
-                Mensualidades por vencer o vencidas (próximos {report.ventana_dias} días)
-              </>
-            ) : (
-              <>
-                <CheckCircle2 size={18} aria-hidden="true" />
-                Mensualidades al día (próximos {report.ventana_dias} días)
-              </>
-            )}
-          </h3>
+          <div>
+            <h3>{hasAlerts ? 'Mensualidades por vencer' : 'Mensualidades al día'}</h3>
+            <p className="expiry-sub">
+              Agente automático cada 24 h
+              {report.proximo_corte_en ? ` · Próximo corte: ${fmtDateTime(report.proximo_corte_en)}` : ''}
+            </p>
+          </div>
         </div>
-        <div className="expiry-agent-meta">
-          <Status tone={hasAlerts ? 'gold' : 'teal'}>
-            {hasAlerts ? `${items.length} en seguimiento · ${formatColones(report.monto_riesgo_colones)}` : 'Sin vencimientos próximos'}
-          </Status>
-          <span className="expiry-agent-stamp">
-            Corte 24 h: {fmtDateTime(report.generado_en)}
-            {report.proximo_corte_en ? ` · Próximo: ${fmtDateTime(report.proximo_corte_en)}` : ''}
-          </span>
+
+        <div className="expiry-head-right">
+          {hasAlerts && (
+            <div className="expiry-total">
+              <strong>{formatColones(report.monto_riesgo_colones)}</strong>
+              <span>{countText} en seguimiento</span>
+            </div>
+          )}
+          <Link className="button button-light button-sm" to="/admin/pagos">
+            Ver mensualidades <ChevronRight size={14} aria-hidden="true" />
+          </Link>
         </div>
       </div>
 
-      <p className="expiry-agent-summary">{report.resumen_ia}</p>
+      <div className="expiry-insight">
+        <Sparkles size={15} aria-hidden="true" />
+        <p>{report.resumen_ia}</p>
+      </div>
 
       {hasAlerts && (
-        <div className="expiry-agent-table">
-          <Table
-            headers={['Estudiante', 'Padre / Encargado', 'Período', 'Vence el', 'Estado', 'Monto']}
-            rows={items.map(item => [
-              item.id,
-              item.estudiante,
-              `${item.responsable}${item.correo ? ' · ' + item.correo : ''}`,
-              item.periodo,
-              item.vence_el,
-              urgencyBadge(item),
-              <strong>{formatColones(item.monto_colones)}</strong>,
-            ])}
-          />
-          <div className="expiry-agent-foot">
-            <span className="subtle">
-              Ejecución 100 % automática cada 24 horas por el agente (sin acción manual).
-            </span>
-            <Link className="button button-light button-sm" to="/admin/pagos">
-              <CreditCard size={14} aria-hidden="true" /> Ver mensualidades
-            </Link>
-          </div>
+        <div className="expiry-list">
+          {items.map(item => {
+            const [badgeText, tone] = urgencyLabel(item)
+            return (
+              <div key={item.id} className="expiry-row">
+                <div className="expiry-student">
+                  <span className="expiry-avatar" aria-hidden="true">{initialsOf(item.estudiante)}</span>
+                  <div className="expiry-student-info">
+                    <strong>{item.estudiante}</strong>
+                    <span>{item.responsable}{item.correo ? ` · ${item.correo}` : ''}</span>
+                  </div>
+                </div>
+
+                <div className="expiry-dates">
+                  <span className="expiry-date-chip">
+                    <CalendarClock size={14} aria-hidden="true" />
+                    Vence {fmtDate(item.vence_el)}
+                  </span>
+                  <span className="expiry-period">Período {fmtPeriod(item.periodo)}</span>
+                </div>
+
+                <div className="expiry-right">
+                  <Status tone={tone}>{badgeText}</Status>
+                  <strong className="expiry-amount">{formatColones(item.monto_colones)}</strong>
+                </div>
+              </div>
+            )
+          })}
         </div>
       )}
     </section>
