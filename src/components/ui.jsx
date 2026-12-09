@@ -16,10 +16,32 @@ export function Panel({ title, children, className = '' }) {
 }
 
 export function Metrics({ items }) {
-  return <div className="metrics">{items.map(([label, value, Icon]) => <div className="metric" key={label}>
-    {Icon && <span className="metric-icon"><Icon size={19} /></span>}
-    <span>{label}</span><strong>{value}</strong>
-  </div>)}</div>
+  return (
+    <div className="metrics">
+      {items.map(([label, value, Icon, extra]) => {
+        const meta = typeof extra === 'string' ? { hint: extra } : (extra ?? {})
+        const cls = 'metric' + (meta.tone ? ' metric-' + meta.tone : '') + (meta.to ? ' metric-link' : '')
+        const content = (
+          <>
+            <div className="metric-top">
+              <span className="metric-label">{label}</span>
+              {Icon && <span className="metric-icon"><Icon size={19} aria-hidden="true" /></span>}
+            </div>
+            <strong className="metric-value">{value}</strong>
+            {meta.hint && (
+              <span className="metric-hint">
+                {meta.live && <i className="metric-live-dot" aria-hidden="true" />}
+                {meta.hint}
+              </span>
+            )}
+          </>
+        )
+        return meta.to
+          ? <Link key={label} to={meta.to} className={cls}>{content}</Link>
+          : <div key={label} className={cls}>{content}</div>
+      })}
+    </div>
+  )
 }
 
 export function Table({ headers, rows }) {

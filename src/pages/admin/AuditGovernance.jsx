@@ -188,10 +188,29 @@ export function AdminDashboard({ token }) {
       {data && (
         <>
           <Metrics items={[
-            ['Microbuses', data.resumen.microbuses, BusFront],
-            ['Rutas', data.resumen.rutas, Route],
-            ['Estudiantes', data.resumen.estudiantes, Users],
-            ['Recorridos activos', data.estadisticas?.totales?.recorridosActivos ?? 0, Activity],
+            ['Microbuses', data.resumen.microbuses, BusFront, {
+              tone: 'navy',
+              to: '/admin/flota',
+              hint: 'Flota registrada activa',
+            }],
+            ['Rutas', data.resumen.rutas, Route, {
+              tone: 'teal',
+              to: '/admin/rutas',
+              hint: `${data.estadisticas?.ocupacionRutas?.reduce((s, r) => s + r.asignados, 0) ?? 0} plazas asignadas`,
+            }],
+            ['Estudiantes', data.resumen.estudiantes, Users, {
+              tone: 'gold',
+              to: '/admin/estudiantes',
+              hint: `${data.estadisticas?.biometria?.conFacial ?? 0} con biometría facial`,
+            }],
+            ['Recorridos activos', data.estadisticas?.totales?.recorridosActivos ?? 0, Activity, {
+              tone: 'emerald',
+              to: '/chofer/en-ruta',
+              live: (data.estadisticas?.totales?.recorridosActivos ?? 0) > 0,
+              hint: (data.estadisticas?.totales?.recorridosActivos ?? 0) > 0
+                ? 'En seguimiento GPS ahora'
+                : `${data.estadisticas?.totales?.recorridosTotal ?? 0} registrados en total`,
+            }],
           ]} />
 
           <OperationalCharts
