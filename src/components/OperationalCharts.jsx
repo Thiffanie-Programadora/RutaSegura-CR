@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
-  Legend,
+  LabelList,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -19,16 +21,16 @@ const BRAND = {
   teal: '#0c6b6e',
   emerald: '#1b9b88',
   gold: '#c7ad6e',
-  slate: '#d5e2ec',
-  red: '#c94b4b',
   blue: '#2f6b9a',
+  slate: '#e3ecf4',
+  red: '#c94b4b',
 }
 
-const roleNames = {
-  admin: 'Administración',
-  chofer: 'Choferes',
-  encargado: 'Padres / Encargados',
-  auditor: 'Auditoría',
+const roleMeta = {
+  admin: { label: 'Administración', color: BRAND.navy },
+  chofer: { label: 'Choferes', color: BRAND.teal },
+  encargado: { label: 'Padres / Encargados', color: BRAND.gold },
+  auditor: { label: 'Auditoría', color: BRAND.blue },
 }
 
 const methodNames = {
@@ -44,6 +46,8 @@ const billingMeta = {
   vencido: { label: 'Vencidas', color: BRAND.red },
 }
 
+const shiftLabel = value => (value === 'manana' ? 'Mañana' : 'Tarde')
+
 const formatColones = value =>
   new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', maximumFractionDigits: 0 }).format(value || 0)
 
@@ -52,11 +56,24 @@ function shortDate(iso) {
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 }
 
-const tooltipStyle = {
-  borderRadius: '10px',
-  border: '1px solid #d9e4ee',
-  boxShadow: '0 8px 24px rgba(16, 40, 65, 0.12)',
-  fontSize: '0.84rem',
+function CustomTooltip({ active, payload, label, formatter }) {
+  if (!active || !payload?.length) return null
+  return (
+    <div className="chart-tooltip">
+      {label && <div className="chart-tooltip-title">{label}</div>}
+      <div className="chart-tooltip-rows">
+        {payload.map(entry => (
+          <div key={entry.dataKey ?? entry.name} className="chart-tooltip-row">
+            <span className="chart-dot" style={{ background: entry.color || entry.payload?.color || BRAND.teal }} />
+            <span className="chart-tooltip-name">{entry.name}</span>
+            <strong className="chart-tooltip-val">
+              {formatter ? formatter(entry.value, entry) : entry.value}
+            </strong>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 export function OperationalCharts({ stats, onRefresh }) {
@@ -65,7 +82,12 @@ export function OperationalCharts({ stats, onRefresh }) {
 
   if (!stats) return null
 
+  const totales = stats.totales ?? {}
   const routesData = stats.ocupacionRutas ?? []
+  const totalAssigned = routesData.reduce((sum, r) => sum + r.asignados, 0)
+  const totalCapacity = routesData.reduce((sum, r) => sum + r.capacidad, 0)
+  const globalOccPct = totalCapacity > 0 ? Math.round((totalAssigned / totalCapacity) * 100) : 0
+
   const dailyData = (stats.actividadDiaria ?? []).map(item => ({
     ...item,
     fechaCorta: shortDate(item.fecha),
@@ -75,17 +97,19 @@ export function OperationalCharts({ stats, onRefresh }) {
   const enrolledAny = Math.max(0, bio.totalEstudiantes - bio.sinBiometria)
   const bioPct = bio.totalEstudiantes > 0 ? Math.round((enrolledAny / bio.totalEstudiantes) * 100) : 0
 
-  const bioCoverageData = [
+  const bioCoverageList = [
     { name: 'Facial 128-D', value: bio.conFacial, color: BRAND.teal },
-    { name: 'Huella dactilar', value: bio.conHuella, color: BRAND.emerald },
-    { name: 'Sin biometría', value: bio.sinBiometria, color: BRAND.slate },
-  ].filter(item => item.value > 0)
+    { name: 'Huella WebAuthn', value: bio.conHuella, color: BRAND.emerald },
+    { name: 'Pendientes', value: bio.sinBiometria, color: BRAND.slate },
+  ]
+  const bioCoverageSlices = bioCoverageList.filter(item => item.value > 0)
 
   const boardingMethodsData = (stats.metodosAbordaje ?? []).map((item, idx) => ({
     name: methodNames[item.metodo] ?? item.metodo,
     value: item.total,
     color: [BRAND.teal, BRAND.emerald, BRAND.navy, BRAND.gold][idx % 4],
   }))
+  const totalBoardings = boardingMethodsData.reduce((sum, item) => sum + item.value, 0)
 
   const billingData = ['pagado', 'pendiente', 'vencido'].map(key => {
     const found = (stats.mensualidades ?? []).find(item => item.estado === key)
@@ -97,108 +121,201 @@ export function OperationalCharts({ stats, onRefresh }) {
       color: billingMeta[key].color,
     }
   })
-  const billingActiveSlices = billingData.filter(item => item.total > 0)
   const totalBilledColones = billingData.reduce((acc, item) => acc + item.montoColones, 0)
+  const totalReceipts = billingData.reduce((acc, item) => acc + item.total, 0)
 
   const rolesData = (stats.usuariosPorRol ?? []).map((item, idx) => ({
-    name: roleNames[item.rol] ?? item.rol,
+    name: roleMeta[item.rol]?.label ?? item.rol,
     total: item.total,
-    color: [BRAND.navy, BRAND.teal, BRAND.gold, BRAND.blue][idx % 4],
+    color: roleMeta[item.rol]?.color ?? [BRAND.navy, BRAND.teal, BRAND.gold, BRAND.blue][idx % 4],
   }))
+  const totalUsers = rolesData.reduce((sum, item) => sum + item.total, 0)
+
+  const activeDonutData = bioTab === 'cobertura' ? bioCoverageSlices : boardingMethodsData
+  const activeDonutLegend = bioTab === 'cobertura' ? bioCoverageList : boardingMethodsData
+  const activeDonutCenterVal = bioTab === 'cobertura' ? `${bioPct}%` : totalBoardings
+  const activeDonutCenterSub = bioTab === 'cobertura' ? 'enrolados' : 'confirmados'
 
   return (
-    <section className="charts-section" aria-label="Gráficas del panel operativo">
-      <div className="charts-section-head">
+    <section className="charts-section" aria-label="Analítica gráfica del panel operativo">
+      <div className="charts-banner">
         <div>
-          <h2>Analítica operativa en vivo</h2>
-          <p className="subtle">Datos consultados en tiempo real desde MySQL 8.0.</p>
+          <div className="charts-live-pill">
+            <span className="charts-live-dot" aria-hidden="true" />
+            Datos en vivo · MySQL 8.0
+          </div>
+          <h2>Resumen gráfico de operación</h2>
+          <p className="subtle">
+            Indicadores visuales en tiempo real de rutas, viajes diarios, cobertura biométrica y cobro.
+          </p>
         </div>
         {onRefresh && (
           <button type="button" className="button button-light button-sm" onClick={onRefresh}>
-            <RefreshCw size={14} aria-hidden="true" /> Actualizar gráficas
+            <RefreshCw size={14} aria-hidden="true" /> Actualizar
           </button>
         )}
       </div>
 
       <div className="charts-grid">
-        {/* 1. Ocupación por ruta */}
+        {/* 1. Tendencia de operación diaria (AreaChart con degradado) */}
         <article className="chart-card">
           <div className="chart-card-head">
             <div>
-              <h3><BusFront size={16} aria-hidden="true" /> Ocupación por ruta y microbús</h3>
-              <p className="subtle">Estudiantes inscritos frente a cupos disponibles por unidad.</p>
+              <span className="chart-kicker"><Activity size={14} aria-hidden="true" /> Actividad diaria</span>
+              <div className="chart-hero-row">
+                <strong className="chart-hero-num">{totales.recorridosTotal ?? 0}</strong>
+                <span className="chart-hero-sub">recorridos registrados · {totales.recorridosActivos ?? 0} activo(s)</span>
+              </div>
+            </div>
+            <div className="chart-inline-legend">
+              <span><i style={{ background: BRAND.navy }} /> Recorridos</span>
+              <span><i style={{ background: BRAND.teal }} /> Pasajeros</span>
+              <span><i style={{ background: BRAND.gold }} /> Abordajes</span>
             </div>
           </div>
-          {routesData.length === 0 ? (
-            <p className="subtle chart-empty">Aún no hay rutas registradas.</p>
-          ) : (
-            <div className="chart-box">
-              <ResponsiveContainer width="100%" height={240}>
-                <BarChart data={routesData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5edf4" vertical={false} />
-                  <XAxis dataKey="nombre" tick={{ fill: '#3f566d', fontSize: 12 }} axisLine={{ stroke: '#d9e4ee' }} tickLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fill: '#5b7288', fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    formatter={(value, name) => [value, name]}
-                    labelFormatter={(_, payload) => {
-                      const row = payload?.[0]?.payload
-                      return row ? `${row.nombre} · Placa ${row.placa} (${row.ocupacionPct}% ocupado)` : ''
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '0.8rem' }} />
-                  <Bar dataKey="asignados" name="Estudiantes asignados" stackId="cupo" fill={BRAND.teal} radius={[0, 0, 0, 0]} maxBarSize={46} />
-                  <Bar dataKey="disponibles" name="Cupos disponibles" stackId="cupo" fill={BRAND.slate} radius={[6, 6, 0, 0]} maxBarSize={46} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </article>
 
-        {/* 2. Actividad operativa por fecha */}
-        <article className="chart-card">
-          <div className="chart-card-head">
-            <div>
-              <h3><Activity size={16} aria-hidden="true" /> Recorridos y pasajeros por fecha</h3>
-              <p className="subtle">Evolución de viajes registrados, pasajeros programados y abordajes.</p>
-            </div>
-          </div>
           {dailyData.length === 0 ? (
             <p className="subtle chart-empty">Aún no hay recorridos registrados.</p>
           ) : (
             <div className="chart-box">
-              <ResponsiveContainer width="100%" height={240}>
-                <BarChart data={dailyData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5edf4" vertical={false} />
-                  <XAxis dataKey="fechaCorta" tick={{ fill: '#3f566d', fontSize: 12 }} axisLine={{ stroke: '#d9e4ee' }} tickLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fill: '#5b7288', fontSize: 12 }} axisLine={false} tickLine={false} />
+              <ResponsiveContainer width="100%" height={235}>
+                <AreaChart data={dailyData} margin={{ top: 14, right: 16, left: -18, bottom: 2 }}>
+                  <defs>
+                    <linearGradient id="gradTrips" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={BRAND.navy} stopOpacity={0.28} />
+                      <stop offset="95%" stopColor={BRAND.navy} stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="gradPassengers" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={BRAND.teal} stopOpacity={0.34} />
+                      <stop offset="95%" stopColor={BRAND.teal} stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 4" stroke="#e9eff5" vertical={false} />
+                  <XAxis dataKey="fechaCorta" tick={{ fill: '#556c82', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fill: '#6c8297', fontSize: 12 }} axisLine={false} tickLine={false} />
                   <Tooltip
-                    contentStyle={tooltipStyle}
+                    content={<CustomTooltip />}
                     labelFormatter={(_, payload) => {
                       const row = payload?.[0]?.payload
                       return row ? `Fecha ${row.fecha}` : ''
                     }}
                   />
-                  <Legend wrapperStyle={{ fontSize: '0.8rem' }} />
-                  <Bar dataKey="recorridos" name="Recorridos" fill={BRAND.navy} radius={[5, 5, 0, 0]} maxBarSize={28} />
-                  <Bar dataKey="pasajeros" name="Pasajeros" fill={BRAND.gold} radius={[5, 5, 0, 0]} maxBarSize={28} />
-                  <Bar dataKey="confirmados" name="Abordajes OK" fill={BRAND.emerald} radius={[5, 5, 0, 0]} maxBarSize={28} />
-                </BarChart>
+                  <Area
+                    type="monotone"
+                    dataKey="recorridos"
+                    name="Recorridos"
+                    stroke={BRAND.navy}
+                    strokeWidth={2.5}
+                    fill="url(#gradTrips)"
+                    dot={{ r: 4, fill: '#fff', stroke: BRAND.navy, strokeWidth: 2 }}
+                    activeDot={{ r: 6 }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="pasajeros"
+                    name="Pasajeros"
+                    stroke={BRAND.teal}
+                    strokeWidth={2.5}
+                    fill="url(#gradPassengers)"
+                    dot={{ r: 4, fill: '#fff', stroke: BRAND.teal, strokeWidth: 2 }}
+                    activeDot={{ r: 6 }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="confirmados"
+                    name="Abordajes confirmados"
+                    stroke={BRAND.gold}
+                    strokeWidth={2.2}
+                    fill="none"
+                    dot={{ r: 3.5, fill: '#fff', stroke: BRAND.gold, strokeWidth: 2 }}
+                    activeDot={{ r: 5.5 }}
+                  />
+                </AreaChart>
               </ResponsiveContainer>
             </div>
           )}
         </article>
 
-        {/* 3. Cobertura biométrica y métodos de abordaje */}
+        {/* 2. Capacidad y ocupación de flota (Medidores ejecutivos + barras limpias) */}
         <article className="chart-card">
           <div className="chart-card-head">
             <div>
-              <h3><ShieldCheck size={16} aria-hidden="true" /> Biometría y verificación</h3>
-              <p className="subtle">
-                {bioTab === 'cobertura'
-                  ? `${bioPct}% de estudiantes con biometría activa (${enrolledAny} de ${bio.totalEstudiantes}).`
-                  : 'Distribución de abordajes confirmados según método.'}
-              </p>
+              <span className="chart-kicker"><BusFront size={14} aria-hidden="true" /> Ocupación de flota</span>
+              <div className="chart-hero-row">
+                <strong className="chart-hero-num">{globalOccPct}%</strong>
+                <span className="chart-hero-sub">{totalAssigned} de {totalCapacity} plazas ocupadas</span>
+              </div>
+            </div>
+          </div>
+
+          {routesData.length === 0 ? (
+            <p className="subtle chart-empty">Aún no hay rutas registradas.</p>
+          ) : (
+            <div className="chart-capacity-list">
+              {routesData.map(route => (
+                <div key={route.id} className="chart-capacity-item">
+                  <div className="chart-capacity-top">
+                    <div>
+                      <strong>{route.nombre}</strong>
+                      <span className="chart-capacity-meta">Placa {route.placa} · {shiftLabel(route.jornada)}</span>
+                    </div>
+                    <div className="chart-capacity-nums">
+                      <strong>{route.asignados} / {route.capacidad}</strong>
+                      <span>{route.ocupacionPct}%</span>
+                    </div>
+                  </div>
+                  <div className="chart-meter-track" role="img" aria-label={`${route.nombre}: ${route.ocupacionPct}% ocupado`}>
+                    <div
+                      className="chart-meter-fill"
+                      style={{ width: `${Math.max(route.asignados > 0 ? 6 : 0, route.ocupacionPct)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+              <div className="chart-mini-bar-wrap">
+                <ResponsiveContainer width="100%" height={110}>
+                  <BarChart data={routesData} layout="vertical" margin={{ top: 4, right: 28, left: 4, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="gradFleetBar" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor={BRAND.navy} />
+                        <stop offset="100%" stopColor={BRAND.teal} />
+                      </linearGradient>
+                    </defs>
+                    <XAxis type="number" hide domain={[0, Math.max(1, ...routesData.map(r => r.capacidad))]} />
+                    <YAxis type="category" dataKey="nombre" width={76} tick={{ fill: '#3f566d', fontSize: 12, fontWeight: 600 }} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      content={<CustomTooltip formatter={(v, e) => `${v} / ${e?.payload?.capacidad ?? 0} estudiantes`} />}
+                    />
+                    <Bar
+                      dataKey="asignados"
+                      name="Estudiantes"
+                      fill="url(#gradFleetBar)"
+                      background={{ fill: '#edf3f8', radius: 8 }}
+                      radius={[8, 8, 8, 8]}
+                      barSize={16}
+                    >
+                      <LabelList dataKey="asignados" position="right" fill="#102841" fontSize={12} fontWeight={700} />
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+        </article>
+
+        {/* 3. Biometría y verificación (Donut con KPI central + desglose lateral) */}
+        <article className="chart-card">
+          <div className="chart-card-head">
+            <div>
+              <span className="chart-kicker"><ShieldCheck size={14} aria-hidden="true" /> Seguridad biométrica</span>
+              <div className="chart-hero-row">
+                <strong className="chart-hero-num">{bioTab === 'cobertura' ? `${bioPct}%` : totalBoardings}</strong>
+                <span className="chart-hero-sub">
+                  {bioTab === 'cobertura'
+                    ? `${enrolledAny} de ${bio.totalEstudiantes} estudiantes enrolados`
+                    : 'abordajes verificados'}
+                </span>
+              </div>
             </div>
             <div className="biometric-tabs" role="tablist">
               <button
@@ -218,71 +335,79 @@ export function OperationalCharts({ stats, onRefresh }) {
             </div>
           </div>
 
-          {bioTab === 'cobertura' ? (
-            bioCoverageData.length === 0 ? (
-              <p className="subtle chart-empty">Sin estudiantes registrados todavía.</p>
-            ) : (
-              <div className="chart-donut-wrap">
-                <ResponsiveContainer width="100%" height={240}>
+          {activeDonutData.length === 0 ? (
+            <p className="subtle chart-empty">
+              {bioTab === 'cobertura'
+                ? 'Aún no hay estudiantes registrados.'
+                : 'Aún no hay abordajes confirmados en recorridos.'}
+            </p>
+          ) : (
+            <div className="chart-donut-split">
+              <div className="chart-donut-ring">
+                <ResponsiveContainer width="100%" height={200}>
                   <PieChart>
                     <Pie
-                      data={bioCoverageData}
+                      data={activeDonutData}
                       dataKey="value"
                       nameKey="name"
                       cx="50%"
-                      cy="48%"
+                      cy="50%"
                       innerRadius={58}
-                      outerRadius={86}
-                      paddingAngle={3}
+                      outerRadius={82}
+                      paddingAngle={4}
+                      cornerRadius={6}
+                      stroke="none"
                     >
-                      {bioCoverageData.map(entry => (
+                      {activeDonutData.map(entry => (
                         <Cell key={entry.name} fill={entry.color} />
                       ))}
                     </Pie>
-                    <Tooltip contentStyle={tooltipStyle} />
-                    <Legend wrapperStyle={{ fontSize: '0.8rem' }} />
+                    <Tooltip content={<CustomTooltip />} />
                   </PieChart>
                 </ResponsiveContainer>
+                <div className="chart-donut-center" aria-hidden="true">
+                  <strong>{activeDonutCenterVal}</strong>
+                  <span>{activeDonutCenterSub}</span>
+                </div>
               </div>
-            )
-          ) : boardingMethodsData.length === 0 ? (
-            <p className="subtle chart-empty">Aún no se han confirmado abordajes en recorridos.</p>
-          ) : (
-            <div className="chart-donut-wrap">
-              <ResponsiveContainer width="100%" height={240}>
-                <PieChart>
-                  <Pie
-                    data={boardingMethodsData}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="48%"
-                    innerRadius={58}
-                    outerRadius={86}
-                    paddingAngle={3}
-                  >
-                    {boardingMethodsData.map(entry => (
-                      <Cell key={entry.name} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip contentStyle={tooltipStyle} />
-                  <Legend wrapperStyle={{ fontSize: '0.8rem' }} />
-                </PieChart>
-              </ResponsiveContainer>
+
+              <div className="chart-breakdown-list">
+                {activeDonutLegend.map(item => {
+                  const base = bioTab === 'cobertura' ? bio.totalEstudiantes : totalBoardings
+                  const pct = base > 0 ? Math.round((item.value / base) * 100) : 0
+                  return (
+                    <div key={item.name} className="chart-breakdown-row">
+                      <span className="chart-breakdown-label">
+                        <i className="chart-dot" style={{ background: item.color }} />
+                        {item.name}
+                      </span>
+                      <span className="chart-breakdown-val">
+                        <strong>{item.value}</strong>
+                        <small>{pct}%</small>
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
             </div>
           )}
         </article>
 
-        {/* 4. Mensualidades y cuentas activas */}
+        {/* 4. Finanzas y usuarios (Resumen ejecutivo + barras horizontales limpias) */}
         <article className="chart-card">
           <div className="chart-card-head">
             <div>
-              <h3><CreditCard size={16} aria-hidden="true" /> Cobro y usuarios del sistema</h3>
-              <p className="subtle">
-                {financeTab === 'mensualidades'
-                  ? `Facturación registrada: ${formatColones(totalBilledColones)}.`
-                  : 'Cuentas activas distribuidas por perfil.'}
-              </p>
+              <span className="chart-kicker"><CreditCard size={14} aria-hidden="true" /> Cobro y comunidad</span>
+              <div className="chart-hero-row">
+                <strong className="chart-hero-num">
+                  {financeTab === 'mensualidades' ? formatColones(totalBilledColones) : totalUsers}
+                </strong>
+                <span className="chart-hero-sub">
+                  {financeTab === 'mensualidades'
+                    ? `${totalReceipts} mensualidad(es) emitidas`
+                    : 'cuentas activas en el sistema'}
+                </span>
+              </div>
             </div>
             <div className="biometric-tabs" role="tablist">
               <button
@@ -303,45 +428,53 @@ export function OperationalCharts({ stats, onRefresh }) {
           </div>
 
           {financeTab === 'mensualidades' ? (
-            billingActiveSlices.length === 0 ? (
+            totalReceipts === 0 ? (
               <p className="subtle chart-empty">Aún no hay mensualidades registradas.</p>
             ) : (
-              <div className="chart-box">
-                <ResponsiveContainer width="100%" height={240}>
-                  <BarChart data={billingData} margin={{ top: 8, right: 12, left: 6, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5edf4" vertical={false} />
-                    <XAxis dataKey="name" tick={{ fill: '#3f566d', fontSize: 12 }} axisLine={{ stroke: '#d9e4ee' }} tickLine={false} />
-                    <YAxis tick={{ fill: '#5b7288', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => `₡${Math.round(v / 1000)}k`} />
-                    <Tooltip
-                      contentStyle={tooltipStyle}
-                      formatter={(value, _name, item) => [
-                        `${formatColones(value)} (${item?.payload?.total ?? 0} recibo(s))`,
-                        'Monto',
-                      ]}
+              <div className="chart-finance-body">
+                <div className="chart-stacked-strip" role="img" aria-label="Proporción de estado de mensualidades">
+                  {billingData.filter(b => b.montoColones > 0).map(item => (
+                    <div
+                      key={item.estado}
+                      className="chart-stacked-seg"
+                      style={{
+                        width: `${Math.max(8, Math.round((item.montoColones / Math.max(1, totalBilledColones)) * 100))}%`,
+                        background: item.color,
+                      }}
+                      title={`${item.name}: ${formatColones(item.montoColones)}`}
                     />
-                    <Bar dataKey="montoColones" name="Monto (CRC)" radius={[6, 6, 0, 0]} maxBarSize={48}>
-                      {billingData.map(entry => (
-                        <Cell key={entry.estado} fill={entry.color} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+                  ))}
+                </div>
+
+                <div className="chart-breakdown-list">
+                  {billingData.map(item => (
+                    <div key={item.estado} className="chart-breakdown-row">
+                      <span className="chart-breakdown-label">
+                        <i className="chart-dot" style={{ background: item.color }} />
+                        {item.name} ({item.total})
+                      </span>
+                      <span className="chart-breakdown-val">
+                        <strong>{formatColones(item.montoColones)}</strong>
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )
           ) : rolesData.length === 0 ? (
             <p className="subtle chart-empty">No hay usuarios activos registrados.</p>
           ) : (
             <div className="chart-box">
-              <ResponsiveContainer width="100%" height={240}>
-                <BarChart data={rolesData} layout="vertical" margin={{ top: 8, right: 18, left: 16, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5edf4" horizontal={false} />
-                  <XAxis type="number" allowDecimals={false} tick={{ fill: '#5b7288', fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <YAxis type="category" dataKey="name" width={125} tick={{ fill: '#3f566d', fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={tooltipStyle} formatter={value => [`${value} cuenta(s)`, 'Activos']} />
-                  <Bar dataKey="total" name="Cuentas activas" radius={[0, 6, 6, 0]} maxBarSize={28}>
+              <ResponsiveContainer width="100%" height={205}>
+                <BarChart data={rolesData} layout="vertical" margin={{ top: 6, right: 32, left: 6, bottom: 4 }}>
+                  <XAxis type="number" hide allowDecimals={false} />
+                  <YAxis type="category" dataKey="name" width={132} tick={{ fill: '#3f566d', fontSize: 12, fontWeight: 600 }} axisLine={false} tickLine={false} />
+                  <Tooltip content={<CustomTooltip formatter={v => `${v} cuenta(s)`} />} />
+                  <Bar dataKey="total" name="Cuentas activas" background={{ fill: '#eef4f8', radius: 8 }} radius={[8, 8, 8, 8]} barSize={18}>
                     {rolesData.map(entry => (
                       <Cell key={entry.name} fill={entry.color} />
                     ))}
+                    <LabelList dataKey="total" position="right" fill="#102841" fontSize={12} fontWeight={700} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
