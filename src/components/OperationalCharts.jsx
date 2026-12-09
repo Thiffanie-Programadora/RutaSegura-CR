@@ -135,18 +135,26 @@ export function OperationalCharts({ stats, reports, token }) {
     try {
       const targetReport = reportHistory.find(r => Number(r.id) === Number(reportId)) ?? latestReport
       const response = await fetch(`/api/operaciones/admin/reportes-24h/${reportId}/csv?seccion=${encodeURIComponent(seccion)}`, {
+        credentials: 'same-origin',
         headers: { Authorization: `Bearer ${token}` },
       })
       if (!response.ok) throw new Error('No se pudo descargar el reporte CSV.')
-      const blob = await response.blob()
+      const csvText = await response.text()
+      const filename = `rutasegura-reporte-24h-${seccion}-${targetReport?.fecha_corte ?? 'corte'}.csv`
+      const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' })
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download = `rutasegura-reporte-24h-${seccion}-${targetReport?.fecha_corte ?? 'corte'}.csv`
-      document.body.appendChild(anchor)
+      anchor.download = filename
+      anchor.style.display = 'none'
+      const host = reportDialogRef.current?.open ? reportDialogRef.current : document.body
+      host.appendChild(anchor)
       anchor.click()
-      anchor.remove()
-      URL.revokeObjectURL(url)
+      setTimeout(() => {
+        anchor.remove()
+        URL.revokeObjectURL(url)
+      }, 60_000)
+      setReportFeedback({ message: `Reporte descargado: ${filename}` })
     } catch (failure) {
       setReportFeedback({ error: true, message: failure.message })
     } finally {
