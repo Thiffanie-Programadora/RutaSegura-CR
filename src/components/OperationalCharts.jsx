@@ -301,7 +301,7 @@ export function OperationalCharts({ stats, reports, token }) {
           <div className="chart-card-foot">
             <button type="button" className="chart-report-btn" disabled={reportBusy} onClick={() => openReport('actividad')}>
               <Eye size={14} aria-hidden="true" />
-              Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}
+              Reporte
             </button>
             {latestReport && (
               <button type="button" className="chart-foot-btn" disabled={reportBusy} onClick={() => downloadCsv('actividad')}>
@@ -377,7 +377,7 @@ export function OperationalCharts({ stats, reports, token }) {
           <div className="chart-card-foot">
             <button type="button" className="chart-report-btn" disabled={reportBusy} onClick={() => openReport('flota')}>
               <Eye size={14} aria-hidden="true" />
-              Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}
+              Reporte
             </button>
             {latestReport && (
               <button type="button" className="chart-foot-btn" disabled={reportBusy} onClick={() => downloadCsv('flota')}>
@@ -478,7 +478,7 @@ export function OperationalCharts({ stats, reports, token }) {
           <div className="chart-card-foot">
             <button type="button" className="chart-report-btn" disabled={reportBusy} onClick={() => openReport('biometria')}>
               <Eye size={14} aria-hidden="true" />
-              Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}
+              Reporte
             </button>
             {latestReport && (
               <button type="button" className="chart-foot-btn" disabled={reportBusy} onClick={() => downloadCsv('biometria')}>
@@ -578,7 +578,7 @@ export function OperationalCharts({ stats, reports, token }) {
           <div className="chart-card-foot">
             <button type="button" className="chart-report-btn" disabled={reportBusy} onClick={() => openReport('finanzas')}>
               <Eye size={14} aria-hidden="true" />
-              Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}
+              Reporte
             </button>
             {latestReport && (
               <button type="button" className="chart-foot-btn" disabled={reportBusy} onClick={() => downloadCsv('finanzas')}>
