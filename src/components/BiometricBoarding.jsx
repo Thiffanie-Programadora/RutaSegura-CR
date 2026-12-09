@@ -2,13 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Camera,
   CheckCircle2,
-  Eye,
   Fingerprint,
   Loader2,
   ScanFace,
   ShieldCheck,
-  Sparkles,
-  Trash2,
   UserCheck,
   VideoOff,
 } from 'lucide-react'
@@ -799,195 +796,138 @@ export function BiometricBoarding({ token, tripId, student, passengers = [], sta
     : null
   const recognizedAlreadyBoarded = Boolean(recognizedRow?.etapas?.split(',').includes(stage))
 
+  const infoCardTone = cameraOn && recognized?.matched
+    ? ' biometric-info-card-match'
+    : cameraOn && recognized && !recognized.matched && recognized.hasTemplates
+      ? ' biometric-info-card-warn'
+      : ''
+
   return (
     <div className="biometric-box">
       <div className="biometric-head">
         <div>
-          <h3>Verificación biométrica de abordaje</h3>
+          <h3>Verificación biométrica</h3>
           <p className="subtle">
-            {student
-              ? <>Estudiante seleccionado: <strong>{student.nombre}</strong> · Red neuronal facial 128-D (3 muestras promediadas · Ley N.º 8968: sin guardar fotografías).</>
-              : <><strong>Modo identificación automática:</strong> no hace falta elegir estudiante; enciende la cámara y el sistema reconocerá el nombre en vivo.</>}
+            {templatesCount} de {passengers.length || templatesCount} rostros registrados en esta ruta · Ley N.º 8968 (sin fotografías)
           </p>
         </div>
-        <div className="inline-actions">
+        <div className="biometric-tabs" role="tablist" aria-label="Método biométrico">
           <button
             type="button"
-            className={'button button-sm ' + (mode === 'facial' ? 'button-primary' : 'button-light')}
+            role="tab"
+            aria-selected={mode === 'facial'}
+            className={'biometric-tab' + (mode === 'facial' ? ' biometric-tab-active' : '')}
             onClick={() => { setMode('facial'); setFeedback(null) }}
           >
-            <Camera size={15} aria-hidden="true" /> Biometría facial (128-D)
+            <Camera size={15} aria-hidden="true" /> Facial
           </button>
           <button
             type="button"
-            className={'button button-sm ' + (mode === 'huella' ? 'button-primary' : 'button-light')}
+            role="tab"
+            aria-selected={mode === 'huella'}
+            className={'biometric-tab' + (mode === 'huella' ? ' biometric-tab-active' : '')}
             onClick={() => { stopCamera(); setMode('huella'); setFeedback(null) }}
           >
-            <Fingerprint size={15} aria-hidden="true" /> Huella dactilar (WebAuthn)
+            <Fingerprint size={15} aria-hidden="true" /> Huella
           </button>
         </div>
-      </div>
-
-      {passengers.length > 0 && (
-        <div className="biometric-roster" aria-label="Estado biométrico de pasajeros">
-          <button
-            type="button"
-            className={'biometric-pill' + (!student ? ' biometric-pill-active' : '')}
-            disabled={busy}
-            onClick={() => onSelectStudent?.('')}
-          >
-            <ScanFace size={14} aria-hidden="true" /> Modo automático
-          </button>
-          {passengers.map(p => {
-            const hasFace = enrolledIds.includes(p.estudiante_id)
-            const isSelected = Number(student?.estudiante_id) === Number(p.estudiante_id)
-            return (
-              <button
-                key={p.estudiante_id}
-                type="button"
-                disabled={busy}
-                className={
-                  'biometric-pill'
-                  + (isSelected ? ' biometric-pill-active' : hasFace ? ' biometric-pill-enrolled' : '')
-                }
-                onClick={() => onSelectStudent?.(p.estudiante_id)}
-                title={hasFace ? 'Rostro 128-D registrado' : 'Sin rostro registrado aún'}
-              >
-                {hasFace && <CheckCircle2 size={13} aria-hidden="true" />}
-                {p.nombre}
-              </button>
-            )
-          })}
-        </div>
-      )}
-
-      <div className="biometric-status-row">
-        <Status tone={templatesCount > 0 ? 'teal' : 'navy'}>
-          {templatesCount} / {passengers.length || templatesCount} rostros enrolados
-        </Status>
-        {student && (
-          <>
-            <Status tone={activeEnrolled.facial ? 'teal' : 'navy'}>
-              {activeEnrolled.facial ? <><CheckCircle2 size={14} aria-hidden="true" /> Facial 128-D activa</> : 'Facial pendiente'}
-            </Status>
-            <Status tone={activeEnrolled.huella ? 'teal' : 'navy'}>
-              {activeEnrolled.huella ? <><CheckCircle2 size={14} aria-hidden="true" /> Huella activa</> : 'Huella pendiente'}
-            </Status>
-          </>
-        )}
-        {cameraOn && (
-          <>
-            <Status tone={faceDetected ? 'teal' : 'gold'}>
-              {faceDetected ? 'Rostro rastreado (68 pts)' : 'Buscando rostro…'}
-            </Status>
-            <Status tone={livenessPassed ? 'teal' : 'gold'}>
-              <Eye size={14} aria-hidden="true" /> {livenessPassed ? 'Prueba de vida OK' : `Prueba de vida ${livenessPct}%`}
-            </Status>
-          </>
-        )}
       </div>
 
       {mode === 'facial' ? (
         <div className="biometric-panel">
           <div className="biometric-stage-grid">
-            <div className="biometric-camera-wrap">
+            <div className={'biometric-camera-wrap' + (cameraOn && recognized?.matched ? ' biometric-camera-live' : '')}>
               {cameraOn ? (
                 <>
                   <video ref={videoRef} autoPlay playsInline muted className="biometric-video" />
                   <canvas ref={canvasRef} className="biometric-canvas" aria-hidden="true" />
-                  <div className={'face-guide-oval' + (livenessPassed ? ' face-guide-ok' : '')} aria-hidden="true" />
-                  {recognized && (
-                    <div className={'face-id-badge ' + (recognized.matched ? 'face-id-badge-match' : 'face-id-badge-unknown')}>
-                      {recognized.matched
-                        ? `Identificado: ${recognized.nombre} (${recognized.confidence}%)`
-                        : recognized.hasTemplates
-                          ? 'Rostro no registrado en esta ruta'
-                          : 'Registra al menos un rostro para identificar'}
-                    </div>
-                  )}
+                  {!faceDetected && <div className={'face-guide-oval' + (livenessPassed ? ' face-guide-ok' : '')} aria-hidden="true" />}
                 </>
               ) : (
                 <div className="biometric-placeholder">
-                  {engineLoading ? <Loader2 size={28} className="spin" aria-hidden="true" /> : <ScanFace size={32} aria-hidden="true" />}
+                  {engineLoading ? <Loader2 size={28} className="spin" aria-hidden="true" /> : <ScanFace size={34} aria-hidden="true" />}
                   <span>
                     {engineLoading
-                      ? 'Cargando red neuronal facial 128-D y malla de 68 puntos…'
-                      : 'Enciende la cámara para identificar estudiantes automáticamente o enrolar un rostro'}
+                      ? 'Cargando reconocimiento facial…'
+                      : 'Enciende la cámara para identificar automáticamente o registrar un rostro'}
                   </span>
                 </div>
               )}
             </div>
 
             <div className="biometric-controls">
-              {cameraOn && (
-                <div className="biometric-progress-wrap">
-                  <div className="biometric-progress-label">
-                    <span>{livenessHint}</span>
-                    <span>{livenessPct}%</span>
-                  </div>
-                  <div className="biometric-progress-track">
-                    <div className="biometric-progress-bar" style={{ width: `${livenessPct}%` }} />
-                  </div>
-                </div>
-              )}
-
-              {cameraOn && recognized?.matched && (
-                <div className="biometric-match-card">
-                  <span>
-                    <UserCheck size={16} aria-hidden="true" style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />
-                    Este rostro pertenece a <strong>{recognized.nombre}</strong>
-                    {recognized.institucion ? ` · ${recognized.institucion}` : ''}
-                    {recognized.parada ? ` · Parada: ${recognized.parada}` : recognized.orden_programado ? ` · Parada #${recognized.orden_programado}` : ''}
-                    {` · Similitud ${recognized.confidence}%`}
-                    {recognizedAlreadyBoarded ? ' · Ya confirmó esta etapa' : ''}
+              <div className={'biometric-info-card' + infoCardTone}>
+                <div className="biometric-info-top">
+                  <span className="biometric-info-title">
+                    {cameraOn && recognized?.matched ? (
+                      <>
+                        <UserCheck size={16} aria-hidden="true" />
+                        {recognized.nombre}
+                      </>
+                    ) : cameraOn && recognized && !recognized.matched && recognized.hasTemplates ? (
+                      <>Rostro no registrado</>
+                    ) : student ? (
+                      <>{student.nombre}</>
+                    ) : (
+                      <>
+                        <ScanFace size={16} aria-hidden="true" />
+                        Identificación automática
+                      </>
+                    )}
                   </span>
-                  {Number(recognized.estudiante_id) !== Number(student?.estudiante_id || 0) && onSelectStudent && (
-                    <button
-                      type="button"
-                      className="button button-light button-sm"
-                      disabled={busy}
-                      onClick={() => onSelectStudent(recognized.estudiante_id)}
-                    >
-                      Seleccionar
-                    </button>
+
+                  {cameraOn && recognized?.matched ? (
+                    <Status tone="teal">{recognized.confidence}% similitud</Status>
+                  ) : student ? (
+                    <Status tone={activeEnrolled.facial ? 'teal' : 'navy'}>
+                      {activeEnrolled.facial ? 'Rostro activo' : 'Sin rostro'}
+                    </Status>
+                  ) : (
+                    <Status tone="navy">Sin nombre previo</Status>
                   )}
                 </div>
-              )}
 
-              {cameraOn && recognized && !recognized.matched && recognized.hasTemplates && (
-                <div className="biometric-match-card biometric-match-card-unknown">
-                  <span>
-                    Rostro detectado, pero no coincide con ningún estudiante enrolado en esta ruta (dist. {recognized.distance?.toFixed(2)}).
-                  </span>
+                <div className="biometric-info-meta">
+                  {cameraOn && recognized?.matched ? (
+                    <>
+                      {recognized.institucion ? `${recognized.institucion} · ` : ''}
+                      {recognized.parada ? `Parada: ${recognized.parada}` : recognized.orden_programado ? `Parada #${recognized.orden_programado}` : 'Ruta activa'}
+                      {recognizedAlreadyBoarded ? ' · Ya confirmó esta etapa' : ' · Listo para confirmar abordaje'}
+                    </>
+                  ) : cameraOn && recognized && !recognized.matched && recognized.hasTemplates ? (
+                    <>No coincide con los rostros enrolados en esta ruta (dist. {recognized.distance?.toFixed(2)}).</>
+                  ) : student ? (
+                    <>
+                      {activeEnrolled.facial
+                        ? 'Tiene vector biométrico 128-D activo. Puedes verificar o actualizar su rostro.'
+                        : 'Selecciona «Encender cámara» y luego «Registrar rostro» para enrolar.'}
+                    </>
+                  ) : (
+                    <>Deja el campo Estudiante vacío: la cámara detecta y rellena el nombre sola.</>
+                  )}
                 </div>
-              )}
 
-              <label className="check-row">
-                <input type="checkbox" checked={autoBoard} onChange={event => setAutoBoard(event.target.checked)} disabled={busy} />
-                <span>
-                  <Sparkles size={14} aria-hidden="true" style={{ verticalAlign: 'text-bottom', marginRight: 4 }} />
-                  Confirmar abordaje automáticamente al reconocer el rostro (modo manos libres).
-                </span>
-              </label>
+                {cameraOn && (
+                  <div className="biometric-progress-wrap">
+                    <div className="biometric-progress-label">
+                      <span>{livenessHint}</span>
+                      <span>{livenessPct}%</span>
+                    </div>
+                    <div className="biometric-progress-track">
+                      <div className="biometric-progress-bar" style={{ width: `${livenessPct}%` }} />
+                    </div>
+                  </div>
+                )}
+              </div>
 
-              {student && (
-                <label className="check-row">
-                  <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={busy} />
-                  Confirmo consentimiento informado del encargado para registrar/actualizar biometría (Ley N.º 8968).
-                </label>
-              )}
-
-              <div className="inline-actions">
+              <div className="biometric-actions">
                 {!cameraOn ? (
                   <button type="button" className="button button-primary" disabled={busy || engineLoading} onClick={startCamera}>
                     {engineLoading ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Camera size={16} aria-hidden="true" />}
-                    {engineLoading ? 'Cargando modelos…' : 'Encender cámara'}
+                    {engineLoading ? 'Cargando…' : 'Encender cámara'}
                   </button>
                 ) : (
                   <>
-                    <button type="button" className="button button-light" disabled={busy} onClick={stopCamera}>
-                      <VideoOff size={16} aria-hidden="true" /> Apagar cámara
-                    </button>
                     <button
                       type="button"
                       className="button button-primary"
@@ -997,30 +937,54 @@ export function BiometricBoarding({ token, tripId, student, passengers = [], sta
                       {busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <CheckCircle2 size={16} aria-hidden="true" />}
                       {busyLabel
                         || (recognized?.matched
-                          ? `Confirmar abordaje · ${recognized.nombre}`
-                          : 'Identificar y confirmar abordaje')}
+                          ? `Confirmar · ${recognized.nombre}`
+                          : 'Confirmar abordaje')}
                     </button>
-                    <button
-                      type="button"
-                      className="button button-light"
-                      disabled={busy || !student || !livenessPassed}
-                      onClick={enrollFacial}
-                    >
-                      {busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}
-                      {!student
-                        ? 'Elige un estudiante para registrar'
-                        : activeEnrolled.facial
-                          ? `Actualizar rostro (${student.nombre})`
-                          : `Registrar rostro (${student.nombre})`}
+                    {student && (
+                      <button
+                        type="button"
+                        className="button button-light"
+                        disabled={busy || !livenessPassed}
+                        onClick={enrollFacial}
+                      >
+                        <ShieldCheck size={16} aria-hidden="true" />
+                        {activeEnrolled.facial ? 'Actualizar rostro' : 'Registrar rostro'}
+                      </button>
+                    )}
+                    <button type="button" className="button button-light" disabled={busy} onClick={stopCamera}>
+                      <VideoOff size={16} aria-hidden="true" /> Apagar
                     </button>
                   </>
                 )}
-                {student && activeEnrolled.facial && (
-                  <button type="button" className="button button-light button-sm" disabled={busy} onClick={() => revoke('facial')}>
-                    <Trash2 size={14} aria-hidden="true" /> Revocar facial
-                  </button>
+              </div>
+
+              <div className="biometric-checks">
+                <label className="biometric-check">
+                  <input type="checkbox" checked={autoBoard} onChange={event => setAutoBoard(event.target.checked)} disabled={busy} />
+                  <span>Confirmar abordaje automáticamente al reconocer el rostro</span>
+                </label>
+                {student && (
+                  <label className="biometric-check">
+                    <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={busy} />
+                    <span>Consentimiento informado del encargado verificado (Ley N.º 8968)</span>
+                  </label>
                 )}
               </div>
+
+              {(student || (cameraOn && recognized?.matched && Number(recognized.estudiante_id) !== Number(student?.estudiante_id || 0))) && (
+                <div className="biometric-actions">
+                  {student && onSelectStudent && (
+                    <button type="button" className="biometric-link-btn" disabled={busy} onClick={() => onSelectStudent('')}>
+                      Cambiar a modo automático
+                    </button>
+                  )}
+                  {student && activeEnrolled.facial && (
+                    <button type="button" className="biometric-link-btn biometric-link-btn-danger" disabled={busy} onClick={() => revoke('facial')}>
+                      Revocar rostro de {student.nombre}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1028,32 +992,48 @@ export function BiometricBoarding({ token, tripId, student, passengers = [], sta
         </div>
       ) : (
         <div className="biometric-panel">
-          <p className="subtle">
-            {!student
-              ? 'Selecciona un estudiante arriba para registrar o verificar su huella dactilar (WebAuthn).'
-              : webauthnReady
-                ? 'Lector biométrico del dispositivo (Windows Hello / sensor de huella) detectado y listo.'
-                : 'Este equipo no reporta lector de huella/Windows Hello configurado; puedes intentar vincular un autenticador USB o usar Biometría facial / PIN de custodia.'}
-          </p>
+          <div className="biometric-info-card">
+            <div className="biometric-info-top">
+              <span className="biometric-info-title">
+                <Fingerprint size={16} aria-hidden="true" />
+                {student ? student.nombre : 'Selecciona un estudiante'}
+              </span>
+              {student && (
+                <Status tone={activeEnrolled.huella ? 'teal' : 'navy'}>
+                  {activeEnrolled.huella ? 'Huella activa' : 'Sin huella'}
+                </Status>
+              )}
+            </div>
+            <div className="biometric-info-meta">
+              {!student
+                ? 'Elige un estudiante en el menú superior para registrar o verificar su huella dactilar (WebAuthn).'
+                : webauthnReady
+                  ? 'Lector biométrico del dispositivo (Windows Hello / huella) disponible.'
+                  : 'Este equipo no reporta sensor de huella configurado; puedes usar un autenticador USB o biometría facial.'}
+            </div>
+          </div>
+
           {student && (
-            <label className="check-row">
+            <label className="biometric-check">
               <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={busy} />
-              Confirmo consentimiento informado del encargado para registrar huella dactilar (Ley N.º 8968).
+              <span>Consentimiento informado del encargado verificado (Ley N.º 8968)</span>
             </label>
           )}
-          <div className="inline-actions">
-            <button type="button" className="button button-light" disabled={busy || !student} onClick={enrollFingerprint}>
-              <Fingerprint size={16} aria-hidden="true" /> {activeEnrolled.huella ? 'Re-registrar huella' : 'Registrar huella dactilar'}
-            </button>
+
+          <div className="biometric-actions">
             <button type="button" className="button button-primary" disabled={busy || !student || !activeEnrolled.huella} onClick={verifyFingerprintAndBoard}>
-              <CheckCircle2 size={16} aria-hidden="true" /> Verificar huella y confirmar abordaje
+              <CheckCircle2 size={16} aria-hidden="true" /> Verificar y confirmar
+            </button>
+            <button type="button" className="button button-light" disabled={busy || !student} onClick={enrollFingerprint}>
+              <Fingerprint size={16} aria-hidden="true" /> {activeEnrolled.huella ? 'Actualizar huella' : 'Registrar huella'}
             </button>
             {student && activeEnrolled.huella && (
-              <button type="button" className="button button-light button-sm" disabled={busy} onClick={() => revoke('huella')}>
-                <Trash2 size={14} aria-hidden="true" /> Revocar huella
+              <button type="button" className="biometric-link-btn biometric-link-btn-danger" disabled={busy} onClick={() => revoke('huella')}>
+                Revocar huella
               </button>
             )}
           </div>
+
           {feedback && <Notice error={feedback.error}>{feedback.message}</Notice>}
         </div>
       )}
