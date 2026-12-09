@@ -116,7 +116,7 @@ const agents = {
       dias: quantity(integer(1, 30)),
       nota: note,
     },
-    task: 'Eres el Agente Automático de Vencimientos de RutaSegura CR. A partir de los conteos agregados de mensualidades por vencer y vencidas (en colones), redacta una alerta ejecutiva breve en español con la acción prioritaria de seguimiento para Administración. No inventes nombres ni correos ni cifras fuera del contexto.',
+    task: 'Eres el Agente Automático de Vencimientos de RutaSegura CR. Cada 24 horas detectas mensualidades vencidas o por vencer y envías recordatorios automáticamente sin intervención del administrador. Redacta un resumen breve en español indicando el estado detectado y los recordatorios enviados automáticamente. No inventes nombres ni correos ni cifras fuera del contexto.',
     context: buildExpiryAgentContext,
   },
 }
@@ -532,18 +532,21 @@ async function buildExpiryAgentContext({ dias = 7, nota } = {}) {
 export async function runExpiryAgentSummary(statsPayload, answer = modelAnswer) {
   const started = Date.now()
   const formatCRC = v => `₡${Number(v || 0).toLocaleString('es-CR')}`
-  const { ventana_dias, total_en_alerta, vencidas, vencen_hoy, por_vencer, monto_riesgo_colones } = statsPayload
+  const { ventana_dias, total_en_alerta, vencidas, vencen_hoy, por_vencer, monto_riesgo_colones, recordatorios_enviados = 0 } = statsPayload
 
   let fallback
   if (total_en_alerta === 0) {
-    fallback = `Todo al día: no hay mensualidades vencidas ni por vencer en los próximos ${ventana_dias} días.`
+    fallback = `Corte automático 24 h completado: todas las mensualidades están al día para los próximos ${ventana_dias} días.`
   } else {
     const partes = []
     if (vencidas > 0) partes.push(vencidas === 1 ? '1 vencida' : `${vencidas} vencidas`)
     if (vencen_hoy > 0) partes.push(vencen_hoy === 1 ? '1 vence hoy' : `${vencen_hoy} vencen hoy`)
     if (por_vencer > 0) partes.push(por_vencer === 1 ? `1 por vencer en los próximos ${ventana_dias} días` : `${por_vencer} por vencer en los próximos ${ventana_dias} días`)
-    const unidad = total_en_alerta === 1 ? 'mensualidad en seguimiento' : 'mensualidades en seguimiento'
-    fallback = `Se detectó ${total_en_alerta} ${unidad} (${partes.join(', ')}) por ${formatCRC(monto_riesgo_colones)}. Prioriza el recordatorio a los encargados antes del vencimiento.`
+    const unidad = total_en_alerta === 1 ? 'mensualidad' : 'mensualidades'
+    const avisoTxt = recordatorios_enviados === 1
+      ? 'Se envió 1 recordatorio automático al encargado correspondiente.'
+      : `Se enviaron ${recordatorios_enviados} recordatorios automáticos a los encargados correspondientes.`
+    fallback = `Corte automático 24 h completado: ${total_en_alerta} ${unidad} en seguimiento (${partes.join(', ')}) por ${formatCRC(monto_riesgo_colones)}. ${avisoTxt}`
   }
 
   let resumenIa = fallback

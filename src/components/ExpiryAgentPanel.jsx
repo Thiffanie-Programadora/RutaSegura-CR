@@ -1,5 +1,4 @@
-import { Link } from 'react-router-dom'
-import { AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Sparkles } from 'lucide-react'
+import { AlertTriangle, BellRing, CalendarClock, CheckCircle2, Sparkles } from 'lucide-react'
 import { Status } from './ui'
 
 const formatColones = value =>
@@ -63,8 +62,8 @@ export function ExpiryAgentPanel({ report }) {
           <div>
             <h3>{hasAlerts ? 'Mensualidades por vencer' : 'Mensualidades al día'}</h3>
             <p className="expiry-sub">
-              Agente automático cada 24 h
-              {report.proximo_corte_en ? ` · Próximo corte: ${fmtDateTime(report.proximo_corte_en)}` : ''}
+              Agente autónomo cada 24 h
+              {report.proximo_corte_en ? ` · Próxima actualización: ${fmtDateTime(report.proximo_corte_en)}` : ''}
             </p>
           </div>
         </div>
@@ -73,12 +72,10 @@ export function ExpiryAgentPanel({ report }) {
           {hasAlerts && (
             <div className="expiry-total">
               <strong>{formatColones(report.monto_riesgo_colones)}</strong>
-              <span>{countText} en seguimiento</span>
+              <span>{countText} · {report.recordatorios_enviados ?? 0} aviso(s) enviado(s)</span>
             </div>
           )}
-          <Link className="button button-light button-sm" to="/admin/pagos">
-            Ver mensualidades <ChevronRight size={14} aria-hidden="true" />
-          </Link>
+          <Status tone="teal">Automático 24 h</Status>
         </div>
       </div>
 
@@ -106,7 +103,12 @@ export function ExpiryAgentPanel({ report }) {
                     <CalendarClock size={14} aria-hidden="true" />
                     Vence {fmtDate(item.vence_el)}
                   </span>
-                  <span className="expiry-period">Período {fmtPeriod(item.periodo)}</span>
+                  <span className="expiry-period">
+                    Período {fmtPeriod(item.periodo)}
+                    {item.recordatorio_enviado && (
+                      <> · <BellRing size={11} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-1px' }} /> Aviso enviado</>
+                    )}
+                  </span>
                 </div>
 
                 <div className="expiry-right">

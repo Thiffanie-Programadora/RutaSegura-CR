@@ -142,6 +142,11 @@ export function AdminDashboard({ token }) {
     return () => controller.abort()
   }, [token, refresh])
 
+  useEffect(() => {
+    const timer = setInterval(() => reload(v => v + 1), 5 * 60 * 1000)
+    return () => clearInterval(timer)
+  }, [])
+
   const openRequests = (data?.solicitudes ?? []).filter(s => ['recibida', 'en_revision', 'programada'].includes(s.estado))
   const openSuppressions = openRequests.filter(s => s.tipo === 'supresion')
   const currentReq = openRequests.find(s => String(s.id) === selectedReq) ?? openRequests[0] ?? null

@@ -3,6 +3,7 @@ import { authTransaction, select, write } from '../models/auth.js'
 import { adminAnalytics } from '../models/operations.js'
 import { audit } from './accounts.js'
 import { runExpiryAgentSummary, runReport24hAgent } from './agents.js'
+import { sendMail } from './integrations.js'
 
 export const REPORT_INTERVAL_HOURS = 24
 const REPORT_INTERVAL_MS = REPORT_INTERVAL_HOURS * 60 * 60 * 1000
@@ -266,6 +267,7 @@ async function queryUpcomingBillings(ventanaDias = 7) {
     return {
       id: Number(r.id),
       estudiante_id: Number(r.estudiante_id),
+      responsable_id: Number(r.responsable_id),
       estudiante: r.estudiante,
       responsable: r.responsable,
       correo: r.correo,
@@ -277,6 +279,40 @@ async function queryUpcomingBillings(ventanaDias = 7) {
       urgencia,
     }
   })
+}
+
+async function dispatchAutomaticReminders(items, fechaCorte) {
+  const stamp = nowIso()
+  let sentCount = 0
+  const enriched = []
+  for (const item of items) {
+    const key = `recordatorio_pago:${item.id}:${fechaCorte}`
+    let alreadySent = false
+    try {
+      const [exists] = await select('SELECT id FROM notificaciones WHERE clave_idempotencia=$key LIMIT 1', { key })
+      alreadySent = Boolean(exists)
+      if (!alreadySent && item.responsable_id) {
+        await write(`INSERT IGNORE INTO notificaciones(destinatario_id,abordaje_id,solicitud_id,clave_idempotencia,tipo,estado,intentos,creado_en,enviado_en)
+          VALUES ($destinatario,NULL,NULL,$key,'recordatorio_vencimiento','enviada',1,$stamp,$stamp)`,
+        { destinatario: item.responsable_id, key, stamp })
+        if (item.correo && process.env.MAIL_WEBHOOK_URL && process.env.MAIL_WEBHOOK_SECRET) {
+          await sendMail({
+            tipo: 'recordatorio_vencimiento',
+            para: item.correo,
+            idempotencia: key,
+            estudiante: item.estudiante,
+            vence_el: item.vence_el,
+            monto_colones: item.monto_colones,
+          }).catch(() => {})
+        }
+      }
+      sentCount += 1
+      enriched.push({ ...item, recordatorio_enviado: true })
+    } catch {
+      enriched.push({ ...item, recordatorio_enviado: alreadySent })
+    }
+  }
+  return { enriched, sentCount }
 }
 
 function hydrateExpiryReport(row, liveItems = null) {
@@ -302,13 +338,16 @@ function hydrateExpiryReport(row, liveItems = null) {
     total_por_vencer: Number(row.total_por_vencer || 0),
     total_vencidas: Number(row.total_vencidas || 0),
     monto_riesgo_colones: Number(row.monto_riesgo_colones || 0),
+    recordatorios_enviados: detalle.filter(item => item.recordatorio_enviado).length,
     mensualidades: detalle,
   }
 }
 
 export async function generateAutomaticExpiryReport(ventanaDias = 7) {
   const dias = Math.max(1, Math.min(30, Number(ventanaDias) || 7))
-  const items = await queryUpcomingBillings(dias)
+  const fechaCorte = dateCR()
+  const rawItems = await queryUpcomingBillings(dias)
+  const { enriched: items, sentCount } = await dispatchAutomaticReminders(rawItems, fechaCorte)
   const vencidas = items.filter(i => i.urgencia === 'vencida').length
   const vencenHoy = items.filter(i => i.urgencia === 'hoy').length
   const porVencer = items.filter(i => i.urgencia === 'por_vencer').length + vencenHoy
@@ -321,9 +360,9 @@ export async function generateAutomaticExpiryReport(ventanaDias = 7) {
     vencen_hoy: vencenHoy,
     por_vencer: items.filter(i => i.urgencia === 'por_vencer').length,
     monto_riesgo_colones: montoRiesgo,
+    recordatorios_enviados: sentCount,
   })
 
-  const fechaCorte = dateCR()
   const stamp = nowIso()
 
   return authTransaction(async tx => {
