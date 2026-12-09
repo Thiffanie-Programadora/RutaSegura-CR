@@ -1,5 +1,18 @@
 import { Router } from 'express'
-import { getAdminAnalytics, getAdminOverview, getAuditCounts, getFamilyAbsences, getFamilyAssignments, getFamilyPayments, getFamilyStudents, operationsList, operationsSummary } from '../controllers/operations.js'
+import {
+  createOperationalReport,
+  downloadOperationalReportCsv,
+  getAdminAnalytics,
+  getAdminOverview,
+  getAuditCounts,
+  getFamilyAbsences,
+  getFamilyAssignments,
+  getFamilyPayments,
+  getFamilyStudents,
+  getOperationalReports,
+  operationsList,
+  operationsSummary,
+} from '../controllers/operations.js'
 import { allowRoles, authenticate } from '../middlewares/auth.js'
 
 export const operationsRouter = Router()
@@ -8,6 +21,9 @@ operationsRouter.use(authenticate)
 operationsRouter.get('/resumen', allowRoles('admin', 'auditor'), operationsSummary)
 operationsRouter.get('/admin/panorama', allowRoles('admin'), getAdminOverview)
 operationsRouter.get('/admin/estadisticas', allowRoles('admin', 'auditor'), getAdminAnalytics)
+operationsRouter.get('/admin/reportes-24h', allowRoles('admin', 'auditor'), getOperationalReports)
+operationsRouter.post('/admin/reportes-24h', allowRoles('admin'), createOperationalReport)
+operationsRouter.get('/admin/reportes-24h/:id/csv', allowRoles('admin', 'auditor'), downloadOperationalReportCsv)
 for (const module of ['flota', 'rutas', 'estudiantes', 'pagos', 'integraciones']) {
   operationsRouter.get('/admin/' + module, allowRoles('admin'), operationsList(module))
 }

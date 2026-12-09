@@ -120,12 +120,13 @@ export function AdminDashboard({ token }) {
     Promise.all([
       api('/operaciones/resumen', { token, signal: controller.signal }),
       api('/operaciones/admin/estadisticas', { token, signal: controller.signal }),
+      api('/operaciones/admin/reportes-24h', { token, signal: controller.signal }),
       api('/auditoria/solicitudes', { token, signal: controller.signal }),
       api('/auditoria/bitacora', { token, signal: controller.signal }),
     ])
-      .then(([summary, analytics, solicitudes, bitacora]) => {
+      .then(([summary, analytics, reportes, solicitudes, bitacora]) => {
         if (controller.signal.aborted) return
-        setData({ resumen: summary.resumen, estadisticas: analytics.estadisticas, solicitudes, bitacora })
+        setData({ resumen: summary.resumen, estadisticas: analytics.estadisticas, reportes, solicitudes, bitacora })
         setError('')
       })
       .catch(failure => { if (failure.name !== 'AbortError') setError(failure.message) })
@@ -193,7 +194,12 @@ export function AdminDashboard({ token }) {
             ['Recorridos activos', data.estadisticas?.totales?.recorridosActivos ?? 0, Activity],
           ]} />
 
-          <OperationalCharts stats={data.estadisticas} onRefresh={() => reload(v => v + 1)} />
+          <OperationalCharts
+            stats={data.estadisticas}
+            reports={data.reportes}
+            token={token}
+            onRefresh={() => reload(v => v + 1)}
+          />
 
           <Panel title="Accesos directos de supervisión y control exclusivo">
             <p className="subtle">

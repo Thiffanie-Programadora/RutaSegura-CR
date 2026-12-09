@@ -1,5 +1,7 @@
 import { sequelize } from '../config/database.js'
+import { HttpError } from '../middlewares/errors.js'
 import { adminAnalytics, adminList, adminOverview, auditCounts, familyAbsences, familyAssignments, familyPayments, familyStudents } from '../models/operations.js'
+import { buildOperationalReportCsv, generateOperationalReport, listOperationalReports } from '../services/reports.js'
 
 export async function operationsSummary(_request, response) {
   const [[summary]] = await sequelize.query(`
@@ -20,6 +22,28 @@ export async function getAdminOverview(_request, response) {
 
 export async function getAdminAnalytics(_request, response) {
   response.json({ estadisticas: await adminAnalytics() })
+}
+
+export async function getOperationalReports(_request, response) {
+  response.json(await listOperationalReports(30))
+}
+
+export async function createOperationalReport(request, response) {
+  const origen = request.body?.origen === 'workflow_n8n' ? 'workflow_n8n' : 'manual'
+  const reporte = await generateOperationalReport(request.user.id, origen)
+  response.status(201).json({ reporte })
+}
+
+export async function downloadOperationalReportCsv(request, response) {
+  const reportId = Number(request.params.id)
+  if (!Number.isSafeInteger(reportId) || reportId < 1) {
+    throw new HttpError(400, 'datos_invalidos', 'Identificador de reporte inválido.')
+  }
+  const seccion = String(request.query.seccion || 'general')
+  const { filename, csv } = await buildOperationalReportCsv(reportId, seccion)
+  response.setHeader('Content-Type', 'text/csv; charset=utf-8')
+  response.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+  response.send(csv)
 }
 
 export async function getFamilyStudents(request, response) {

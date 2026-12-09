@@ -14,7 +14,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { Activity, BusFront, CreditCard, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Activity, BusFront, Clock, CreditCard, Download, FileSpreadsheet, RefreshCw, ShieldCheck } from 'lucide-react'
+import { api } from '../services/api'
+import { Notice, Status, Table } from './ui'
 
 const BRAND = {
   navy: '#102841',
@@ -76,11 +78,76 @@ function CustomTooltip({ active, payload, label, formatter }) {
   )
 }
 
-export function OperationalCharts({ stats, onRefresh }) {
+const originLabels = {
+  automatico_24h: ['Automático 24 h', 'teal'],
+  manual: ['Manual', 'navy'],
+  workflow_n8n: ['Workflow n8n', 'gold'],
+}
+
+const formatDateTime = new Intl.DateTimeFormat('es-CR', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+  timeZone: 'America/Costa_Rica',
+})
+const fmtDateTime = value => (value ? formatDateTime.format(new Date(value)) : '—')
+
+export function OperationalCharts({ stats, reports, token, onRefresh }) {
   const [bioTab, setBioTab] = useState('cobertura')
   const [financeTab, setFinanceTab] = useState('mensualidades')
+  const [showHistory, setShowHistory] = useState(false)
+  const [reportBusy, setReportBusy] = useState(false)
+  const [reportFeedback, setReportFeedback] = useState(null)
 
   if (!stats) return null
+
+  const latestReport = reports?.ultimoReporte ?? null
+  const reportHistory = reports?.historial ?? []
+  const nextCutIso = reports?.proximoCorteEn ?? latestReport?.proximo_corte_en ?? null
+
+  async function triggerReportNow() {
+    setReportBusy(true)
+    setReportFeedback(null)
+    try {
+      const res = await api('/operaciones/admin/reportes-24h', {
+        token,
+        method: 'POST',
+        body: { origen: 'manual' },
+      })
+      setReportFeedback({
+        message: `Reporte general de 24 h actualizado para el corte ${res.reporte?.fecha_corte ?? ''}.`,
+      })
+      onRefresh?.()
+    } catch (failure) {
+      setReportFeedback({ error: true, message: failure.message })
+    } finally {
+      setReportBusy(false)
+    }
+  }
+
+  async function downloadCsv(seccion = 'general', reportId = latestReport?.id) {
+    if (!reportId) return
+    setReportBusy(true)
+    setReportFeedback(null)
+    try {
+      const response = await fetch(`/api/operaciones/admin/reportes-24h/${reportId}/csv?seccion=${encodeURIComponent(seccion)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!response.ok) throw new Error('No se pudo descargar el reporte CSV.')
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `rutasegura-reporte-24h-${seccion}-${latestReport?.fecha_corte ?? 'corte'}.csv`
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+    } catch (failure) {
+      setReportFeedback({ error: true, message: failure.message })
+    } finally {
+      setReportBusy(false)
+    }
+  }
 
   const totales = stats.totales ?? {}
   const routesData = stats.ocupacionRutas ?? []
@@ -142,19 +209,38 @@ export function OperationalCharts({ stats, onRefresh }) {
         <div>
           <div className="charts-live-pill">
             <span className="charts-live-dot" aria-hidden="true" />
-            Datos en vivo · MySQL 8.0
+            Datos en vivo · Reporte general automático cada 24 h
           </div>
           <h2>Resumen gráfico de operación</h2>
-          <p className="subtle">
-            Indicadores visuales en tiempo real de rutas, viajes diarios, cobertura biométrica y cobro.
+          <p className="subtle charts-schedule-meta">
+            <Clock size={14} aria-hidden="true" />
+            {latestReport
+              ? `Último corte (${latestReport.fecha_corte}): ${fmtDateTime(latestReport.generado_en)} · Próximo corte 24 h: ${fmtDateTime(nextCutIso)}`
+              : 'Corte automático programado cada 24 horas en MySQL 8.0.'}
           </p>
         </div>
-        {onRefresh && (
-          <button type="button" className="button button-light button-sm" onClick={onRefresh}>
-            <RefreshCw size={14} aria-hidden="true" /> Actualizar
+        <div className="charts-banner-actions">
+          <button type="button" className="button button-primary button-sm" disabled={reportBusy} onClick={triggerReportNow}>
+            <FileSpreadsheet size={14} aria-hidden="true" />
+            {reportBusy ? 'Generando…' : 'Generar corte 24 h'}
           </button>
-        )}
+          {latestReport && (
+            <button type="button" className="button button-light button-sm" disabled={reportBusy} onClick={() => downloadCsv('general')}>
+              <Download size={14} aria-hidden="true" /> Reporte general (CSV)
+            </button>
+          )}
+          <button type="button" className="button button-light button-sm" onClick={() => setShowHistory(v => !v)}>
+            {showHistory ? 'Ocultar historial' : `Historial 24 h (${reportHistory.length})`}
+          </button>
+          {onRefresh && (
+            <button type="button" className="button button-light button-sm" disabled={reportBusy} onClick={onRefresh} aria-label="Actualizar gráficas">
+              <RefreshCw size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
+
+      {reportFeedback && <Notice error={reportFeedback.error}>{reportFeedback.message}</Notice>}
 
       <div className="charts-grid">
         {/* 1. Tendencia de operación diaria (AreaChart con degradado) */}
@@ -234,9 +320,15 @@ export function OperationalCharts({ stats, onRefresh }) {
               </ResponsiveContainer>
             </div>
           )}
+          <div className="chart-card-foot">
+            <span>Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}</span>
+            {latestReport && (
+              <button type="button" className="chart-foot-btn" disabled={reportBusy} onClick={() => downloadCsv('actividad')}>
+                <Download size={13} aria-hidden="true" /> CSV actividad
+              </button>
+            )}
+          </div>
         </article>
-
-        {/* 2. Capacidad y ocupación de flota (Medidores ejecutivos + barras limpias) */}
         <article className="chart-card">
           <div className="chart-card-head">
             <div>
@@ -301,6 +393,14 @@ export function OperationalCharts({ stats, onRefresh }) {
               </div>
             </div>
           )}
+          <div className="chart-card-foot">
+            <span>Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}</span>
+            {latestReport && (
+              <button type="button" className="chart-foot-btn" disabled={reportBusy} onClick={() => downloadCsv('flota')}>
+                <Download size={13} aria-hidden="true" /> CSV flota
+              </button>
+            )}
+          </div>
         </article>
 
         {/* 3. Biometría y verificación (Donut con KPI central + desglose lateral) */}
@@ -391,6 +491,14 @@ export function OperationalCharts({ stats, onRefresh }) {
               </div>
             </div>
           )}
+          <div className="chart-card-foot">
+            <span>Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}</span>
+            {latestReport && (
+              <button type="button" className="chart-foot-btn" disabled={reportBusy} onClick={() => downloadCsv('biometria')}>
+                <Download size={13} aria-hidden="true" /> CSV biometría
+              </button>
+            )}
+          </div>
         </article>
 
         {/* 4. Finanzas y usuarios (Resumen ejecutivo + barras horizontales limpias) */}
@@ -480,8 +588,55 @@ export function OperationalCharts({ stats, onRefresh }) {
               </ResponsiveContainer>
             </div>
           )}
+          <div className="chart-card-foot">
+            <span>Reporte 24 h · Corte {latestReport?.fecha_corte ?? 'hoy'}</span>
+            {latestReport && (
+              <button type="button" className="chart-foot-btn" disabled={reportBusy} onClick={() => downloadCsv('finanzas')}>
+                <Download size={13} aria-hidden="true" /> CSV cobro y usuarios
+              </button>
+            )}
+          </div>
         </article>
       </div>
+
+      {showHistory && (
+        <div className="charts-history-card">
+          <div className="chart-card-head">
+            <div>
+              <span className="chart-kicker"><FileSpreadsheet size={14} aria-hidden="true" /> Archivo automático cada 24 horas</span>
+              <p className="subtle">Cada corte consolida las 4 gráficas operativas en MySQL 8.0.</p>
+            </div>
+          </div>
+          {reportHistory.length === 0 ? (
+            <p className="subtle">Aún no hay cortes almacenados.</p>
+          ) : (
+            <Table
+              headers={['Corte', 'Origen', 'Recorridos', 'Ocupación', 'Biometría', 'Facturado', 'Generado', 'Acción']}
+              rows={reportHistory.map(rep => {
+                const [originText, tone] = originLabels[rep.origen] ?? [rep.origen, 'navy']
+                return [
+                  rep.id,
+                  rep.fecha_corte,
+                  <Status tone={tone}>{originText}</Status>,
+                  rep.resumen_actividad?.recorridosTotal ?? 0,
+                  `${rep.resumen_flota?.ocupacionGlobalPct ?? 0}%`,
+                  `${rep.resumen_biometria?.coberturaPct ?? 0}%`,
+                  formatColones(rep.resumen_finanzas?.montoTotalColones ?? 0),
+                  fmtDateTime(rep.generado_en),
+                  <button
+                    type="button"
+                    className="button button-light button-sm"
+                    disabled={reportBusy}
+                    onClick={() => downloadCsv('general', rep.id)}
+                  >
+                    <Download size={13} aria-hidden="true" /> CSV
+                  </button>,
+                ]
+              })}
+            />
+          )}
+        </div>
+      )}
     </section>
   )
 }

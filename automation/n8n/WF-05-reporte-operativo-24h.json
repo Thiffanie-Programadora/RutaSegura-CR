@@ -1,0 +1,45 @@
+{
+  "name": "WF-05 Reporte Operativo General cada 24h",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "hours", "hoursInterval": 24 }]
+        }
+      },
+      "id": "schedule-24h",
+      "name": "Cron cada 24 horas",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.API_BASE_URL || 'http://127.0.0.1:3001/api') + '/operaciones/admin/reportes-24h' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "={{ 'Bearer ' + $env.ADMIN_WORKFLOW_TOKEN }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"origen\":\"workflow_n8n\"}"
+      },
+      "id": "generate-report",
+      "name": "Generar corte general 24h en MySQL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 260]
+    }
+  ],
+  "connections": {
+    "Cron cada 24 horas": {
+      "main": [[{ "node": "Generar corte general 24h en MySQL", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

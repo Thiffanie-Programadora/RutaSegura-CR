@@ -335,4 +335,10 @@ tbody tr:nth-child(even) { background: #f7fafc; }
 .chart-finance-body { display: grid; gap: .95rem; padding-top: .25rem; }
 .chart-stacked-strip { display: flex; gap: 4px; height: 14px; border-radius: 999px; overflow: hidden; background: #edf3f8; padding: 2px; }
 .chart-stacked-seg { height: 100%; border-radius: 999px; transition: width .3s ease; }
+.charts-schedule-meta { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.charts-banner-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.chart-card-foot { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; padding-top: .7rem; margin-top: auto; border-top: 1px solid #edf3f8; font-size: .78rem; color: var(--muted); font-weight: 600; }
+.chart-foot-btn { display: inline-flex; align-items: center; gap: .35rem; padding: .28rem .62rem; border-radius: 8px; border: 1px solid #d5e3ed; background: #f8fbfd; color: var(--navy); font-size: .78rem; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s; }
+.chart-foot-btn:hover { background: #eaf4f6; border-color: #9ec5cf; color: var(--teal); }
+.charts-history-card { background: #fff; border: 1px solid #dbe5ee; border-radius: 18px; padding: 1.2rem 1.3rem; box-shadow: 0 6px 22px rgba(16, 40, 65, .04); display: grid; gap: .85rem; }
 .chart-empty { padding: 2.25rem 1rem; text-align: center; background: #f8fbfd; border-radius: 12px; border: 1px dashed #d5e2ec; }
