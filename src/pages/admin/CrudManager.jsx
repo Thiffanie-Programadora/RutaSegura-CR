@@ -48,7 +48,7 @@ const configs = {
       { name: 'nombre', label: 'Nombre del estudiante', type: 'text', required: true },
       { name: 'encargado_id', label: 'Encargado familiar', type: 'select', source: 'guardians', required: true },
       { name: 'institucion_id', label: 'Institución educativa', type: 'select', source: 'institutions', required: true },
-      { name: 'ruta_id', label: 'Ruta / Microbús (para aparecer en Abordaje)', type: 'select', source: 'routes', required: false, assignmentField: true, emptyLabel: 'Sin ruta asignada' },
+      { name: 'ruta_id', label: 'Ruta / Microbús (para aparecer en Abordaje)', type: 'select', source: 'routes', required: false, assignmentField: true, defaultFirstOption: true, emptyLabel: 'Sin ruta asignada' },
       { name: 'orden_parada', label: 'Número de parada', type: 'number', min: 1, max: 200, required: false, assignmentField: true, defaultWhenEmpty: 1 },
     ],
     rowCells: r => [
@@ -237,6 +237,8 @@ export function CrudManager({ path, token }) {
   }
 
   function renderField(field, record) {
+    const defaultSelectValue = record?.[field.name]
+      ?? (field.defaultFirstOption ? (options[field.source]?.[0]?.id ?? '') : '')
     return (
       <label key={field.name}>
         {field.label}
@@ -244,7 +246,7 @@ export function CrudManager({ path, token }) {
           <select
             name={field.name}
             required={field.required}
-            defaultValue={record?.[field.name] ?? ''}
+            defaultValue={defaultSelectValue}
             disabled={busy}
           >
             <option value="" disabled={field.required}>
@@ -276,7 +278,7 @@ export function CrudManager({ path, token }) {
     <div className="gov-layout">
       <Panel title={`Nuevo registro · ${cfg.title}`}>
         {cfg.note && <p className="subtle">{cfg.note}</p>}
-        <form key={`new-${path}-${refresh}`} className="admin-form" onSubmit={createRecord}>
+        <form key={`new-${path}-${refresh}-${options.routes.length}`} className="admin-form" onSubmit={createRecord}>
           <div className="form-row">
             {cfg.fields.map(field => renderField(field, null))}
           </div>

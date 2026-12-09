@@ -31,9 +31,14 @@ const adminForms = [
       field('latitud', 'Latitud GPS (opcional)', 'decimal', 90, true),
       field('longitud', 'Longitud GPS (opcional)', 'decimal', 180, true),
     ] },
-  { title: 'Estudiante', path: '/admin/estudiantes',
-    fields: [field('nombre', 'Nombre'), select('encargado_id', 'Encargado', 'guardians'),
-      select('institucion_id', 'Institución', 'institutions')] },
+  { title: 'Estudiante', path: '/admin/estudiantes', assignRoute: true,
+    fields: [
+      field('nombre', 'Nombre'),
+      select('encargado_id', 'Encargado', 'guardians'),
+      select('institucion_id', 'Institución', 'institutions'),
+      select('ruta_id', 'Ruta asignada', 'routes'),
+      field('orden_parada', 'Orden de parada', 'number', 200),
+    ] },
   { title: 'Asignación a una ruta', path: '/admin/asignaciones', method: 'PUT',
     fields: [select('ruta_id', 'Ruta', 'routes'), select('estudiante_id', 'Estudiante', 'students'),
       field('orden_parada', 'Orden de la parada asignada', 'number', 200)] },
@@ -87,9 +92,23 @@ function SetupForm({ spec, options, token, onSave }) {
     }
     const path = spec.routeStop ? spec.path + '/' + body.ruta_id + '/paradas' : spec.path
     if (spec.routeStop) delete body.ruta_id
+    const routeAssignment = spec.assignRoute
+      ? { ruta_id: body.ruta_id, orden_parada: body.orden_parada || 1 }
+      : null
+    if (spec.assignRoute) {
+      delete body.ruta_id
+      delete body.orden_parada
+    }
     setState({ busy: true })
     try {
-      await api(path, { token, method: spec.method ?? 'POST', body })
+      const created = await api(path, { token, method: spec.method ?? 'POST', body })
+      if (routeAssignment?.ruta_id && created?.id) {
+        await api('/admin/asignaciones', {
+          token,
+          method: 'PUT',
+          body: { ...routeAssignment, estudiante_id: created.id },
+        })
+      }
       form.reset()
       setState({ saved: true })
       onSave()
