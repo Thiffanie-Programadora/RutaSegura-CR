@@ -29,6 +29,7 @@ import {
   saveStudentBiometric,
   sendArrivalAlert,
   startTrip,
+  tripFacialTemplates,
   tripLocations,
   verifyPin,
 } from '../services/transport.js'
@@ -150,6 +151,10 @@ export async function createDriverReceipt(req, res) {
 
 export async function listStudentBiometrics(req, res) {
   res.json(await getStudentBiometrics(req.user, req.resourceId))
+}
+
+export async function listTripFacialTemplates(req, res) {
+  res.json(await tripFacialTemplates(req.user, req.resourceId))
 }
 
 export async function enrollStudentBiometric(req, res) {

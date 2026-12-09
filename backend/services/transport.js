@@ -454,6 +454,22 @@ export async function getStudentBiometrics(user, studentId) {
   return { estudianteId: studentId, metodos }
 }
 
+export function tripFacialTemplates(user, trip) {
+  return authTransaction(async tx => {
+    const ride = await authorizedTrip(user, trip, tx)
+    const plantillas = await select(`SELECT p.estudiante_id, p.orden_programado, e.nombre, i.nombre AS institucion,
+      (SELECT pa.nombre FROM paradas pa WHERE pa.ruta_id=$ruta AND pa.orden=p.orden_programado LIMIT 1) AS parada,
+      b.plantilla_hash AS plantilla, b.registrado_en
+      FROM pasajeros_recorrido p
+      JOIN estudiantes e ON e.id=p.estudiante_id
+      JOIN instituciones i ON i.id=e.institucion_id
+      JOIN biometria_estudiantes b ON b.estudiante_id=p.estudiante_id AND b.metodo='facial'
+      WHERE p.recorrido_id=$trip AND e.anonimizado_en IS NULL
+      ORDER BY p.orden_programado, e.nombre`, { trip, ruta: ride.ruta_id }, tx)
+    return { recorridoId: trip, plantillas }
+  })
+}
+
 export async function saveStudentBiometric(user, studentId, { metodo, plantilla, consentimiento }) {
   if (consentimiento !== true) throw new HttpError(400, 'consentimiento_requerido', 'Confirma el consentimiento informado del encargado.')
   await assertOwnedStudent(user, studentId)

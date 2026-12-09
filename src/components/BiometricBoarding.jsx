@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, CheckCircle2, Eye, Fingerprint, Loader2, ShieldCheck, Trash2, VideoOff } from 'lucide-react'
+import { Camera, CheckCircle2, Eye, Fingerprint, Loader2, ShieldCheck, Trash2, UserCheck, VideoOff } from 'lucide-react'
 import { Notice, Status } from './ui'
 import { api } from '../services/api'
 
@@ -61,9 +61,58 @@ function serializeDescriptor(float32) {
   return JSON.stringify(Array.from(float32, v => Number(v.toFixed(4))))
 }
 
-export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }) {
+function parseTemplateRows(rows) {
+  const parsed = []
+  for (const row of rows ?? []) {
+    try {
+      const arr = JSON.parse(row.plantilla)
+      if (Array.isArray(arr) && arr.length === 128) {
+        parsed.push({
+          estudiante_id: row.estudiante_id,
+          nombre: row.nombre,
+          institucion: row.institucion,
+          parada: row.parada,
+          orden_programado: row.orden_programado,
+          descriptor: new Float32Array(arr),
+        })
+      }
+    } catch {
+      // Ignora plantillas antiguas incompatibles
+    }
+  }
+  return parsed
+}
+
+function matchDescriptor(liveDescriptor, templates, faceapi) {
+  let best = null
+  for (const tpl of templates) {
+    const distance = faceapi.euclideanDistance(tpl.descriptor, liveDescriptor)
+    if (!best || distance < best.distance) best = { ...tpl, distance }
+  }
+  if (!best) return { matched: false, hasTemplates: false, distance: null }
+  const confidence = Math.max(0, Math.min(100, Math.round((1 - best.distance) * 100)))
+  if (best.distance < 0.55) {
+    return {
+      matched: true,
+      hasTemplates: true,
+      estudiante_id: best.estudiante_id,
+      nombre: best.nombre,
+      institucion: best.institucion,
+      parada: best.parada,
+      orden_programado: best.orden_programado,
+      distance: best.distance,
+      confidence,
+    }
+  }
+  return { matched: false, hasTemplates: true, distance: best.distance, confidence }
+}
+
+export function BiometricBoarding({ token, tripId, student, stage, onConfirmed, onSelectStudent }) {
   const [mode, setMode] = useState('facial')
   const [enrolled, setEnrolled] = useState({ facial: null, huella: null })
+  const [templatesCount, setTemplatesCount] = useState(0)
+  const [templatesVersion, setTemplatesVersion] = useState(0)
+  const [recognized, setRecognized] = useState(null)
   const [consent, setConsent] = useState(false)
   const [cameraOn, setCameraOn] = useState(false)
   const [engineLoading, setEngineLoading] = useState(false)
@@ -77,6 +126,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
   const videoRef = useRef(null)
   const streamRef = useRef(null)
   const faceApiRef = useRef(null)
+  const tripTemplatesRef = useRef([])
   const livenessRef = useRef({ minEar: 1, maxEar: 0, minYaw: 1, maxYaw: 0, frames: 0 })
   const studentId = student?.estudiante_id
 
@@ -91,17 +141,28 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
   }, [])
 
   useEffect(() => {
+    if (!tripId) return
+    const controller = new AbortController()
+    api(`/operaciones/chofer/recorridos/${tripId}/biometria-facial`, { token, signal: controller.signal })
+      .then(({ plantillas }) => {
+        if (controller.signal.aborted) return
+        const parsed = parseTemplateRows(plantillas)
+        tripTemplatesRef.current = parsed
+        setTemplatesCount(parsed.length)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [tripId, token, templatesVersion])
+
+  useEffect(() => {
     if (!studentId) return
     const controller = new AbortController()
-    livenessRef.current = { minEar: 1, maxEar: 0, minYaw: 1, maxYaw: 0, frames: 0 }
     api(`/operaciones/chofer/estudiantes/${studentId}/biometria`, { token, signal: controller.signal })
       .then(({ metodos }) => {
         if (controller.signal.aborted) return
         const next = { facial: null, huella: null }
         for (const item of metodos) next[item.metodo] = item
         setEnrolled(next)
-        setLivenessPassed(false)
-        setLivenessHint('Parpadea o gira levemente la cabeza para superar la prueba de vida.')
       })
       .catch(() => {})
     return () => controller.abort()
@@ -112,7 +173,7 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
     streamRef.current = null
   }, [])
 
-  // Bucle real de detección facial (68 puntos) y prueba de vida (anti-fotografía)
+  // Fase 1: detección facial (68 puntos) y prueba de vida anti-fotografía
   useEffect(() => {
     if (!cameraOn || mode !== 'facial' || livenessPassed || busy) return
     let cancelled = false
@@ -162,6 +223,44 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
     }
   }, [cameraOn, mode, livenessPassed, busy])
 
+  // Fase 2: reconocimiento facial 1:N en vivo para identificar a quién pertenece el rostro
+  useEffect(() => {
+    if (!cameraOn || mode !== 'facial' || !livenessPassed || busy) return
+    let cancelled = false
+    let timer
+
+    async function identifyLoop() {
+      if (cancelled) return
+      const video = videoRef.current
+      const faceapi = faceApiRef.current
+      if (video && faceapi && video.readyState >= 2) {
+        try {
+          const detection = await faceapi
+            .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }))
+            .withFaceLandmarks(true)
+            .withFaceDescriptor()
+          if (cancelled) return
+          if (detection?.descriptor) {
+            setFaceDetected(true)
+            setRecognized(matchDescriptor(detection.descriptor, tripTemplatesRef.current, faceapi))
+          } else {
+            setFaceDetected(false)
+            setRecognized(null)
+          }
+        } catch {
+          // Reintenta en el siguiente ciclo
+        }
+      }
+      if (!cancelled) timer = setTimeout(identifyLoop, 900)
+    }
+
+    timer = setTimeout(identifyLoop, 200)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [cameraOn, mode, livenessPassed, busy, templatesCount])
+
   function stopCamera() {
     streamRef.current?.getTracks().forEach(track => track.stop())
     streamRef.current = null
@@ -169,11 +268,13 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
     setCameraOn(false)
     setFaceDetected(false)
     setLivenessPassed(false)
+    setRecognized(null)
     livenessRef.current = { minEar: 1, maxEar: 0, minYaw: 1, maxYaw: 0, frames: 0 }
   }
 
   async function startCamera() {
     setFeedback(null)
+    setRecognized(null)
     if (!navigator.mediaDevices?.getUserMedia) {
       setFeedback({ error: true, message: 'Tu navegador no permite acceso a la cámara. Usa HTTPS o localhost.' })
       return
@@ -237,7 +338,31 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
         body: { metodo: 'facial', plantilla, consentimiento: true },
       })
       setEnrolled(cur => ({ ...cur, facial: { metodo: 'facial', plantilla, registrado_en: new Date().toISOString() } }))
-      setFeedback({ message: `Vector biométrico facial de 128 dimensiones registrado para ${student.nombre} (sin guardar fotografía).` })
+      const updatedTemplates = [
+        ...tripTemplatesRef.current.filter(item => item.estudiante_id !== student.estudiante_id),
+        {
+          estudiante_id: student.estudiante_id,
+          nombre: student.nombre,
+          institucion: null,
+          parada: student.parada,
+          orden_programado: student.orden_programado,
+          descriptor: new Float32Array(descriptor),
+        },
+      ]
+      tripTemplatesRef.current = updatedTemplates
+      setTemplatesCount(updatedTemplates.length)
+      setTemplatesVersion(v => v + 1)
+      setRecognized({
+        matched: true,
+        hasTemplates: true,
+        estudiante_id: student.estudiante_id,
+        nombre: student.nombre,
+        parada: student.parada,
+        orden_programado: student.orden_programado,
+        distance: 0,
+        confidence: 100,
+      })
+      setFeedback({ message: `Vector biométrico facial de 128 dimensiones registrado para ${student.nombre}. El sistema ya reconoce este rostro automáticamente.` })
       onConfirmed?.(false)
     } catch (failure) {
       setFeedback({ error: true, message: failure.message })
@@ -247,41 +372,36 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
   }
 
   async function verifyFacialAndBoard() {
-    if (!enrolled.facial?.plantilla) {
-      setFeedback({ error: true, message: 'Este estudiante aún no tiene biometría facial registrada.' })
-      return
-    }
     if (!livenessPassed) {
       setFeedback({ error: true, message: 'Prueba de vida pendiente: parpadea o mueve levemente la cabeza frente a la cámara.' })
+      return
+    }
+    if (tripTemplatesRef.current.length === 0) {
+      setFeedback({ error: true, message: 'Aún no hay ningún rostro registrado en este recorrido. Pulsa «Registrar rostro» primero.' })
       return
     }
     setBusy(true)
     setFeedback(null)
     try {
-      const savedArr = JSON.parse(enrolled.facial.plantilla)
-      if (!Array.isArray(savedArr) || savedArr.length !== 128) {
-        setFeedback({ error: true, message: 'La plantilla anterior requiere actualizarse. Pulsa «Actualizar rostro» para registrar el vector neuronal de 128 dimensiones.' })
-        return
-      }
       const liveDescriptor = await captureNeuralDescriptor()
-      const savedDescriptor = new Float32Array(savedArr)
-      const distance = faceApiRef.current.euclideanDistance(savedDescriptor, liveDescriptor)
-      const confidence = Math.max(0, Math.min(100, Math.round((1 - distance) * 100)))
-      if (distance >= 0.55) {
+      const match = matchDescriptor(liveDescriptor, tripTemplatesRef.current, faceApiRef.current)
+      setRecognized(match)
+      if (!match.matched) {
         setFeedback({
           error: true,
-          message: `Rostro no coincide con ${student.nombre} (distancia euclidiana ${distance.toFixed(2)} ≥ 0.55). Abordaje no confirmado.`,
+          message: `Rostro no reconocido entre los estudiantes de esta ruta (distancia mínima ${match.distance?.toFixed(2) ?? '—'} ≥ 0.55). Abordaje no confirmado.`,
         })
         return
       }
+      onSelectStudent?.(match.estudiante_id)
       await api(`/operaciones/chofer/recorridos/${tripId}/abordajes`, {
         token,
         method: 'POST',
-        body: { estudianteId: student.estudiante_id, etapa: stage, resultado: 'confirmado', metodo: 'facial' },
+        body: { estudianteId: match.estudiante_id, etapa: stage, resultado: 'confirmado', metodo: 'facial' },
       })
       stopCamera()
       setFeedback({
-        message: `Abordaje confirmado por red neuronal facial para ${student.nombre} (similitud ${confidence}%, distancia ${distance.toFixed(2)}).`,
+        message: `Rostro reconocido: ${match.nombre} (similitud ${match.confidence}%, distancia ${match.distance.toFixed(2)}). Abordaje confirmado correctamente.`,
       })
       onConfirmed?.(true)
     } catch (failure) {
@@ -386,6 +506,12 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
         method: 'DELETE',
       })
       setEnrolled(cur => ({ ...cur, [method]: null }))
+      if (method === 'facial') {
+        tripTemplatesRef.current = tripTemplatesRef.current.filter(item => item.estudiante_id !== student.estudiante_id)
+        setTemplatesCount(tripTemplatesRef.current.length)
+        setTemplatesVersion(v => v + 1)
+        if (recognized?.estudiante_id === student.estudiante_id) setRecognized(null)
+      }
       setFeedback({ message: `Plantilla biométrica (${method}) revocada y eliminada.` })
       onConfirmed?.(false)
     } catch (failure) {
@@ -431,6 +557,9 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
         <Status tone={enrolled.huella ? 'teal' : 'navy'}>
           {enrolled.huella ? <><CheckCircle2 size={14} aria-hidden="true" /> Huella registrada</> : 'Huella sin registrar'}
         </Status>
+        <Status tone={templatesCount > 0 ? 'teal' : 'navy'}>
+          {templatesCount > 0 ? `${templatesCount} rostro(s) en esta ruta` : '0 rostros en esta ruta'}
+        </Status>
         {cameraOn && (
           <>
             <Status tone={faceDetected ? 'teal' : 'gold'}>
@@ -458,6 +587,15 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
               <>
                 <video ref={videoRef} autoPlay playsInline muted className="biometric-video" />
                 <div className={'face-guide-oval' + (livenessPassed ? ' face-guide-ok' : '')} aria-hidden="true" />
+                {livenessPassed && recognized && (
+                  <div className={'face-id-badge ' + (recognized.matched ? 'face-id-badge-match' : 'face-id-badge-unknown')}>
+                    {recognized.matched
+                      ? `Rostro identificado: ${recognized.nombre} (${recognized.confidence}%)`
+                      : recognized.hasTemplates
+                        ? 'Rostro no registrado en esta ruta'
+                        : 'Aún no hay rostros registrados en esta ruta'}
+                  </div>
+                )}
               </>
             ) : (
               <div className="biometric-placeholder">
@@ -465,11 +603,32 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
                 <span>
                   {engineLoading
                     ? 'Cargando red neuronal de reconocimiento facial y 68 puntos…'
-                    : 'Enciende la cámara web para detección facial 128-D con prueba de vida'}
+                    : 'Enciende la cámara web para identificación facial 128-D en vivo'}
                 </span>
               </div>
             )}
           </div>
+          {cameraOn && livenessPassed && recognized?.matched && (
+            <div className="biometric-match-card">
+              <span>
+                <UserCheck size={16} aria-hidden="true" style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />
+                Este rostro pertenece a <strong>{recognized.nombre}</strong>
+                {recognized.institucion ? ` · ${recognized.institucion}` : ''}
+                {recognized.parada ? ` · Parada: ${recognized.parada}` : recognized.orden_programado ? ` · Parada #${recognized.orden_programado}` : ''}
+                {` · Similitud ${recognized.confidence}%`}
+              </span>
+              {Number(recognized.estudiante_id) !== Number(student.estudiante_id) && onSelectStudent && (
+                <button
+                  type="button"
+                  className="button button-light button-sm"
+                  disabled={busy}
+                  onClick={() => onSelectStudent(recognized.estudiante_id)}
+                >
+                  Seleccionar a {recognized.nombre}
+                </button>
+              )}
+            </div>
+          )}
           <div className="inline-actions">
             {!cameraOn ? (
               <button type="button" className="button button-primary" disabled={busy || engineLoading} onClick={startCamera}>
@@ -483,11 +642,20 @@ export function BiometricBoarding({ token, tripId, student, stage, onConfirmed }
                 </button>
                 <button type="button" className="button button-light" disabled={busy || !livenessPassed} onClick={enrollFacial}>
                   {busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}
-                  {busy ? 'Procesando…' : enrolled.facial ? 'Actualizar rostro' : 'Registrar rostro'}
+                  {busy ? 'Procesando…' : enrolled.facial ? `Actualizar rostro (${student.nombre})` : `Registrar rostro (${student.nombre})`}
                 </button>
-                <button type="button" className="button button-primary" disabled={busy || !enrolled.facial || !livenessPassed} onClick={verifyFacialAndBoard}>
+                <button
+                  type="button"
+                  className="button button-primary"
+                  disabled={busy || templatesCount === 0 || !livenessPassed}
+                  onClick={verifyFacialAndBoard}
+                >
                   {busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <CheckCircle2 size={16} aria-hidden="true" />}
-                  {busy ? 'Verificando…' : 'Verificar y confirmar abordaje'}
+                  {busy
+                    ? 'Verificando…'
+                    : recognized?.matched
+                      ? `Confirmar abordaje · ${recognized.nombre}`
+                      : 'Identificar y confirmar abordaje'}
                 </button>
               </>
             )}

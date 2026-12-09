@@ -170,6 +170,8 @@ featureRouter.post('/operaciones/chofer/mensualidades', auth, driver, body(resou
   transportController.createDriverBilling)
 featureRouter.delete('/operaciones/chofer/mensualidades/:id', auth, driver, numericId, transportController.removeDriverBilling)
 featureRouter.post('/operaciones/chofer/recibos', auth, driver, body(resources.recibos), transportController.createDriverReceipt)
+featureRouter.get('/operaciones/chofer/recorridos/:id/biometria-facial', auth, driver, numericId,
+  transportController.listTripFacialTemplates)
 featureRouter.get('/operaciones/chofer/estudiantes/:id/biometria', auth, driver, numericId,
   transportController.listStudentBiometrics)
 featureRouter.post('/operaciones/chofer/estudiantes/:id/biometria', auth, driver, numericId,
