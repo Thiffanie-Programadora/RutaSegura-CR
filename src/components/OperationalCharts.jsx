@@ -15,7 +15,6 @@ import {
   YAxis,
 } from 'recharts'
 import { Activity, BusFront, Clock, CreditCard, Download, Eye, ShieldCheck, Sparkles, X } from 'lucide-react'
-import { api } from '../services/api'
 import { Notice, Status, Table } from './ui'
 
 const BRAND = {
@@ -99,7 +98,7 @@ const reportSectionTabs = [
   ['finanzas', 'Cobro y usuarios'],
 ]
 
-export function OperationalCharts({ stats, reports, token, onRefresh }) {
+export function OperationalCharts({ stats, reports, token }) {
   const [bioTab, setBioTab] = useState('cobertura')
   const [financeTab, setFinanceTab] = useState('mensualidades')
   const [reportModal, setReportModal] = useState(null) // { seccion, reportId }
@@ -127,29 +126,6 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
   function openReport(seccion = 'general', reportId = latestReport?.id ?? null) {
     setReportFeedback(null)
     setReportModal({ seccion, reportId })
-  }
-
-  async function triggerReportNow() {
-    setReportBusy(true)
-    setReportFeedback(null)
-    try {
-      const res = await api('/operaciones/admin/reportes-24h', {
-        token,
-        method: 'POST',
-        body: { origen: 'manual' },
-      })
-      if (reportModal && res.reporte?.id) {
-        setReportModal(cur => (cur ? { ...cur, reportId: res.reporte.id } : cur))
-      }
-      setReportFeedback({
-        message: `Reporte general de 24 h actualizado para el corte ${res.reporte?.fecha_corte ?? ''}.`,
-      })
-      onRefresh?.()
-    } catch (failure) {
-      setReportFeedback({ error: true, message: failure.message })
-    } finally {
-      setReportBusy(false)
-    }
   }
 
   async function downloadCsv(seccion = 'general', reportId = latestReport?.id) {
@@ -661,7 +637,7 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
           {reportFeedback && <Notice error={reportFeedback.error}>{reportFeedback.message}</Notice>}
 
           {!activeModalReport ? (
-            <p className="subtle chart-empty">Aún no hay ningún corte generado. Pulsa «Generar corte 24 h ahora» para crearlo.</p>
+            <p className="subtle chart-empty">El Agente Reportes 24 h está preparando el corte automático correspondiente.</p>
           ) : (
             <div className="report-dialog-body">
               <div className="report-meta-strip">
@@ -799,14 +775,13 @@ export function OperationalCharts({ stats, reports, token, onRefresh }) {
           )}
 
           <div className="report-dialog-foot">
-            <button type="button" className="button button-primary button-sm" disabled={reportBusy} onClick={triggerReportNow}>
-              <Sparkles size={14} aria-hidden="true" />
-              {reportBusy ? 'Agente generando reporte…' : 'Generar reporte con Agente 24 h'}
-            </button>
+            <span className="report-auto-note">
+              <Sparkles size={14} aria-hidden="true" /> Generación automática cada 24 h por Agente Reportes 24 h
+            </span>
             {activeModalReport && (
               <button
                 type="button"
-                className="button button-light button-sm"
+                className="button button-primary button-sm"
                 disabled={reportBusy}
                 onClick={() => downloadCsv(reportModal.seccion, activeModalReport.id)}
               >

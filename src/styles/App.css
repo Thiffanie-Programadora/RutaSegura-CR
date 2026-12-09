@@ -376,5 +376,6 @@ tbody tr:nth-child(even) { background: #f7fafc; }
 .report-kpi-row > div { padding: .65rem .8rem; border-radius: 10px; background: #f7fafc; border: 1px solid #e6eef5; display: grid; gap: .18rem; }
 .report-kpi-row span { font-size: .76rem; color: var(--muted); font-weight: 600; }
 .report-kpi-row strong { font-size: 1.2rem; color: var(--navy); font-weight: 800; }
-.report-dialog-foot { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; flex-wrap: wrap; padding-top: 1rem; margin-top: 1rem; border-top: 1px solid #e7eff6; }
+.report-dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding-top: 1rem; margin-top: 1rem; border-top: 1px solid #e7eff6; }
+.report-auto-note { display: inline-flex; align-items: center; gap: .4rem; font-size: .82rem; font-weight: 600; color: var(--teal); }
 .chart-empty { padding: 2.25rem 1rem; text-align: center; background: #f8fbfd; border-radius: 12px; border: 1px dashed #d5e2ec; }
