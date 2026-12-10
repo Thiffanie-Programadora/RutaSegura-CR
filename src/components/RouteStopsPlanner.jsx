@@ -134,7 +134,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   const stopsRef = useRef([])
   const planCoordsRef = useRef([])
   const activeRouteRef = useRef('')
-  const routesRef = useRef(routes)
 
   const [selectedRouteId, setSelectedRouteId] = useState('')
   const [originText, setOriginText] = useState('')
@@ -155,7 +154,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   useEffect(() => { stopsRef.current = stops }, [stops])
   useEffect(() => { planCoordsRef.current = plan?.trayecto ?? [] }, [plan])
   useEffect(() => { activeRouteRef.current = activeRouteId }, [activeRouteId])
-  useEffect(() => { routesRef.current = routes }, [routes])
 
   const drawOverlay = useCallback((coords, stopItems, fit = true) => {
     const instance = mapRef.current
@@ -237,10 +235,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
           token,
           method: 'PUT',
           body: { paradas: cleanStops },
-        })
-        const routeName = routesRef.current.find(r => String(r.id) === targetRouteId)?.nombre || 'la ruta'
-        setFeedback({
-          message: `Ruta confirmada (${result.distancia_km} km): se crearon automáticamente ${cleanStops.length} paradas en «${routeName}».`,
         })
         onStopsSaved?.()
       }
@@ -459,7 +453,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         body: { paradas: cleanStops },
       })
       setDirtyStops(false)
-      setFeedback({ message: `Cambios guardados en las ${cleanStops.length} paradas de «${activeRoute?.nombre || 'la ruta'}».` })
       onStopsSaved?.()
     } catch (failure) {
       setFeedback({ error: true, message: failure.message })
@@ -570,7 +563,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
             </button>
           </form>
 
-          {feedback && <Notice error={feedback.error}>{feedback.message}</Notice>}
+          {feedback?.error && <Notice error>{feedback.message}</Notice>}
 
           <div className="rp-stops-box">
             <div className="rp-stops-head">
