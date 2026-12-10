@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import {
   BookOpen,
+  ChevronDown,
   FilePlus2,
   FileText,
-  Sparkles,
+  Plus,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react'
 import { Notice, Panel, Status } from '../../components/ui'
 import { api } from '../../services/api'
@@ -34,11 +36,11 @@ function splitIntoChunks(rawText) {
 export function RagKnowledgeBase({ token, user }) {
   const isAdmin = user?.roles?.includes('admin')
   const [docs, setDocs] = useState(null)
-  const [autoRag, setAutoRag] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [refresh, reload] = useState(0)
 
   const [filter, setFilter] = useState('')
+  const [showAdd, setShowAdd] = useState(false)
   const [docBusy, setDocBusy] = useState(false)
   const [docFeedback, setDocFeedback] = useState(null)
 
@@ -49,14 +51,10 @@ export function RagKnowledgeBase({ token, user }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([
-      api('/rag/documentos', { token, signal: controller.signal }),
-      api('/ia/autonomos', { token, signal: controller.signal }),
-    ])
-      .then(([res, autoRes]) => {
+    api('/rag/documentos', { token, signal: controller.signal })
+      .then(res => {
         if (controller.signal.aborted) return
         setDocs(res.documentos ?? [])
-        setAutoRag((autoRes.agentes ?? []).find(a => a.codigo === 'normativa_rag') ?? null)
         setLoadError('')
       })
       .catch(failure => {
@@ -79,7 +77,7 @@ export function RagKnowledgeBase({ token, user }) {
         setNewTitle(file.name.replace(/\.(txt|md)$/i, '').replace(/[_-]+/g, ' ').trim())
       }
       setNewContent(text)
-      setDocFeedback({ message: `Archivo «${file.name}» cargado. Revisa los datos y pulsa «Indexar en Base RAG».` })
+      setDocFeedback({ message: `Archivo «${file.name}» cargado. Pulsa «Indexar en Base RAG» para guardar.` })
     } catch {
       setDocFeedback({ error: true, message: 'No se pudo leer el archivo seleccionado.' })
     }
@@ -109,7 +107,8 @@ export function RagKnowledgeBase({ token, user }) {
       setNewTitle('')
       setNewVersion('1.0')
       setNewContent('')
-      setDocFeedback({ message: `Documento indexado en la Base RAG con ${fragmentos.length} fragmento(s). El agente RAG automático ya lo incorporó a su síntesis.` })
+      setShowAdd(false)
+      setDocFeedback({ message: `Documento indexado automáticamente con ${fragmentos.length} fragmento(s).` })
       reload(v => v + 1)
     } catch (failure) {
       setDocFeedback({ error: true, message: failure.message })
@@ -119,12 +118,12 @@ export function RagKnowledgeBase({ token, user }) {
   }
 
   async function removeDocument(doc) {
-    if (!window.confirm(`¿Eliminar el documento «${doc.titulo}» y todos sus fragmentos de la Base RAG?`)) return
+    if (!window.confirm(`¿Eliminar el documento «${doc.titulo}» de la Base RAG?`)) return
     setDocBusy(true)
     setDocFeedback(null)
     try {
       await api(`/admin/fuentes-ia/${doc.id}`, { token, method: 'DELETE' })
-      setDocFeedback({ message: `Documento «${doc.titulo}» eliminado de la Base RAG.` })
+      setDocFeedback({ message: `Documento «${doc.titulo}» eliminado.` })
       reload(v => v + 1)
     } catch (failure) {
       setDocFeedback({ error: true, message: failure.message })
@@ -144,76 +143,50 @@ export function RagKnowledgeBase({ token, user }) {
 
   return (
     <div className="gov-layout">
-      <Panel title="Agente RAG Automático · Síntesis normativa con citas verificables">
-        <p className="subtle">
-          Este agente analiza y sincroniza automáticamente todos los documentos oficiales indexados en MySQL (sin solicitudes manuales ni exposición de datos personales).
-        </p>
-
-        {!autoRag && !loadError && <div className="top-gap"><Notice>Sincronizando síntesis automática RAG…</Notice></div>}
-
-        {autoRag && (
-          <div className="rag-answer-card top-gap">
-            <div className="rag-answer-head">
-              <span className="rag-answer-title">
-                <Sparkles size={16} aria-hidden="true" /> {autoRag.nombre}
-              </span>
-              <div className="rag-answer-meta">
-                <Status tone={autoRag.tono || 'teal'}>{autoRag.frecuencia}</Status>
-              </div>
+      <section className="rag-status-strip" aria-label="Estado de la Base de Conocimiento RAG">
+        <div className="rag-status-left">
+          <span className="auto-agent-icon"><BookOpen size={18} aria-hidden="true" /></span>
+          <div>
+            <div className="rag-status-title">
+              <h2>NormativaRAG AI</h2>
+              <span className="auto-live-pill auto-live-teal"><i aria-hidden="true" /> Sincronizado</span>
             </div>
-
-            <p className="rag-answer-text">{autoRag.resumen}</p>
-
-            {autoRag.metricas?.length > 0 && (
-              <div className="auto-agent-pills">
-                {autoRag.metricas.map(([label, val]) => (
-                  <span key={label} className="auto-stat-pill">
-                    <small>{label}</small>
-                    <strong>{val}</strong>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {autoRag.citas?.length > 0 && (
-              <div className="rag-citations">
-                <h4>Fuentes oficiales citadas automáticamente ({autoRag.citas.length})</h4>
-                <div className="rag-citation-grid">
-                  {autoRag.citas.map(src => (
-                    <div key={`${src.documento_id}-${src.localizador}`} className="rag-citation-item">
-                      <div className="rag-citation-top">
-                        <strong>
-                          <BookOpen size={14} aria-hidden="true" /> {src.titulo} · v{src.version}
-                        </strong>
-                        <Status tone="teal">Verificada</Status>
-                      </div>
-                      <span className="rag-citation-loc">{src.localizador} · {src.emisor}</span>
-                      <p>{src.contenido}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            <p className="subtle">
+              {docs
+                ? `${docs.length} documentos y ${totalChunks} fragmentos oficiales activos automáticamente en MySQL.`
+                : 'Sincronizando documentos oficiales en MySQL…'}
+            </p>
           </div>
+        </div>
+        {isAdmin && (
+          <button
+            type="button"
+            className={showAdd ? 'button button-light button-sm' : 'button button-primary button-sm'}
+            onClick={() => { setShowAdd(v => !v); setDocFeedback(null) }}
+          >
+            {showAdd ? <><X size={15} aria-hidden="true" /> Cerrar</> : <><Plus size={15} aria-hidden="true" /> Agregar documento</>}
+          </button>
         )}
-      </Panel>
+      </section>
 
-      {isAdmin && (
-        <Panel title="Agregar documento a la Base RAG (Solo Administración)">
+      {docFeedback && <Notice error={docFeedback.error}>{docFeedback.message}</Notice>}
+
+      {isAdmin && showAdd && (
+        <Panel title="Agregar documento oficial a la Base RAG">
           <p className="subtle">
-            Escribe o sube un archivo <code>.txt</code> o <code>.md</code> (sin datos personales). Separa cada sección con una línea en blanco para indexar automáticamente hasta 20 fragmentos en MySQL.
+            Sube un archivo <code>.txt</code> o <code>.md</code> o pega el contenido (sin datos personales). Cada párrafo separado por una línea en blanco se indexa automáticamente.
           </p>
           <form className="admin-form top-gap" onSubmit={publishDocument}>
             <div className="form-row">
               <label>
-                Título del documento
+                Título
                 <input
                   value={newTitle}
                   onChange={event => setNewTitle(event.target.value)}
                   required
                   maxLength={120}
                   disabled={docBusy}
-                  placeholder="Ej. Reglamento de puntualidad y entregas"
+                  placeholder="Ej. Reglamento de puntualidad"
                 />
               </label>
               <label>
@@ -241,18 +214,16 @@ export function RagKnowledgeBase({ token, user }) {
             </div>
 
             <label>
-              Contenido a indexar (separa fragmentos con una línea en blanco)
+              Contenido (un fragmento por párrafo)
               <textarea
-                rows={5}
+                rows={4}
                 value={newContent}
                 onChange={event => setNewContent(event.target.value)}
                 required
                 disabled={docBusy}
-                placeholder="Pega aquí las secciones del manual, reglamento o guía oficial..."
+                placeholder="Pega aquí las secciones del reglamento o guía oficial..."
               />
             </label>
-
-            {docFeedback && <Notice error={docFeedback.error}>{docFeedback.message}</Notice>}
 
             <div className="admin-actions">
               <button className="button button-primary" disabled={docBusy}>
@@ -261,7 +232,7 @@ export function RagKnowledgeBase({ token, user }) {
               </button>
               <label className="button button-light rag-upload-btn">
                 <Upload size={16} aria-hidden="true" />
-                Cargar archivo .txt / .md
+                Cargar .txt / .md
                 <input type="file" accept=".txt,.md,text/plain,text/markdown" hidden onChange={handleFileUpload} disabled={docBusy} />
               </label>
             </div>
@@ -269,24 +240,24 @@ export function RagKnowledgeBase({ token, user }) {
         </Panel>
       )}
 
-      <Panel title="Documentos indexados en la Base RAG">
+      <Panel title="Documentos oficiales indexados">
         <div className="rag-library-head">
-          <div className="rag-library-stats">
-            <Status tone="teal">{docs?.length ?? 0} documentos</Status>
-            <Status tone="navy">{totalChunks} fragmentos indexados</Status>
+          <div className="auto-agent-pills">
+            <span className="auto-stat-pill"><small>Documentos</small><strong>{docs?.length ?? 0}</strong></span>
+            <span className="auto-stat-pill"><small>Fragmentos</small><strong>{totalChunks}</strong></span>
           </div>
           <input
             type="search"
             className="rag-filter-input"
             value={filter}
             onChange={event => setFilter(event.target.value)}
-            placeholder="Filtrar documentos o contenido…"
+            placeholder="Filtrar documentos…"
             aria-label="Filtrar documentos de la Base RAG"
           />
         </div>
 
         {loadError && <div className="top-gap"><Notice error>{loadError}</Notice></div>}
-        {!docs && !loadError && <div className="top-gap"><Notice>Cargando base de conocimiento RAG…</Notice></div>}
+        {!docs && !loadError && <div className="top-gap"><Notice>Cargando documentos…</Notice></div>}
         {docs && visibleDocs.length === 0 && (
           <p className="subtle top-gap">No hay documentos que coincidan con el filtro.</p>
         )}
@@ -300,11 +271,11 @@ export function RagKnowledgeBase({ token, user }) {
                     <FileText size={17} aria-hidden="true" />
                     <div>
                       <strong>{doc.titulo}</strong>
-                      <span>{doc.emisor} · v{doc.version} · Publicado {doc.publicado_el || '—'}</span>
+                      <span>{doc.emisor} · v{doc.version}</span>
                     </div>
                   </div>
                   <div className="rag-doc-actions">
-                    <Status tone="navy">{doc.total_fragmentos} fragmentos</Status>
+                    <Status tone="navy">{doc.total_fragmentos} frag.</Status>
                     {isAdmin && (
                       <button
                         type="button"
@@ -315,9 +286,10 @@ export function RagKnowledgeBase({ token, user }) {
                           removeDocument(doc)
                         }}
                       >
-                        <Trash2 size={14} aria-hidden="true" /> Eliminar
+                        <Trash2 size={14} aria-hidden="true" />
                       </button>
                     )}
+                    <ChevronDown size={15} className="rag-doc-chevron" aria-hidden="true" />
                   </div>
                 </summary>
                 <div className="rag-doc-chunks">
