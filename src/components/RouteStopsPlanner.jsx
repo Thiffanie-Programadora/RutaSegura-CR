@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { control, divIcon, layerGroup, map as createMap, marker, polyline, tileLayer } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { ArrowUpDown, Crosshair, Loader2, Navigation, RotateCcw, Save } from 'lucide-react'
+import { ArrowUpDown, Crosshair, Loader2, MapPin, Navigation, RotateCcw, Save } from 'lucide-react'
 import { Notice, Panel } from './ui'
 import { api } from '../services/api'
 
@@ -22,6 +22,99 @@ function numberedIcon(order, total) {
   })
 }
 
+function PlaceInput({ token, value, placeholder, ariaLabel, disabled, onChangeText, onSelectPlace }) {
+  const [items, setItems] = useState([])
+  const [open, setOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const skipNextFetch = useRef(false)
+
+  useEffect(() => {
+    const q = value.trim()
+    if (skipNextFetch.current) {
+      skipNextFetch.current = false
+      return
+    }
+    if (q.length < 2) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      setLoading(true)
+      api(`/operaciones/rutas/sugerencias?q=${encodeURIComponent(q)}`, { token, signal: controller.signal })
+        .then(rows => {
+          if (controller.signal.aborted) return
+          setItems(Array.isArray(rows) ? rows : [])
+          setOpen(true)
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setItems([])
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false)
+        })
+    }, 240)
+
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [value, token])
+
+  const visibleItems = value.trim().length >= 2 ? items : []
+
+  function pick(place) {
+    skipNextFetch.current = true
+    setOpen(false)
+    setItems([])
+    onSelectPlace(place)
+  }
+
+  return (
+    <div className="rp-auto-wrap">
+      <input
+        value={value}
+        onChange={event => {
+          const next = event.target.value
+          onChangeText(next)
+          if (next.trim().length < 2) {
+            setItems([])
+            setLoading(false)
+            setOpen(false)
+          } else {
+            setOpen(true)
+          }
+        }}
+        onFocus={() => { if (visibleItems.length > 0) setOpen(true) }}
+        onBlur={() => setTimeout(() => setOpen(false), 160)}
+        onKeyDown={event => { if (event.key === 'Escape') setOpen(false) }}
+        placeholder={placeholder}
+        maxLength={140}
+        disabled={disabled}
+        autoComplete="off"
+        aria-label={ariaLabel}
+      />
+      {loading && value.trim().length >= 2 && <Loader2 size={14} className="spin rp-auto-spin" aria-hidden="true" />}
+      {open && visibleItems.length > 0 && (
+        <ul className="rp-suggest-list" role="listbox" aria-label={`Sugerencias para ${ariaLabel}`}>
+          {visibleItems.map(place => (
+            <li key={place.id}>
+              <button
+                type="button"
+                className="rp-suggest-item"
+                onMouseDown={event => { event.preventDefault(); pick(place) }}
+              >
+                <MapPin size={14} aria-hidden="true" />
+                <span>
+                  <strong>{place.nombre}</strong>
+                  <small>{place.detalle}</small>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   const mapBox = useRef(null)
   const mapRef = useRef(null)
@@ -36,6 +129,8 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   const [selectedRouteId, setSelectedRouteId] = useState('')
   const [originText, setOriginText] = useState('')
   const [destText, setDestText] = useState('')
+  const [originCoord, setOriginCoord] = useState(null)
+  const [destCoord, setDestCoord] = useState(null)
   const [stopCount, setStopCount] = useState(5)
   const [clickStage, setClickStage] = useState('origin') // 'origin' | 'dest' | 'done'
   const [plan, setPlan] = useState(null)
@@ -215,15 +310,71 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
     }
     pointsRef.current = { origin: null, dest: null }
     await runPlanner({
-      origenTexto: originText.trim(),
-      destinoTexto: destText.trim(),
+      ...(originCoord
+        ? { origenLat: originCoord.lat, origenLng: originCoord.lng, origenTexto: originText.trim() }
+        : { origenTexto: originText.trim() }),
+      ...(destCoord
+        ? { destinoLat: destCoord.lat, destinoLng: destCoord.lng, destinoTexto: destText.trim() }
+        : { destinoTexto: destText.trim() }),
       cantidadParadas: stopCount,
     })
+  }
+
+  function selectOriginPlace(place) {
+    const coord = { lat: place.lat, lng: place.lng }
+    setOriginText(place.etiqueta)
+    setOriginCoord(coord)
+    pointsRef.current = { ...pointsRef.current, origin: coord }
+    if (destCoord) {
+      void runPlanner({
+        origenLat: coord.lat,
+        origenLng: coord.lng,
+        origenTexto: place.etiqueta,
+        destinoLat: destCoord.lat,
+        destinoLng: destCoord.lng,
+        destinoTexto: destText.trim() || undefined,
+        cantidadParadas: stopCount,
+      })
+    } else if (mapRef.current) {
+      mapRef.current.flyTo([coord.lat, coord.lng], 14, { duration: 0.5 })
+      setClickStage('dest')
+      drawOverlay([], [{ orden: 1, nombre: `Inicio · ${place.nombre}`, latitud: coord.lat, longitud: coord.lng }], false)
+    }
+  }
+
+  function selectDestPlace(place) {
+    const coord = { lat: place.lat, lng: place.lng }
+    setDestText(place.etiqueta)
+    setDestCoord(coord)
+    pointsRef.current = { ...pointsRef.current, dest: coord }
+    if (originCoord) {
+      void runPlanner({
+        origenLat: originCoord.lat,
+        origenLng: originCoord.lng,
+        origenTexto: originText.trim() || undefined,
+        destinoLat: coord.lat,
+        destinoLng: coord.lng,
+        destinoTexto: place.etiqueta,
+        cantidadParadas: stopCount,
+      })
+    } else if (originText.trim()) {
+      void runPlanner({
+        origenTexto: originText.trim(),
+        destinoLat: coord.lat,
+        destinoLng: coord.lng,
+        destinoTexto: place.etiqueta,
+        cantidadParadas: stopCount,
+      })
+    } else if (mapRef.current) {
+      mapRef.current.flyTo([coord.lat, coord.lng], 14, { duration: 0.5 })
+    }
   }
 
   function swapPlaces() {
     setOriginText(destText)
     setDestText(originText)
+    setOriginCoord(destCoord)
+    setDestCoord(originCoord)
   }
 
   function handleReset() {
@@ -232,6 +383,8 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
     setStops([])
     setOriginText('')
     setDestText('')
+    setOriginCoord(null)
+    setDestCoord(null)
     setClickStage('origin')
     setFeedback(null)
     drawOverlay([], [], false)
@@ -364,21 +517,23 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
                 <span className="rp-dot-end" />
               </div>
               <div className="rp-ab-fields">
-                <input
+                <PlaceInput
+                  token={token}
                   value={originText}
-                  onChange={event => setOriginText(event.target.value)}
-                  placeholder="Desde (ej. San Miguel, Desamparados)"
-                  maxLength={140}
+                  placeholder="Desde (ej. Cartago, San Miguel...)"
+                  ariaLabel="Punto de inicio"
                   disabled={busyPlan}
-                  aria-label="Punto de inicio"
+                  onChangeText={val => { setOriginText(val); setOriginCoord(null) }}
+                  onSelectPlace={selectOriginPlace}
                 />
-                <input
+                <PlaceInput
+                  token={token}
                   value={destText}
-                  onChange={event => setDestText(event.target.value)}
-                  placeholder="Hasta (ej. San Rafael Arriba)"
-                  maxLength={140}
+                  placeholder="Hasta (ej. San José, Desamparados...)"
+                  ariaLabel="Punto de destino"
                   disabled={busyPlan}
-                  aria-label="Punto de destino"
+                  onChangeText={val => { setDestText(val); setDestCoord(null) }}
+                  onSelectPlace={selectDestPlace}
                 />
               </div>
               <button

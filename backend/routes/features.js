@@ -157,6 +157,7 @@ featureRouter.put('/operaciones/chofer/rutas/:id/paradas', auth, driver, numeric
   body({ orden: integer(1, 200), nombre: text, latitud: optional(geo(90)), longitud: optional(geo(180)) }),
   transportController.upsertDriverStop)
 featureRouter.delete('/operaciones/chofer/rutas/:id/paradas/:orden', auth, driver, numericId, transportController.removeDriverStop)
+featureRouter.get('/operaciones/rutas/sugerencias', auth, driver, transportController.suggestRoutePlaces)
 featureRouter.post('/operaciones/rutas/planificar', auth, driver,
   body({
     origenTexto: optional(string(2, 160)),

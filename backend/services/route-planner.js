@@ -51,6 +51,73 @@ async function geocodePlaceCR(query) {
   return { lat, lng, label: shortName }
 }
 
+export async function suggestPlacesCR(query) {
+  const cleaned = String(query ?? '').trim()
+  if (cleaned.length < 2) return []
+
+  const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(cleaned)}&lat=9.93&lon=-84.08&bbox=-85.95,8.03,-82.55,11.22&limit=7`
+  const photon = await fetchJsonWithTimeout(photonUrl, {}, 3500)
+  const seen = new Set()
+  const suggestions = []
+
+  for (const feat of Array.isArray(photon?.features) ? photon.features : []) {
+    const props = feat.properties ?? {}
+    const coords = feat.geometry?.coordinates
+    if (!Array.isArray(coords) || coords.length < 2) continue
+    const lat = Number(coords[1])
+    const lng = Number(coords[0])
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
+    if (lat < 8.0 || lat > 11.3 || lng < -86.0 || lng > -82.5) continue
+
+    const primary = String(props.name || props.street || props.city || props.county || '').trim()
+    if (!primary) continue
+    const secondaryParts = [props.street && props.street !== primary ? props.street : null, props.district, props.city, props.county, props.state]
+      .filter(Boolean)
+      .filter(part => part.toLowerCase() !== primary.toLowerCase())
+    const detalle = [...new Set(secondaryParts)].slice(0, 2).join(', ')
+    const etiqueta = detalle ? `${primary}, ${detalle}` : primary
+    const key = etiqueta.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+
+    suggestions.push({
+      id: `${props.osm_type ?? 'p'}:${props.osm_id ?? suggestions.length}:${lat.toFixed(4)}`,
+      nombre: primary,
+      detalle: detalle || 'Costa Rica',
+      etiqueta,
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+    })
+    if (suggestions.length >= 6) break
+  }
+
+  if (suggestions.length > 0) return suggestions
+
+  const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=cr&addressdetails=1&q=${encodeURIComponent(cleaned)}`
+  const rows = await fetchJsonWithTimeout(nomUrl, {}, 4000)
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const lat = Number(row.lat)
+    const lng = Number(row.lon)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
+    const parts = String(row.display_name || '').split(',').map(s => s.trim()).filter(Boolean)
+    const nombre = parts[0] || cleaned
+    const detalle = parts.slice(1, 3).join(', ') || 'Costa Rica'
+    const etiqueta = `${nombre}, ${detalle}`
+    const key = etiqueta.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    suggestions.push({
+      id: `nom:${row.place_id ?? suggestions.length}`,
+      nombre,
+      detalle,
+      etiqueta,
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+    })
+  }
+  return suggestions
+}
+
 async function reverseGeocodeLandmark(lat, lng) {
   const url = `https://nominatim.openstreetmap.org/reverse?format=json&zoom=17&addressdetails=1&lat=${lat}&lon=${lng}`
   const data = await fetchJsonWithTimeout(url, {}, 3800)
