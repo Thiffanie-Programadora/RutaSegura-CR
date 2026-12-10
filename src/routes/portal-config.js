@@ -1,4 +1,4 @@
-import { Activity, BookOpen, BusFront, CalendarDays, ClipboardCheck, CreditCard, Eye, FileCheck2, House, MapPin, Route, ScanLine, Settings, ShieldCheck, Sparkles, Users } from 'lucide-react'
+import { Activity, BookOpen, Building2, BusFront, CalendarDays, ClipboardCheck, CreditCard, Eye, FileCheck2, House, MapPin, Route, ScanLine, Settings, ShieldCheck, Sparkles, UserCheck, Users } from 'lucide-react'
 
 export const roles = {
   admin: { label: 'Administración', home: '/admin', icon: Activity },
@@ -13,6 +13,7 @@ export const pages = [
   ['/admin/usuarios', 'Usuarios y roles', Users, ['admin']],
   ['/admin/politicas', 'Políticas y términos', FileCheck2, ['admin']],
   ['/admin/transporte', 'Configurar transporte', Route, ['admin']],
+  ['/admin/instituciones', 'Instituciones', Building2, ['admin']],
   ['/admin/flota', 'Microbuses', BusFront, ['admin']],
   ['/admin/rutas', 'Rutas y paradas', Route, ['admin']],
   ['/admin/estudiantes', 'Estudiantes', Users, ['admin']],
@@ -25,6 +26,7 @@ export const pages = [
   ['/chofer/mensualidades', 'Mis mensualidades', CreditCard, ['chofer']],
   ['/chofer/mi-unidad', 'Mi unidad', ClipboardCheck, ['chofer', 'admin']],
   ['/familia', 'Mi familia', House, ['encargado']],
+  ['/familia/autorizados', 'Personas autorizadas', UserCheck, ['encargado', 'admin']],
   ['/familia/ausencias', 'Ausencias', CalendarDays, ['encargado']],
   ['/familia/pagos', 'Mis pagos', CreditCard, ['encargado']],
   ['/auditor', 'Auditoría y gobernanza', FileCheck2, ['auditor']],

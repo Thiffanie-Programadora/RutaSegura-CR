@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Building2, DollarSign, PlusCircle, Receipt, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Building2, DollarSign, Pencil, PlusCircle, Receipt, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { Notice, Panel, Status, Table } from '../../components/ui'
 import { api } from '../../services/api'
 
@@ -282,7 +282,17 @@ export function BillingPanel({ token, admin = false, driver = false }) {
 
   const [billState, setBillState] = useState({})
   const [receiptState, setReceiptState] = useState({})
+  const [editingBill, setEditingBill] = useState(null)
+  const [editError, setEditError] = useState('')
+  const editDialog = useRef(null)
   const [currentMonth] = useState(() => new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 7))
+
+  useEffect(() => {
+    const dialog = editDialog.current
+    if (!dialog) return
+    dialog.showModal()
+    return () => dialog.close()
+  }, [editingBill])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -366,6 +376,41 @@ export function BillingPanel({ token, admin = false, driver = false }) {
       reload(v => v + 1)
     } catch (failure) {
       setReceiptState({ error: failure.message })
+    }
+  }
+
+  async function updateBilling(event) {
+    event.preventDefault()
+    if (!editingBill) return
+    const fields = Object.fromEntries(new FormData(event.currentTarget))
+    const student = students.find(item => item.id === Number(editingBill.estudiante_id))
+    const responsableId = Number(editingBill.responsable_id || student?.encargado_id)
+    if (!responsableId) {
+      setEditError('No se pudo determinar el encargado responsable.')
+      return
+    }
+    const periodo = String(fields.mes).trim() + '-01'
+    const monto_centimos = Math.round(Number(fields.monto_colones) * 100)
+    setBillState({ busy: true })
+    setEditError('')
+    try {
+      await api((driver ? '/operaciones/chofer/mensualidades/' : '/admin/mensualidades/') + editingBill.id, {
+        token,
+        method: 'PUT',
+        body: {
+          estudiante_id: Number(editingBill.estudiante_id),
+          responsable_id: responsableId,
+          periodo,
+          vence_el: String(fields.vence_el),
+          monto_centimos,
+        },
+      })
+      setEditingBill(null)
+      setBillState({ message: 'Mensualidad actualizada correctamente.' })
+      reload(v => v + 1)
+    } catch (failure) {
+      setBillState({})
+      setEditError(failure.message)
     }
   }
 
@@ -477,14 +522,24 @@ export function BillingPanel({ token, admin = false, driver = false }) {
               if (canManage) {
                 base.push(
                   r.estado === 'pagado' ? '—' : (
-                    <button
-                      type="button"
-                      className="button button-light button-sm"
-                      disabled={billState.busy}
-                      onClick={() => removeBilling(r.id)}
-                    >
-                      <Trash2 size={14} aria-hidden="true" /> Eliminar
-                    </button>
+                    <div className="crud-row-actions">
+                      <button
+                        type="button"
+                        className="button button-light button-sm"
+                        disabled={billState.busy}
+                        onClick={() => { setEditError(''); setEditingBill(r) }}
+                      >
+                        <Pencil size={14} aria-hidden="true" /> Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-light button-sm"
+                        disabled={billState.busy}
+                        onClick={() => removeBilling(r.id)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" /> Eliminar
+                      </button>
+                    </div>
                   )
                 )
               }
@@ -493,6 +548,75 @@ export function BillingPanel({ token, admin = false, driver = false }) {
           />
         )}
       </Panel>
+
+      {editingBill && (
+        <dialog
+          ref={editDialog}
+          className="admin-role-dialog"
+          aria-labelledby="edit-bill-title"
+          onCancel={event => { event.preventDefault(); if (!billState.busy) setEditingBill(null) }}
+        >
+          <form className="admin-form" onSubmit={updateBilling}>
+            <div className="admin-dialog-head">
+              <h2 id="edit-bill-title">Editar mensualidad #{editingBill.id}</h2>
+              <button
+                type="button"
+                className="button button-light"
+                disabled={billState.busy}
+                aria-label="Cerrar"
+                onClick={() => setEditingBill(null)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <p className="subtle">Estudiante: <strong>{editingBill.nombre || 'Registro'}</strong></p>
+            <div className="form-row">
+              <label>
+                Mes de cobro
+                <input
+                  name="mes"
+                  type="month"
+                  required
+                  defaultValue={String(editingBill.periodo || '').slice(0, 7)}
+                  disabled={billState.busy}
+                />
+              </label>
+              <label>
+                Fecha límite
+                <input
+                  name="vence_el"
+                  type="date"
+                  required
+                  defaultValue={String(editingBill.vence_el || '').slice(0, 10)}
+                  disabled={billState.busy}
+                />
+              </label>
+            </div>
+            <label>
+              Monto en colones (₡)
+              <input
+                name="monto_colones"
+                type="number"
+                min={1}
+                max={1000000}
+                step={1}
+                required
+                defaultValue={Math.round(Number(editingBill.monto_centimos || 0) / 100)}
+                disabled={billState.busy}
+              />
+            </label>
+            {editError && <Notice error>{editError}</Notice>}
+            <div className="admin-actions">
+              <button type="button" className="button button-light" disabled={billState.busy} onClick={() => setEditingBill(null)}>
+                Cancelar
+              </button>
+              <button type="submit" className="button button-primary" disabled={billState.busy}>
+                {billState.busy ? 'Guardando…' : 'Guardar cambios'}
+              </button>
+            </div>
+          </form>
+        </dialog>
+      )}
     </div>
   )
 }

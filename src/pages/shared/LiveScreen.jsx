@@ -5,7 +5,7 @@ import { AdminSupervision } from '../admin/AdminSupervision'
 import { AdminDashboard, AuditorDashboard } from '../admin/AuditGovernance'
 import { CrudManager } from '../admin/CrudManager'
 import { BillingPanel, IntegrationsPanel } from '../operations/FinanceAndApis'
-import { CustodyPanel, FamilyAbsencesPanel, MyUnitPanel } from '../operations/OperationsModules'
+import { AuthorizedContactsPanel, CustodyPanel, FamilyAbsencesPanel, MyUnitPanel } from '../operations/OperationsModules'
 import { DriverBoarding, DriverTrips, FamilyTracking } from '../operations/Tracking'
 import { TransportSetup } from '../operations/TransportSetup'
 import { AccountGovernance } from './AccountGovernance'
@@ -14,7 +14,7 @@ import { RagKnowledgeBase } from './RagKnowledgeBase'
 import { api } from '../../services/api'
 import { Notice, Panel, Table } from '../../components/ui'
 
-const crudPaths = new Set(['/admin/flota', '/admin/rutas', '/admin/estudiantes'])
+const crudPaths = new Set(['/admin/instituciones', '/admin/flota', '/admin/rutas', '/admin/estudiantes'])
 
 function useOperations(path, token) {
   const [state, setState] = useState({})
@@ -47,6 +47,7 @@ function FamilyHome({ token, user }) {
         </DataState>
         <div className="actions top-gap">
           <Link className="button button-light" to="/chofer/custodia">Emitir PIN de custodia</Link>
+          <Link className="button button-light" to="/familia/autorizados">Personas autorizadas</Link>
           <Link className="button button-light" to="/familia/ausencias">Avisar ausencia</Link>
           <Link className="button button-primary" to="/familia/pagos">Ver pagos</Link>
         </div>
@@ -65,6 +66,7 @@ export function LiveScreen({ path, token, user }) {
   if (path === '/admin/integraciones') return <IntegrationsPanel token={token} />
   if (path === '/admin/pagos') return <BillingPanel token={token} admin />
   if (path === '/familia/pagos') return <BillingPanel token={token} />
+  if (path === '/familia/autorizados') return <AuthorizedContactsPanel token={token} user={user} />
   if (path === '/familia/ausencias') return <FamilyAbsencesPanel token={token} />
   if (path === '/cuenta/gobernanza') return <AccountGovernance token={token} user={user} />
   if (path === '/chofer/en-ruta') return <DriverTrips token={token} />

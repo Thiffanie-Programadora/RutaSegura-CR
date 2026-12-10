@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { CalendarOff, CheckCircle2, KeyRound, ShieldCheck, XCircle } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { CalendarOff, CheckCircle2, KeyRound, Pencil, PlusCircle, ShieldCheck, Trash2, UserCheck, X, XCircle } from 'lucide-react'
 import { Notice, Panel, Status, Table } from '../../components/ui'
 import { api } from '../../services/api'
 
@@ -279,8 +279,18 @@ export function FamilyAbsencesPanel({ token }) {
   const [loadError, setLoadError] = useState('')
   const [state, setState] = useState({})
   const [busyCancel, setBusyCancel] = useState('')
+  const [editing, setEditing] = useState(null)
+  const [editError, setEditError] = useState('')
   const [refresh, reload] = useState(0)
   const [today] = useState(todayCR)
+  const editDialog = useRef(null)
+
+  useEffect(() => {
+    const dialog = editDialog.current
+    if (!dialog) return
+    dialog.showModal()
+    return () => dialog.close()
+  }, [editing])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -314,6 +324,36 @@ export function FamilyAbsencesPanel({ token }) {
       reload(v => v + 1)
     } catch (failure) {
       setState({ error: failure.message })
+    }
+  }
+
+  async function updateAbsenceDate(event) {
+    event.preventDefault()
+    if (!editing) return
+    const nextFecha = String(new FormData(event.currentTarget).get('fecha') ?? '').trim()
+    if (!nextFecha || nextFecha === editing.fecha) {
+      setEditing(null)
+      return
+    }
+    setState({ busy: true })
+    setEditError('')
+    try {
+      await api('/operaciones/familia/ausencias', {
+        token,
+        method: 'PUT',
+        body: { estudianteId: editing.estudiante_id, rutaId: editing.ruta_id, fecha: nextFecha },
+      })
+      await api('/operaciones/familia/ausencias', {
+        token,
+        method: 'DELETE',
+        body: { estudianteId: editing.estudiante_id, rutaId: editing.ruta_id, fecha: editing.fecha },
+      })
+      setEditing(null)
+      setState({ message: 'Fecha de ausencia actualizada correctamente.' })
+      reload(v => v + 1)
+    } catch (failure) {
+      setState({})
+      setEditError(failure.message)
     }
   }
 
@@ -385,19 +425,321 @@ export function FamilyAbsencesPanel({ token }) {
                 r.fecha,
                 r.ruta,
                 shift(r.jornada),
-                <button
-                  type="button"
-                  className="button button-light"
-                  disabled={busyCancel === key}
-                  onClick={() => cancelAbsence(r)}
-                >
-                  <XCircle size={15} aria-hidden="true" /> {busyCancel === key ? 'Cancelando…' : 'Cancelar'}
-                </button>,
+                <div className="crud-row-actions">
+                  <button
+                    type="button"
+                    className="button button-light button-sm"
+                    disabled={state.busy}
+                    onClick={() => { setEditError(''); setEditing(r) }}
+                  >
+                    <Pencil size={14} aria-hidden="true" /> Editar
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-light button-sm"
+                    disabled={busyCancel === key}
+                    onClick={() => cancelAbsence(r)}
+                  >
+                    <XCircle size={14} aria-hidden="true" /> {busyCancel === key ? 'Cancelando…' : 'Cancelar'}
+                  </button>
+                </div>,
               ]
             })}
           />
         )}
       </Panel>
+
+      {editing && (
+        <dialog
+          ref={editDialog}
+          className="admin-role-dialog"
+          aria-labelledby="edit-absence-title"
+          onCancel={event => { event.preventDefault(); if (!state.busy) setEditing(null) }}
+        >
+          <form className="admin-form" onSubmit={updateAbsenceDate}>
+            <div className="admin-dialog-head">
+              <h2 id="edit-absence-title">Cambiar fecha de ausencia</h2>
+              <button type="button" className="button button-light" disabled={state.busy} aria-label="Cerrar" onClick={() => setEditing(null)}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <p className="subtle">
+              Estudiante: <strong>{editing.nombre}</strong> · Ruta: <strong>{editing.ruta}</strong>
+            </p>
+            <label>
+              Nueva fecha de ausencia
+              <input name="fecha" type="date" required min={today} defaultValue={editing.fecha} disabled={state.busy} />
+            </label>
+            {editError && <Notice error>{editError}</Notice>}
+            <div className="admin-actions">
+              <button type="button" className="button button-light" disabled={state.busy} onClick={() => setEditing(null)}>Cancelar</button>
+              <button type="submit" className="button button-primary" disabled={state.busy}>
+                {state.busy ? 'Guardando…' : 'Guardar nueva fecha'}
+              </button>
+            </div>
+          </form>
+        </dialog>
+      )}
+    </div>
+  )
+}
+
+export function AuthorizedContactsPanel({ token, user }) {
+  const isAdmin = user?.roles?.includes('admin')
+  const [contacts, setContacts] = useState(null)
+  const [students, setStudents] = useState([])
+  const [loadError, setLoadError] = useState('')
+  const [createFeedback, setCreateFeedback] = useState(null)
+  const [tableFeedback, setTableFeedback] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [editError, setEditError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [refresh, reload] = useState(0)
+  const editDialog = useRef(null)
+
+  useEffect(() => {
+    const dialog = editDialog.current
+    if (!dialog) return
+    dialog.showModal()
+    return () => dialog.close()
+  }, [editing])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const studentPath = isAdmin ? '/operaciones/admin/estudiantes' : '/operaciones/familia/estudiantes'
+    Promise.all([
+      api('/operaciones/familia/autorizados', { token, signal: controller.signal }),
+      api(studentPath, { token, signal: controller.signal }),
+    ])
+      .then(([contactsRes, studentsRes]) => {
+        if (controller.signal.aborted) return
+        setContacts(contactsRes)
+        setStudents(studentsRes.registros ?? studentsRes)
+        setLoadError('')
+      })
+      .catch(failure => { if (failure.name !== 'AbortError') setLoadError(failure.message) })
+    return () => controller.abort()
+  }, [token, isAdmin, refresh])
+
+  function parseBody(form) {
+    const raw = Object.fromEntries(new FormData(form))
+    const body = {
+      estudiante_id: Number(raw.estudiante_id),
+      nombre: String(raw.nombre || '').trim(),
+      parentesco: String(raw.parentesco || '').trim(),
+      telefono: String(raw.telefono || '').trim(),
+    }
+    const cedula = String(raw.cedula || '').trim()
+    const notas = String(raw.notas || '').trim()
+    if (cedula) body.cedula = cedula
+    if (notas) body.notas = notas
+    return body
+  }
+
+  async function createContact(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    setBusy(true)
+    setCreateFeedback(null)
+    try {
+      await api('/operaciones/familia/autorizados', {
+        token,
+        method: 'POST',
+        body: parseBody(form),
+      })
+      form.reset()
+      setCreateFeedback({ message: 'Persona autorizada registrada correctamente.' })
+      reload(v => v + 1)
+    } catch (failure) {
+      setCreateFeedback({ error: true, message: failure.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function updateContact(event) {
+    event.preventDefault()
+    if (!editing) return
+    setBusy(true)
+    setEditError('')
+    try {
+      await api('/operaciones/familia/autorizados/' + editing.id, {
+        token,
+        method: 'PUT',
+        body: parseBody(event.currentTarget),
+      })
+      setEditing(null)
+      setTableFeedback({ message: 'Persona autorizada actualizada correctamente.' })
+      reload(v => v + 1)
+    } catch (failure) {
+      setEditError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeContact(row) {
+    if (!window.confirm(`¿Deseas eliminar a ${row.nombre} de las personas autorizadas?`)) return
+    setBusy(true)
+    setTableFeedback(null)
+    try {
+      await api('/operaciones/familia/autorizados/' + row.id, { token, method: 'DELETE' })
+      setTableFeedback({ message: `${row.nombre} eliminado correctamente.` })
+      reload(v => v + 1)
+    } catch (failure) {
+      setTableFeedback({ error: true, message: failure.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="gov-layout">
+      <Panel title="Registrar persona autorizada para recibir estudiante">
+        <p className="subtle">
+          Agrega familiares o adultos de confianza autorizados para recibir a tus estudiantes al regreso de la ruta.
+        </p>
+        {loadError && <div className="top-gap"><Notice error>{loadError}</Notice></div>}
+        <form className="admin-form top-gap" onSubmit={createContact}>
+          <div className="form-row">
+            <label>
+              Estudiante
+              <select name="estudiante_id" required defaultValue="" disabled={busy || !students.length}>
+                <option value="" disabled>{students.length ? 'Selecciona un estudiante' : 'Sin estudiantes vinculados'}</option>
+                {students.map(st => <option key={st.id} value={st.id}>{st.nombre}</option>)}
+              </select>
+            </label>
+            <label>
+              Nombre completo
+              <input name="nombre" required maxLength={120} placeholder="Ej. Ana María Morales" disabled={busy} />
+            </label>
+          </div>
+          <div className="form-row">
+            <label>
+              Parentesco o relación
+              <input name="parentesco" required maxLength={80} placeholder="Ej. Abuela materna, Tío" disabled={busy} />
+            </label>
+            <label>
+              Teléfono
+              <input name="telefono" required minLength={6} maxLength={32} placeholder="Ej. 8888-1234" disabled={busy} />
+            </label>
+          </div>
+          <div className="form-row">
+            <label>
+              Cédula (opcional)
+              <input name="cedula" maxLength={24} placeholder="Ej. 1-1234-5678" disabled={busy} />
+            </label>
+            <label>
+              Observaciones (opcional)
+              <input name="notas" maxLength={240} placeholder="Ej. Recoge los martes y jueves" disabled={busy} />
+            </label>
+          </div>
+          {createFeedback && <Notice error={createFeedback.error}>{createFeedback.message}</Notice>}
+          <div className="admin-actions">
+            <button className="button button-primary" disabled={busy || !students.length}>
+              <PlusCircle size={16} aria-hidden="true" /> {busy ? 'Guardando…' : 'Agregar autorizado'}
+            </button>
+          </div>
+        </form>
+      </Panel>
+
+      <Panel title="Personas autorizadas registradas">
+        {tableFeedback && <div className="top-gap"><Notice error={tableFeedback.error}>{tableFeedback.message}</Notice></div>}
+        {!contacts && !loadError && <Notice>Cargando personas autorizadas…</Notice>}
+        {contacts?.length === 0 && <p className="subtle">Todavía no has registrado personas autorizadas para retiro.</p>}
+        {contacts?.length > 0 && (
+          <Table
+            headers={['Estudiante', 'Autorizado', 'Parentesco', 'Teléfono', 'Cédula', 'Notas', 'Acciones']}
+            rows={contacts.map(row => [
+              row.id,
+              row.estudiante,
+              row.nombre,
+              row.parentesco,
+              row.telefono,
+              row.cedula || '—',
+              row.notas || '—',
+              <div className="crud-row-actions">
+                <button
+                  type="button"
+                  className="button button-light button-sm"
+                  disabled={busy}
+                  onClick={() => { setEditError(''); setEditing(row) }}
+                >
+                  <Pencil size={14} aria-hidden="true" /> Editar
+                </button>
+                <button
+                  type="button"
+                  className="button button-light button-sm"
+                  disabled={busy}
+                  onClick={() => removeContact(row)}
+                >
+                  <Trash2 size={14} aria-hidden="true" /> Eliminar
+                </button>
+              </div>,
+            ])}
+          />
+        )}
+      </Panel>
+
+      {editing && (
+        <dialog
+          ref={editDialog}
+          className="admin-role-dialog"
+          aria-labelledby="edit-contact-title"
+          onCancel={event => { event.preventDefault(); if (!busy) setEditing(null) }}
+        >
+          <form className="admin-form" onSubmit={updateContact}>
+            <div className="admin-dialog-head">
+              <h2 id="edit-contact-title">
+                <UserCheck size={18} style={{ display: 'inline', verticalAlign: '-3px', marginRight: '6px' }} aria-hidden="true" />
+                Editar persona autorizada
+              </h2>
+              <button type="button" className="button button-light" disabled={busy} aria-label="Cerrar" onClick={() => setEditing(null)}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="form-row">
+              <label>
+                Estudiante
+                <select name="estudiante_id" required defaultValue={String(editing.estudiante_id)} disabled={busy}>
+                  {students.map(st => <option key={st.id} value={st.id}>{st.nombre}</option>)}
+                </select>
+              </label>
+              <label>
+                Nombre completo
+                <input name="nombre" required maxLength={120} defaultValue={editing.nombre} disabled={busy} />
+              </label>
+            </div>
+            <div className="form-row">
+              <label>
+                Parentesco
+                <input name="parentesco" required maxLength={80} defaultValue={editing.parentesco} disabled={busy} />
+              </label>
+              <label>
+                Teléfono
+                <input name="telefono" required minLength={6} maxLength={32} defaultValue={editing.telefono} disabled={busy} />
+              </label>
+            </div>
+            <div className="form-row">
+              <label>
+                Cédula (opcional)
+                <input name="cedula" maxLength={24} defaultValue={editing.cedula || ''} disabled={busy} />
+              </label>
+              <label>
+                Observaciones (opcional)
+                <input name="notas" maxLength={240} defaultValue={editing.notas || ''} disabled={busy} />
+              </label>
+            </div>
+            {editError && <Notice error>{editError}</Notice>}
+            <div className="admin-actions">
+              <button type="button" className="button button-light" disabled={busy} onClick={() => setEditing(null)}>Cancelar</button>
+              <button type="submit" className="button button-primary" disabled={busy}>
+                {busy ? 'Guardando…' : 'Guardar cambios'}
+              </button>
+            </div>
+          </form>
+        </dialog>
+      )}
     </div>
   )
 }

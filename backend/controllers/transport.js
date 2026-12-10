@@ -2,6 +2,8 @@ import { HttpError } from '../middlewares/errors.js'
 import {
   board,
   closeTrip,
+  createAuthorizedContact,
+  deleteAuthorizedContact,
   deleteStudentBiometric,
   driverDeleteAssignment,
   driverDeleteBilling,
@@ -17,12 +19,14 @@ import {
   driverSaveStop,
   driverSaveStudent,
   driverTrips,
+  driverUpdateBilling,
   driverUpdateRoute,
   driverUpdateStudent,
   driverWorkspace,
   familyTrips,
   getStudentBiometrics,
   issuePin,
+  listAuthorizedContacts,
   manifest,
   saveAbsence,
   saveLocation,
@@ -31,6 +35,7 @@ import {
   startTrip,
   tripFacialTemplates,
   tripLocations,
+  updateAuthorizedContact,
   verifyPin,
 } from '../services/transport.js'
 
@@ -140,6 +145,10 @@ export async function createDriverBilling(req, res) {
   res.status(201).json(await driverSaveBilling(req.user, req.input))
 }
 
+export async function editDriverBilling(req, res) {
+  res.json(await driverUpdateBilling(req.user, req.resourceId, req.input))
+}
+
 export async function removeDriverBilling(req, res) {
   await driverDeleteBilling(req.user, req.resourceId)
   res.sendStatus(204)
@@ -189,5 +198,22 @@ export async function registerFamilyAbsence(req, res) {
 
 export async function cancelFamilyAbsence(req, res) {
   await saveAbsence(req.user, req.input, true)
+  res.sendStatus(204)
+}
+
+export async function getAuthorizedContacts(req, res) {
+  res.json(await listAuthorizedContacts(req.user))
+}
+
+export async function addAuthorizedContact(req, res) {
+  res.status(201).json(await createAuthorizedContact(req.user, req.input))
+}
+
+export async function editAuthorizedContact(req, res) {
+  res.json(await updateAuthorizedContact(req.user, req.resourceId, req.input))
+}
+
+export async function removeAuthorizedContact(req, res) {
+  await deleteAuthorizedContact(req.user, req.resourceId)
   res.sendStatus(204)
 }

@@ -291,7 +291,7 @@ async function assertOwnedStudent(user, studentId) {
 export async function driverWorkspace(user) {
   const admin = isAdmin(user)
   const params = { id: user.id, admin }
-  const [instituciones, microbuses, rutas, estudiantes, encargados, mensualidades] = await Promise.all([
+  const [instituciones, microbuses, rutas, estudiantes, encargados, mensualidades, paradasDetalle, asignacionesDetalle] = await Promise.all([
     select('SELECT id, codigo, nombre FROM instituciones ORDER BY nombre LIMIT 100'),
     select(`SELECT m.id, m.placa, m.capacidad_max, u.nombre AS chofer FROM microbuses m
       JOIN usuarios u ON u.id=m.chofer_id
@@ -314,14 +314,22 @@ export async function driverWorkspace(user) {
           JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
           WHERE e.encargado_id=u.id AND e.anonimizado_en IS NULL AND m.chofer_id=$id))
       ORDER BY u.nombre LIMIT 100`, params),
-    select(`SELECT DISTINCT m.id, e.nombre, m.periodo, m.vence_el, m.monto_centimos, m.estado, m.folio
+    select(`SELECT DISTINCT m.id, m.estudiante_id, m.responsable_id, e.nombre, m.periodo, m.vence_el, m.monto_centimos, m.estado, m.folio
       FROM estado_mensualidades m
       JOIN estudiantes e ON e.id=m.estudiante_id
       WHERE ($admin=1 OR EXISTS(SELECT 1 FROM asignaciones a JOIN rutas r ON r.id=a.ruta_id JOIN microbuses mb ON mb.id=r.microbus_id
         WHERE a.estudiante_id=m.estudiante_id AND mb.chofer_id=$id))
       ORDER BY m.periodo DESC, m.id DESC LIMIT 100`, params),
+    select(`SELECT p.ruta_id, r.nombre AS ruta, p.orden, p.nombre, p.latitud, p.longitud
+      FROM paradas p JOIN rutas r ON r.id=p.ruta_id JOIN microbuses m ON m.id=r.microbus_id
+      WHERE (m.chofer_id=$id OR $admin=1) ORDER BY r.nombre, p.orden LIMIT 200`, params),
+    select(`SELECT a.ruta_id, r.nombre AS ruta, a.estudiante_id, e.nombre AS estudiante, a.orden_parada
+      FROM asignaciones a JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
+      JOIN estudiantes e ON e.id=a.estudiante_id
+      WHERE e.anonimizado_en IS NULL AND (m.chofer_id=$id OR $admin=1)
+      ORDER BY r.nombre, a.orden_parada, e.nombre LIMIT 200`, params),
   ])
-  return { instituciones, microbuses, rutas, estudiantes, encargados, mensualidades }
+  return { instituciones, microbuses, rutas, estudiantes, encargados, mensualidades, paradasDetalle, asignacionesDetalle }
 }
 
 export function driverSaveInstitution(user, input) {
@@ -438,6 +446,19 @@ export async function driverDeleteAssignment(user, input) {
   return deleteAssignment(user.id, input)
 }
 
+export async function driverUpdateBilling(user, billingId, input) {
+  const [bill] = await select('SELECT estudiante_id, responsable_id FROM mensualidades WHERE id=$id', { id: billingId })
+  if (!bill) throw missing()
+  await assertOwnedStudent(user, bill.estudiante_id)
+  const [receipt] = await select('SELECT mensualidad_id FROM recibos WHERE mensualidad_id=$id', { id: billingId })
+  if (receipt) throw conflict('No se puede modificar una mensualidad que ya tiene recibo pagado.')
+  return saveResource(user.id, 'mensualidades', {
+    ...input,
+    estudiante_id: bill.estudiante_id,
+    responsable_id: bill.responsable_id,
+  }, billingId)
+}
+
 export async function driverDeleteBilling(user, billingId) {
   const [bill] = await select('SELECT estudiante_id FROM mensualidades WHERE id=$id', { id: billingId })
   if (!bill) throw missing()
@@ -491,5 +512,104 @@ export async function deleteStudentBiometric(user, studentId, metodo) {
   return authTransaction(async tx => {
     await write('DELETE FROM biometria_estudiantes WHERE estudiante_id=$studentId AND metodo=$metodo', { studentId, metodo }, tx)
     await audit(user.id, 'biometria_revocada', 'biometria_estudiantes', `${studentId}:${metodo}`, tx)
+  })
+}
+
+export function listAuthorizedContacts(user) {
+  const adminFlag = isAdmin(user)
+  return select(`SELECT c.id, c.encargado_id, c.estudiante_id, c.nombre, c.parentesco, c.telefono, c.cedula,
+      c.creado_en, c.actualizado_en, e.nombre AS estudiante, u.nombre AS encargado
+    FROM contactos_autorizados c
+    JOIN estudiantes e ON e.id = c.estudiante_id
+    JOIN usuarios u ON u.id = c.encargado_id
+    WHERE e.anonimizado_en IS NULL AND ($admin = 1 OR c.encargado_id = $userId)
+    ORDER BY e.nombre, c.nombre LIMIT 200`, { admin: adminFlag, userId: user.id })
+}
+
+export function createAuthorizedContact(user, input) {
+  const adminFlag = isAdmin(user)
+  return authTransaction(async tx => {
+    const [student] = await select(
+      'SELECT id, encargado_id FROM estudiantes WHERE id=$estudiante_id AND anonimizado_en IS NULL LIMIT 1',
+      { estudiante_id: input.estudiante_id }, tx,
+    )
+    if (!student) throw missing()
+    if (!adminFlag && Number(student.encargado_id) !== Number(user.id)) {
+      throw forbidden('Solo puedes registrar contactos autorizados para tus propios estudiantes.')
+    }
+    const stamp = now()
+    await write(`INSERT INTO contactos_autorizados
+      (encargado_id, estudiante_id, nombre, parentesco, telefono, cedula, creado_en, actualizado_en)
+      VALUES ($encargado_id, $estudiante_id, $nombre, $parentesco, $telefono, $cedula, $stamp, $stamp)`,
+    {
+      encargado_id: student.encargado_id,
+      estudiante_id: input.estudiante_id,
+      nombre: input.nombre,
+      parentesco: input.parentesco,
+      telefono: input.telefono,
+      cedula: input.cedula || null,
+      stamp,
+    }, tx)
+    const [{ id }] = await select('SELECT LAST_INSERT_ID() AS id', {}, tx)
+    await audit(user.id, 'contacto_autorizado_creado', 'contactos_autorizados', String(id), tx)
+    const [saved] = await select(`SELECT c.*, e.nombre AS estudiante, u.nombre AS encargado
+      FROM contactos_autorizados c
+      JOIN estudiantes e ON e.id=c.estudiante_id
+      JOIN usuarios u ON u.id=c.encargado_id
+      WHERE c.id=$id LIMIT 1`, { id }, tx)
+    return saved
+  })
+}
+
+export function updateAuthorizedContact(user, contactId, input) {
+  const adminFlag = isAdmin(user)
+  return authTransaction(async tx => {
+    const [existing] = await select('SELECT * FROM contactos_autorizados WHERE id=$id LIMIT 1', { id: contactId }, tx)
+    if (!existing) throw missing()
+    if (!adminFlag && Number(existing.encargado_id) !== Number(user.id)) {
+      throw forbidden('Solo puedes modificar tus propios contactos autorizados.')
+    }
+    const [student] = await select(
+      'SELECT id, encargado_id FROM estudiantes WHERE id=$estudiante_id AND anonimizado_en IS NULL LIMIT 1',
+      { estudiante_id: input.estudiante_id }, tx,
+    )
+    if (!student) throw missing()
+    if (!adminFlag && Number(student.encargado_id) !== Number(user.id)) {
+      throw forbidden('No puedes asignar este contacto a un estudiante que no te pertenece.')
+    }
+    await write(`UPDATE contactos_autorizados
+      SET estudiante_id=$estudiante_id, encargado_id=$encargado_id, nombre=$nombre,
+          parentesco=$parentesco, telefono=$telefono, cedula=$cedula, actualizado_en=$stamp
+      WHERE id=$id`,
+    {
+      id: contactId,
+      estudiante_id: input.estudiante_id,
+      encargado_id: student.encargado_id,
+      nombre: input.nombre,
+      parentesco: input.parentesco,
+      telefono: input.telefono,
+      cedula: input.cedula || null,
+      stamp: now(),
+    }, tx)
+    await audit(user.id, 'contacto_autorizado_actualizado', 'contactos_autorizados', String(contactId), tx)
+    const [saved] = await select(`SELECT c.*, e.nombre AS estudiante, u.nombre AS encargado
+      FROM contactos_autorizados c
+      JOIN estudiantes e ON e.id=c.estudiante_id
+      JOIN usuarios u ON u.id=c.encargado_id
+      WHERE c.id=$id LIMIT 1`, { id: contactId }, tx)
+    return saved
+  })
+}
+
+export function deleteAuthorizedContact(user, contactId) {
+  const adminFlag = isAdmin(user)
+  return authTransaction(async tx => {
+    const [existing] = await select('SELECT id, encargado_id FROM contactos_autorizados WHERE id=$id LIMIT 1', { id: contactId }, tx)
+    if (!existing) throw missing()
+    if (!adminFlag && Number(existing.encargado_id) !== Number(user.id)) {
+      throw forbidden('Solo puedes eliminar tus propios contactos autorizados.')
+    }
+    await write('DELETE FROM contactos_autorizados WHERE id=$id', { id: contactId }, tx)
+    await audit(user.id, 'contacto_autorizado_eliminado', 'contactos_autorizados', String(contactId), tx)
   })
 }

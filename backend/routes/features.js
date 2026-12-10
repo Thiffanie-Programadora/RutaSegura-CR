@@ -16,6 +16,7 @@ const auth = authenticate
 const admin = allowRoles('admin')
 const driver = allowRoles('chofer', 'admin')
 const family = allowRoles('encargado')
+const familyOrAdmin = allowRoles('encargado', 'admin')
 const audit = allowRoles('auditor', 'admin')
 
 const id = integer()
@@ -177,6 +178,8 @@ featureRouter.delete('/operaciones/chofer/asignaciones', auth, driver,
   transportController.removeDriverAssignment)
 featureRouter.post('/operaciones/chofer/mensualidades', auth, driver, body(resources.mensualidades),
   transportController.createDriverBilling)
+featureRouter.put('/operaciones/chofer/mensualidades/:id', auth, driver, numericId, body(resources.mensualidades),
+  transportController.editDriverBilling)
 featureRouter.delete('/operaciones/chofer/mensualidades/:id', auth, driver, numericId, transportController.removeDriverBilling)
 featureRouter.post('/operaciones/chofer/recibos', auth, driver, body(resources.recibos), transportController.createDriverReceipt)
 featureRouter.get('/operaciones/chofer/recorridos/:id/biometria-facial', auth, driver, numericId,
@@ -203,6 +206,18 @@ featureRouter.post('/operaciones/familia/recorridos/:id/custodia', auth, family,
 const absenceFields = { rutaId: id, estudianteId: id, fecha: date }
 featureRouter.put('/operaciones/familia/ausencias', auth, family, body(absenceFields), transportController.registerFamilyAbsence)
 featureRouter.delete('/operaciones/familia/ausencias', auth, family, body(absenceFields), transportController.cancelFamilyAbsence)
+const authorizedContactFields = {
+  estudiante_id: id,
+  nombre: text,
+  parentesco: string(1, 80),
+  cedula: optional(string(1, 24)),
+  telefono: string(6, 32),
+  notas: optional(string(1, 240)),
+}
+featureRouter.get('/operaciones/familia/autorizados', auth, familyOrAdmin, transportController.getAuthorizedContacts)
+featureRouter.post('/operaciones/familia/autorizados', auth, familyOrAdmin, body(authorizedContactFields), transportController.addAuthorizedContact)
+featureRouter.put('/operaciones/familia/autorizados/:id', auth, familyOrAdmin, numericId, body(authorizedContactFields), transportController.editAuthorizedContact)
+featureRouter.delete('/operaciones/familia/autorizados/:id', auth, familyOrAdmin, numericId, transportController.removeAuthorizedContact)
 
 // Gobernanza de datos (Ley N.º 8968) y auditoría
 featureRouter.post('/cuenta/datos', auth, limitSensitiveAttempts, body({ clave: accountPassword }),

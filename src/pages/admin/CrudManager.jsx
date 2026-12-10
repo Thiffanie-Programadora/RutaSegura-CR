@@ -6,6 +6,19 @@ import { api } from '../../services/api'
 const shiftLabel = value => (value === 'manana' ? 'Mañana' : 'Tarde')
 
 const configs = {
+  '/admin/instituciones': {
+    title: 'Instituciones educativas',
+    note: 'Administra escuelas y colegios atendidos por la flota de transporte estudiantil.',
+    listPath: '/admin/instituciones',
+    resourcePath: '/admin/instituciones',
+    deps: {},
+    headers: ['Código', 'Institución', 'Acciones'],
+    fields: [
+      { name: 'codigo', label: 'Código institucional', type: 'text', required: true },
+      { name: 'nombre', label: 'Nombre de la institución', type: 'text', required: true },
+    ],
+    rowCells: r => [r.codigo || '—', r.nombre],
+  },
   '/admin/flota': {
     title: 'Microbuses registrados',
     listPath: '/operaciones/admin/flota',
