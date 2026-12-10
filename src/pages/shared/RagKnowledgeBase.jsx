@@ -3,22 +3,12 @@ import {
   BookOpen,
   FilePlus2,
   FileText,
-  Loader2,
-  Search,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react'
 import { Notice, Panel, Status } from '../../components/ui'
 import { api } from '../../services/api'
-
-const suggestedQuestions = [
-  '¿Cómo funciona la biometría facial y la prueba de vida?',
-  '¿Cómo se usa el PIN de custodia de entrega?',
-  '¿Puede un estudiante estar inscrito en dos microbuses?',
-  '¿Cómo funciona el cobro mensual y el agente de vencimientos?',
-  '¿Qué derechos protege la Ley N.º 8968?',
-]
 
 function splitIntoChunks(rawText) {
   const blocks = String(rawText ?? '')
@@ -44,13 +34,9 @@ function splitIntoChunks(rawText) {
 export function RagKnowledgeBase({ token, user }) {
   const isAdmin = user?.roles?.includes('admin')
   const [docs, setDocs] = useState(null)
+  const [autoRag, setAutoRag] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [refresh, reload] = useState(0)
-
-  const [question, setQuestion] = useState('')
-  const [asking, setAsking] = useState(false)
-  const [askError, setAskError] = useState('')
-  const [answer, setAnswer] = useState(null)
 
   const [filter, setFilter] = useState('')
   const [docBusy, setDocBusy] = useState(false)
@@ -63,10 +49,14 @@ export function RagKnowledgeBase({ token, user }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    api('/rag/documentos', { token, signal: controller.signal })
-      .then(res => {
+    Promise.all([
+      api('/rag/documentos', { token, signal: controller.signal }),
+      api('/ia/autonomos', { token, signal: controller.signal }),
+    ])
+      .then(([res, autoRes]) => {
         if (controller.signal.aborted) return
         setDocs(res.documentos ?? [])
+        setAutoRag((autoRes.agentes ?? []).find(a => a.codigo === 'normativa_rag') ?? null)
         setLoadError('')
       })
       .catch(failure => {
@@ -75,33 +65,10 @@ export function RagKnowledgeBase({ token, user }) {
     return () => controller.abort()
   }, [token, refresh])
 
-  async function runQuery(textToAsk) {
-    const trimmed = String(textToAsk ?? question).trim()
-    if (trimmed.length < 3) {
-      setAskError('Escribe una pregunta de al menos 3 caracteres.')
-      return
-    }
-    setQuestion(trimmed)
-    setAsking(true)
-    setAskError('')
-    try {
-      const res = await api('/rag/consultar', {
-        token,
-        method: 'POST',
-        body: { pregunta: trimmed },
-      })
-      setAnswer(res)
-    } catch (failure) {
-      setAskError(failure.message)
-    } finally {
-      setAsking(false)
-    }
-  }
-
-  function handleSubmitQuery(event) {
-    event.preventDefault()
-    runQuery(question)
-  }
+  useEffect(() => {
+    const timer = setInterval(() => reload(v => v + 1), 60_000)
+    return () => clearInterval(timer)
+  }, [])
 
   async function handleFileUpload(event) {
     const file = event.target.files?.[0]
@@ -142,7 +109,7 @@ export function RagKnowledgeBase({ token, user }) {
       setNewTitle('')
       setNewVersion('1.0')
       setNewContent('')
-      setDocFeedback({ message: `Documento indexado en la Base RAG con ${fragmentos.length} fragmento(s). Ya puedes consultarlo arriba.` })
+      setDocFeedback({ message: `Documento indexado en la Base RAG con ${fragmentos.length} fragmento(s). El agente RAG automático ya lo incorporó a su síntesis.` })
       reload(v => v + 1)
     } catch (failure) {
       setDocFeedback({ error: true, message: failure.message })
@@ -177,73 +144,48 @@ export function RagKnowledgeBase({ token, user }) {
 
   return (
     <div className="gov-layout">
-      <Panel title="Base de Conocimiento RAG · Consultas con citas verificables">
+      <Panel title="Agente RAG Automático · Síntesis normativa con citas verificables">
         <p className="subtle">
-          Consulta información oficial de RutaSegura CR, protocolos operativos, biometría, cobros y Ley N.º 8968. Cada respuesta se construye únicamente con documentos indexados en MySQL y cita sus fuentes exactas (sin exponer datos personales).
+          Este agente analiza y sincroniza automáticamente todos los documentos oficiales indexados en MySQL (sin solicitudes manuales ni exposición de datos personales).
         </p>
 
-        <form className="rag-search-form top-gap" onSubmit={handleSubmitQuery}>
-          <div className="rag-search-bar">
-            <Search size={18} aria-hidden="true" className="rag-search-icon" />
-            <input
-              type="text"
-              value={question}
-              onChange={event => setQuestion(event.target.value)}
-              placeholder="Ej. ¿Cómo funciona la biometría facial o el PIN de custodia?"
-              maxLength={400}
-              disabled={asking}
-              aria-label="Consulta a la Base de Conocimiento RAG"
-            />
-            <button className="button button-primary" disabled={asking}>
-              {asking ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
-              {asking ? 'Consultando…' : 'Consultar RAG'}
-            </button>
-          </div>
+        {!autoRag && !loadError && <div className="top-gap"><Notice>Sincronizando síntesis automática RAG…</Notice></div>}
 
-          <div className="rag-suggestions" aria-label="Consultas rápidas">
-            {suggestedQuestions.map(item => (
-              <button
-                key={item}
-                type="button"
-                className="rag-chip"
-                disabled={asking}
-                onClick={() => runQuery(item)}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-        </form>
-
-        {askError && <div className="top-gap"><Notice error>{askError}</Notice></div>}
-
-        {answer && (
+        {autoRag && (
           <div className="rag-answer-card top-gap">
             <div className="rag-answer-head">
               <span className="rag-answer-title">
-                <Sparkles size={16} aria-hidden="true" /> Respuesta basada en Base RAG
+                <Sparkles size={16} aria-hidden="true" /> {autoRag.nombre}
               </span>
               <div className="rag-answer-meta">
-                <Status tone={answer.estado === 'ok' ? 'teal' : 'gold'}>
-                  {answer.modelo}
-                </Status>
-                <span>{answer.duracion_ms} ms · Ejecución #{answer.id}</span>
+                <Status tone={autoRag.tono || 'teal'}>{autoRag.frecuencia}</Status>
               </div>
             </div>
 
-            <p className="rag-answer-text">{answer.respuesta}</p>
+            <p className="rag-answer-text">{autoRag.resumen}</p>
 
-            {answer.fuentes?.length > 0 && (
+            {autoRag.metricas?.length > 0 && (
+              <div className="auto-agent-kpis">
+                {autoRag.metricas.map(([label, val]) => (
+                  <div key={label}>
+                    <span>{label}</span>
+                    <strong>{val}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {autoRag.citas?.length > 0 && (
               <div className="rag-citations">
-                <h4>Fuentes citadas ({answer.fuentes.length})</h4>
+                <h4>Fuentes oficiales citadas automáticamente ({autoRag.citas.length})</h4>
                 <div className="rag-citation-grid">
-                  {answer.fuentes.map(src => (
+                  {autoRag.citas.map(src => (
                     <div key={`${src.documento_id}-${src.localizador}`} className="rag-citation-item">
                       <div className="rag-citation-top">
                         <strong>
                           <BookOpen size={14} aria-hidden="true" /> {src.titulo} · v{src.version}
                         </strong>
-                        <Status tone="teal">{src.relevancia}% relevancia</Status>
+                        <Status tone="teal">Verificada</Status>
                       </div>
                       <span className="rag-citation-loc">{src.localizador} · {src.emisor}</span>
                       <p>{src.contenido}</p>

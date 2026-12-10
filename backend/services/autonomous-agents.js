@@ -1,8 +1,11 @@
 import { select, write } from '../models/auth.js'
-import { adminAnalytics } from '../models/operations.js'
+import { adminAnalytics, adminOverview } from '../models/operations.js'
+import { listRagDocuments } from './rag.js'
 import { ensureScheduled24hReport, getAutomaticExpiryReport } from './reports.js'
 
 const AUTONOMOUS_CODES = [
+  'consultor_admin',
+  'normativa_rag',
   'ruta_optima',
   'aviso_familia',
   'incidente_guard',
@@ -329,6 +332,95 @@ async function buildVencimientosCard() {
   }
 }
 
+async function buildConsultorAdmin() {
+  const [overview, [extra]] = await Promise.all([
+    adminOverview(),
+    select(`SELECT
+      (SELECT COUNT(*) FROM estudiantes e WHERE e.anonimizado_en IS NULL
+        AND NOT EXISTS (SELECT 1 FROM asignaciones a WHERE a.estudiante_id=e.id)) AS sin_ruta,
+      (SELECT COUNT(*) FROM contactos_autorizados) AS autorizados,
+      (SELECT COUNT(*) FROM estado_mensualidades WHERE estado<>'pagado') AS pagos_pendientes,
+      (SELECT COALESCE(SUM(monto_centimos), 0) FROM estado_mensualidades WHERE estado<>'pagado') AS monto_pendiente`),
+  ])
+
+  const drivers = overview.choferes ?? []
+  const parents = overview.padres ?? []
+  const openTrips = (overview.recorridos ?? []).filter(r => r.inicio_en && !r.cierre_en)
+  const unpaidCount = Number(extra?.pagos_pendientes || 0)
+  const unpaidCrc = Math.round(Number(extra?.monto_pendiente || 0) / 100)
+  const unassigned = Number(extra?.sin_ruta || 0)
+  const contacts = Number(extra?.autorizados || 0)
+  const totalStudents = parents.reduce((sum, p) => sum + Number(p.estudiantes_total || 0), 0)
+
+  const hallazgos = []
+  if (openTrips.length > 0) {
+    hallazgos.push(`Recorridos activos ahora: ${openTrips.map(t => `${t.ruta} (${t.placa} · ${t.chofer})`).join(', ')}.`)
+  } else {
+    hallazgos.push('No hay recorridos en curso en este instante.')
+  }
+  if (unpaidCount > 0) {
+    hallazgos.push(`Cobranza activa: ${unpaidCount} mensualidad(es) pendiente(s) o vencida(s) por ${formatCRC(unpaidCrc)}.`)
+  } else {
+    hallazgos.push('Todas las familias se encuentran al día con sus mensualidades.')
+  }
+  if (unassigned > 0) {
+    hallazgos.push(`Atención: ${unassigned} estudiante(s) todavía no tienen microbús/ruta asignada.`)
+  }
+  if (drivers.length > 0) {
+    hallazgos.push(`Choferes activos: ${drivers.slice(0, 4).map(d => `${d.nombre} (${d.microbuses || 'sin unidad'})`).join(' · ')}.`)
+  }
+  if (contacts > 0) {
+    hallazgos.push(`Personas autorizadas de retiro registradas por familias: ${contacts}.`)
+  }
+
+  return {
+    codigo: 'consultor_admin',
+    frecuencia: 'En vivo · Automático',
+    tono: unpaidCount > 0 || unassigned > 0 ? 'gold' : 'teal',
+    resumen: `Diagnóstico interno automático: ${drivers.length} chofer(es), ${parents.length} encargado(s) familiar(es), ${totalStudents} estudiante(s) activo(s) y ${openTrips.length} recorrido(s) en curso. ${unpaidCount > 0 ? `Hay ${unpaidCount} cobro(s) en seguimiento por ${formatCRC(unpaidCrc)}.` : 'Sin saldos vencidos.'}`,
+    metricas: [
+      ['Choferes / Familias', `${drivers.length} / ${parents.length}`],
+      ['Estudiantes activos', totalStudents],
+      ['Cobros pendientes', unpaidCount > 0 ? `${unpaidCount} (${formatCRC(unpaidCrc)})` : 'Al día'],
+    ],
+    hallazgos,
+  }
+}
+
+async function buildNormativaRag() {
+  const docs = await listRagDocuments()
+  const totalChunks = docs.reduce((sum, d) => sum + Number(d.total_fragmentos || 0), 0)
+  const citas = []
+  for (const doc of docs.slice(0, 5)) {
+    const first = doc.fragmentos?.[0]
+    if (!first) continue
+    citas.push({
+      documento_id: doc.id,
+      titulo: doc.titulo,
+      emisor: doc.emisor,
+      version: doc.version,
+      localizador: first.localizador || `Fragmento #${first.orden}`,
+      contenido: first.contenido.length > 210 ? first.contenido.slice(0, 210) + '…' : first.contenido,
+    })
+  }
+
+  return {
+    codigo: 'normativa_rag',
+    frecuencia: 'En vivo · Automático con citas',
+    tono: docs.length > 0 ? 'teal' : 'gold',
+    resumen: docs.length > 0
+      ? `Base de Conocimiento RAG sincronizada automáticamente: ${docs.length} documento(s) oficial(es) y ${totalChunks} fragmento(s) verificables activos en MySQL sobre biometría 128-D (sin fotografías), regla de 1 microbús por estudiante, PIN de custodia, cobro mensual y Ley N.º 8968.`
+      : 'La Base de Conocimiento RAG aún no tiene documentos publicados en MySQL.',
+    metricas: [
+      ['Documentos RAG', docs.length],
+      ['Fragmentos activos', totalChunks],
+      ['Citas verificadas', citas.length],
+    ],
+    hallazgos: docs.slice(0, 5).map(d => `${d.titulo} (v${d.version} · ${d.emisor}) — ${d.total_fragmentos} fragmento(s) indexado(s)`),
+    citas,
+  }
+}
+
 export async function getAutonomousAgentsFeed(user) {
   const allowedRows = await select(`SELECT DISTINCT a.codigo, a.nombre, a.version_esquema
     FROM agentes_ia a
@@ -342,6 +434,8 @@ export async function getAutonomousAgentsFeed(user) {
   const isAdmin = user.roles.includes('admin') || user.roles.includes('auditor')
 
   const builders = {
+    consultor_admin: () => buildConsultorAdmin(),
+    normativa_rag: () => buildNormativaRag(),
     ruta_optima: () => buildRutaOptima(user, isAdmin),
     aviso_familia: () => buildAvisoFamilia(user, isAdmin),
     incidente_guard: () => buildIncidenteGuard(user, isAdmin),
