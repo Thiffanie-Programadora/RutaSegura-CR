@@ -220,7 +220,7 @@ export async function removeAuthorizedContact(req, res) {
 }
 
 export async function planRouteStops(req, res) {
-  res.json(await planRouteWithStops(req.input))
+  res.json(await planRouteWithStops(req.input, req.user))
 }
 
 export async function suggestRoutePlaces(req, res) {

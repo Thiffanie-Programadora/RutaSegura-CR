@@ -1,6 +1,7 @@
 import { HttpError } from '../middlewares/errors.js'
 import { authTransaction, select, write } from '../models/auth.js'
 import { audit } from './accounts.js'
+import { modelAnswer } from './agents.js'
 
 const USER_AGENT = 'RutaSeguraCR/1.0 (transporte-estudiantil-cr)'
 const OSRM_ROUTERS = [
@@ -509,7 +510,69 @@ export async function buildRoadPolylineForStops(paradas) {
   }
 }
 
-export async function planRouteWithStops(input) {
+async function runStopRecommenderAgent({ user, distanceKm, durationMin, paradas, recognizedCount }) {
+  const started = Date.now()
+  const middle = paradas.slice(1, -1)
+  const fallback = middle.length > 0
+    ? `Agente de Paradas IA recomendó ${paradas.length} paradas en ${distanceKm} km (~${durationMin} min), priorizando zonas seguras y puntos reconocidos (${middle.map(p => p.nombre).join(' · ')}).`
+    : `Agente de Paradas IA recomendó ruta directa de ${paradas.length} paradas en ${distanceKm} km (~${durationMin} min) al tratarse de un trayecto corto.`
+
+  let recomendacion = fallback
+  let modelo = 'agente-paradas-geoespacial'
+
+  try {
+    const task = 'Eres el Agente Recomendador de Paradas de RutaSegura CR. En UNA sola oración breve en español (máximo 190 caracteres), explica por qué las paradas reales verificadas adjuntas son seguras y convenientes para estudiantes en Costa Rica. No inventes calles ni datos personales.'
+    const payload = {
+      distancia_km: distanceKm,
+      duracion_min: durationMin,
+      total_paradas: paradas.length,
+      zonas_reconocidas: recognizedCount,
+      paradas: paradas.map(p => ({ orden: p.orden, nombre: p.nombre, categoria: p.categoria, km: p.km })),
+    }
+    const aiRes = await Promise.race([
+      modelAnswer(task, payload),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 2500)),
+    ])
+    if (aiRes?.respuesta && aiRes.respuesta.trim().length >= 12) {
+      recomendacion = aiRes.respuesta.trim().slice(0, 260)
+      modelo = process.env.AI_MODEL || 'llama-local'
+    }
+  } catch {
+    // Respuesta estructurada garantizada con herramientas geoespaciales OSM + OSRM
+  }
+
+  const duration = Math.max(1, Date.now() - started)
+  let ejecucionId = null
+  try {
+    const [meta] = await select("SELECT version_esquema FROM agentes_ia WHERE codigo='ruta_optima' LIMIT 1")
+    if (meta) {
+      await write(`INSERT INTO ejecuciones_ia(agente,solicitante_id,version_esquema,modelo,iniciado_en,duracion_ms,estado,salida_anonimizada)
+        VALUES ('ruta_optima',$user,$version,$modelo,$started,$duration,'ok',$salida)`,
+      {
+        user: user?.id ?? null,
+        version: meta.version_esquema,
+        modelo,
+        started: new Date(started).toISOString(),
+        duration,
+        salida: recomendacion.slice(0, 1000),
+      })
+      const [{ id }] = await select('SELECT LAST_INSERT_ID() AS id')
+      ejecucionId = Number(id)
+    }
+  } catch {
+    // No bloquear el trazado si falla el registro de auditoría
+  }
+
+  return {
+    codigo: 'ruta_optima',
+    nombre: 'Agente Recomendador de Paradas IA',
+    modelo,
+    recomendacion,
+    ejecucion_id: ejecucionId,
+  }
+}
+
+export async function planRouteWithStops(input, user = null) {
   const requestedCount = Number(input.cantidadParadas)
   const explicitCount = Number.isFinite(requestedCount) && requestedCount >= 2 && requestedCount <= 10
     ? Math.trunc(requestedCount)
@@ -653,14 +716,25 @@ export async function planRouteWithStops(input) {
   middleStops.sort((a, b) => a.km - b.km)
   const paradas = [startStop, ...middleStops, endStop].map((stop, idx) => ({ ...stop, orden: idx + 1 }))
   const recognizedCount = paradas.filter(p => p.categoria && !p.categoria.includes('local')).length
+  const distanceKm = Number((distanceMeters / 1000).toFixed(2))
+  const durationMin = Math.max(1, Math.round(durationSeconds / 60))
+
+  const agenteIa = await runStopRecommenderAgent({
+    user,
+    distanceKm,
+    durationMin,
+    paradas,
+    recognizedCount,
+  })
 
   return {
     fuente: source,
-    distancia_km: Number((distanceMeters / 1000).toFixed(2)),
-    duracion_min: Math.max(1, Math.round(durationSeconds / 60)),
+    distancia_km: distanceKm,
+    duracion_min: durationMin,
     zonas_reconocidas: recognizedCount,
     trayecto: polyline,
     paradas,
+    agente_ia: agenteIa,
   }
 }
 

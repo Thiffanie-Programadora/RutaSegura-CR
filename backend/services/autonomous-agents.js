@@ -225,6 +225,39 @@ async function buildBillingAgent(user, isAdmin) {
   }
 }
 
+async function buildStopRecommenderAgent(user, isAdmin) {
+  const [[stats], [lastRec]] = await Promise.all([
+    select(`SELECT
+      (SELECT COUNT(DISTINCT r.id) FROM rutas r JOIN microbuses m ON m.id=r.microbus_id
+        WHERE ($admin=1 OR m.chofer_id=$userId)) AS rutas_total,
+      (SELECT COUNT(*) FROM paradas p JOIN rutas r ON r.id=p.ruta_id JOIN microbuses m ON m.id=r.microbus_id
+        WHERE p.latitud IS NOT NULL AND p.longitud IS NOT NULL AND ($admin=1 OR m.chofer_id=$userId)) AS paradas_gps`,
+    { admin: isAdmin ? 1 : 0, userId: user.id }),
+    select(`SELECT salida_anonimizada, iniciado_en FROM ejecuciones_ia
+      WHERE agente='ruta_optima' AND estado='ok' ORDER BY id DESC LIMIT 1`),
+  ])
+
+  const rutasTotal = Number(stats?.rutas_total || 0)
+  const paradasGps = Number(stats?.paradas_gps || 0)
+  return {
+    codigo: 'ruta_optima',
+    nombre: 'Agente Recomendador de Paradas',
+    frecuencia: 'Automático al confirmar ruta',
+    tono: 'teal',
+    resumen: lastRec?.salida_anonimizada
+      || `Recomienda automáticamente entre 2 y 5 paradas seguras en zonas reconocidas de Costa Rica según la distancia real por carretera (${paradasGps} parada(s) con GPS activas).`,
+    metricas: [
+      ['Rutas', rutasTotal],
+      ['Paradas GPS', paradasGps],
+      ['Modo', 'Carretera real'],
+    ],
+    hallazgos: [
+      'Prioriza paradas oficiales de bus, escuelas, iglesias, parques y comercios seguros.',
+      'Adapta automáticamente de 2 a 5 paradas según la distancia y bloquea autopistas o locales no aptos.',
+    ],
+  }
+}
+
 async function buildReports24hAgent() {
   const rep = await ensureScheduled24hReport()
   return {
@@ -389,6 +422,7 @@ export async function getAutonomousAgentsFeed(user) {
   const jobs = []
 
   if (isAdmin || isDriver) jobs.push(buildBillingAgent(user, isAdmin))
+  if (isAdmin || isDriver) jobs.push(buildStopRecommenderAgent(user, isAdmin))
   if (isAdmin) jobs.push(buildReports24hAgent())
   if (isAdmin || isDriver) jobs.push(buildSafetyRoutesAgent(user, isAdmin))
   if (isAdmin || isDriver || isFamily) jobs.push(buildFamilyNoticesAgent(user, isAdmin, isFamily))

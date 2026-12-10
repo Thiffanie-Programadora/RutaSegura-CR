@@ -6,6 +6,7 @@ import {
   Clock,
   CreditCard,
   MessageSquareText,
+  Route,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
@@ -20,6 +21,7 @@ const formatDateTime = new Intl.DateTimeFormat('es-CR', {
 
 const agentIcons = {
   vigilante_vencimientos: CreditCard,
+  ruta_optima: Route,
   reporte_24h: Activity,
   incidente_guard: AlertTriangle,
   aviso_familia: MessageSquareText,

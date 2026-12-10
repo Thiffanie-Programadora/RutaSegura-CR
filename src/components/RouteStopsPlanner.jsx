@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { control, divIcon, layerGroup, map as createMap, marker, polyline, tileLayer } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { ArrowUpDown, Crosshair, Loader2, MapPin, Navigation, RotateCcw, Save } from 'lucide-react'
+import { ArrowUpDown, Crosshair, Loader2, MapPin, Navigation, RotateCcw, Save, Sparkles } from 'lucide-react'
 import { Notice, Panel } from './ui'
 import { api } from '../services/api'
 
@@ -572,6 +572,15 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
                   : (stops.length ? `${stops.length} definidas` : 'Sin trazar')}
               </span>
             </div>
+
+            {plan?.agente_ia?.recomendacion && (
+              <div className="rp-agent-note">
+                <span className="rp-agent-pill">
+                  <Sparkles size={12} aria-hidden="true" /> Agente de Paradas IA
+                </span>
+                <p>{plan.agente_ia.recomendacion}</p>
+              </div>
+            )}
 
             {stops.length === 0 ? (
               <p className="rp-empty-hint">
