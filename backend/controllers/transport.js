@@ -1,4 +1,5 @@
 import { HttpError } from '../middlewares/errors.js'
+import { listRouteStops, planRouteWithStops, replaceRouteStopsBatch } from '../services/route-planner.js'
 import {
   board,
   closeTrip,
@@ -216,4 +217,16 @@ export async function editAuthorizedContact(req, res) {
 export async function removeAuthorizedContact(req, res) {
   await deleteAuthorizedContact(req.user, req.resourceId)
   res.sendStatus(204)
+}
+
+export async function planRouteStops(req, res) {
+  res.json(await planRouteWithStops(req.input))
+}
+
+export async function getRouteStops(req, res) {
+  res.json(await listRouteStops(req.user, req.resourceId))
+}
+
+export async function saveRouteStopsBatch(req, res) {
+  res.json(await replaceRouteStopsBatch(req.user, req.resourceId, req.input.paradas))
 }

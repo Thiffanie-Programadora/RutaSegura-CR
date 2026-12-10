@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pencil, PlusCircle, Trash2, X } from 'lucide-react'
+import { RouteStopsPlanner } from '../../components/RouteStopsPlanner'
 import { Notice, Panel, Table } from '../../components/ui'
 import { api } from '../../services/api'
 
@@ -304,6 +305,14 @@ export function CrudManager({ path, token }) {
           </div>
         </form>
       </Panel>
+
+      {path === '/admin/rutas' && (
+        <RouteStopsPlanner
+          token={token}
+          routes={rows ?? []}
+          onStopsSaved={() => reload(v => v + 1)}
+        />
+      )}
 
       <Panel title={cfg.title}>
         {error && <Notice error>{error}</Notice>}

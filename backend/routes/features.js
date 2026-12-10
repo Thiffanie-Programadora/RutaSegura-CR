@@ -157,6 +157,28 @@ featureRouter.put('/operaciones/chofer/rutas/:id/paradas', auth, driver, numeric
   body({ orden: integer(1, 200), nombre: text, latitud: optional(geo(90)), longitud: optional(geo(180)) }),
   transportController.upsertDriverStop)
 featureRouter.delete('/operaciones/chofer/rutas/:id/paradas/:orden', auth, driver, numericId, transportController.removeDriverStop)
+featureRouter.post('/operaciones/rutas/planificar', auth, driver,
+  body({
+    origenTexto: optional(string(2, 160)),
+    destinoTexto: optional(string(2, 160)),
+    origenLat: optional(geo(90)),
+    origenLng: optional(geo(180)),
+    destinoLat: optional(geo(90)),
+    destinoLng: optional(geo(180)),
+    cantidadParadas: optional(integer(2, 10)),
+  }),
+  transportController.planRouteStops)
+featureRouter.get('/operaciones/rutas/:id/paradas', auth, driver, numericId, transportController.getRouteStops)
+const batchStopList = value => Array.isArray(value) && value.length >= 1 && value.length <= 15 && value.every(item =>
+  item && typeof item === 'object' &&
+  integer(1, 200)(item.orden) &&
+  text(item.nombre) &&
+  optional(geo(90))(item.latitud) &&
+  optional(geo(180))(item.longitud)
+)
+featureRouter.put('/operaciones/rutas/:id/paradas/lote', auth, driver, numericId,
+  body({ paradas: batchStopList }),
+  transportController.saveRouteStopsBatch)
 featureRouter.post('/operaciones/chofer/estudiantes', auth, driver,
   body({
     nombre: text,
