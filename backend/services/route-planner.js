@@ -3,6 +3,10 @@ import { authTransaction, select, write } from '../models/auth.js'
 import { audit } from './accounts.js'
 
 const USER_AGENT = 'RutaSeguraCR/1.0 (transporte-estudiantil-cr)'
+const OSRM_ROUTERS = [
+  'https://router.project-osrm.org/route/v1/driving',
+  'https://routing.openstreetmap.de/routed-car/route/v1/driving',
+]
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
@@ -459,6 +463,41 @@ function adaptiveStopCount(distanceMeters) {
   return 5
 }
 
+async function fetchRoadRoute(waypoints, withSteps = false) {
+  if (!Array.isArray(waypoints) || waypoints.length < 2) return null
+  const coordStr = waypoints.map(([lat, lng]) => `${Number(lng)},${Number(lat)}`).join(';')
+  const params = `overview=full&geometries=geojson${withSteps ? '&steps=true' : ''}`
+  try {
+    return await Promise.any(OSRM_ROUTERS.map(async base => {
+      const data = await fetchJsonWithTimeout(`${base}/${coordStr}?${params}`, {}, 8000)
+      const route = data?.code === 'Ok' ? data.routes?.[0] : null
+      if (!route?.geometry?.coordinates?.length || route.geometry.coordinates.length < 2) {
+        throw new Error('no_route')
+      }
+      return {
+        trayecto: route.geometry.coordinates.map(([lng, lat]) => [Number(lat), Number(lng)]),
+        distancia_m: Number(route.distance || 0),
+        duracion_s: Number(route.duration || 0),
+        steps: (route.legs ?? []).flatMap(leg => leg.steps ?? []),
+      }
+    }))
+  } catch {
+    return null
+  }
+}
+
+export async function buildRoadPolylineForStops(paradas) {
+  const valid = (paradas ?? []).filter(s => s.latitud != null && s.longitud != null)
+  if (valid.length < 2) return { trayecto: [], distancia_km: 0, duracion_min: 0 }
+  const road = await fetchRoadRoute(valid.map(s => [s.latitud, s.longitud]), false)
+  if (!road) return { trayecto: [], distancia_km: 0, duracion_min: 0 }
+  return {
+    trayecto: road.trayecto,
+    distancia_km: Number((road.distancia_m / 1000).toFixed(2)),
+    duracion_min: Math.max(1, Math.round(road.duracion_s / 60)),
+  }
+}
+
 export async function planRouteWithStops(input) {
   const requestedCount = Number(input.cantidadParadas)
   const explicitCount = Number.isFinite(requestedCount) && requestedCount >= 2 && requestedCount <= 10
@@ -486,34 +525,15 @@ export async function planRouteWithStops(input) {
     throw new HttpError(400, 'datos_invalidos', 'Indica el punto de inicio y el punto final en el mapa o por texto.')
   }
 
-  const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${origin.lng},${origin.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson&steps=true`
-  const osrm = await fetchJsonWithTimeout(osrmUrl, {}, 6500)
-  const route = osrm?.code === 'Ok' ? osrm.routes?.[0] : null
-
-  let polyline = []
-  let distanceMeters
-  let durationSeconds
-  let steps = []
-  let source = 'osrm_carretera'
-
-  if (route?.geometry?.coordinates?.length >= 2) {
-    polyline = route.geometry.coordinates.map(([lng, lat]) => [Number(lat), Number(lng)])
-    distanceMeters = Number(route.distance || 0)
-    durationSeconds = Number(route.duration || 0)
-    steps = route.legs?.[0]?.steps ?? []
-  } else {
-    source = 'trazado_directo'
-    const segments = 24
-    for (let i = 0; i <= segments; i += 1) {
-      const f = i / segments
-      polyline.push([
-        origin.lat + (dest.lat - origin.lat) * f,
-        origin.lng + (dest.lng - origin.lng) * f,
-      ])
-    }
-    distanceMeters = haversineMeters(origin.lat, origin.lng, dest.lat, dest.lng)
-    durationSeconds = Math.round((distanceMeters / 1000) / 30 * 3600)
+  const road = await fetchRoadRoute([[origin.lat, origin.lng], [dest.lat, dest.lng]], true)
+  if (!road) {
+    throw new HttpError(502, 'ruta_no_disponible', 'No se pudo calcular la ruta por carretera entre esos dos puntos. Verifica que ambos tengan acceso vial e inténtalo de nuevo.')
   }
+  const polyline = road.trayecto
+  const distanceMeters = road.distancia_m
+  const durationSeconds = road.duracion_s
+  const steps = road.steps
+  const source = 'osrm_carretera'
 
   const { cum, total } = buildPolylineMetrics(polyline)
   const stopCount = explicitCount ?? adaptiveStopCount(distanceMeters || total)
@@ -639,8 +659,15 @@ export async function listRouteStops(user, routeId) {
   if (!isAdmin && route.chofer_id !== user.id) {
     throw new HttpError(403, 'acceso_denegado', 'Solo puedes ver paradas de tus propias rutas.')
   }
-  return select(`SELECT orden, nombre, latitud, longitud FROM paradas
+  const paradas = await select(`SELECT orden, nombre, latitud, longitud FROM paradas
     WHERE ruta_id=$id ORDER BY orden ASC LIMIT 200`, { id: routeId })
+  const road = await buildRoadPolylineForStops(paradas)
+  return {
+    paradas,
+    trayecto: road.trayecto,
+    distancia_km: road.distancia_km,
+    duracion_min: road.duracion_min,
+  }
 }
 
 export async function replaceRouteStopsBatch(user, routeId, paradas) {

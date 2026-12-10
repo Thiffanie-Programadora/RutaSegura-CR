@@ -170,6 +170,10 @@ featureRouter.post('/operaciones/rutas/planificar', auth, driver,
   }),
   transportController.planRouteStops)
 featureRouter.get('/operaciones/rutas/:id/paradas', auth, driver, numericId, transportController.getRouteStops)
+const roadTraceList = value => Array.isArray(value) && value.length >= 2 && value.length <= 15 && value.every(item =>
+  item && typeof item === 'object' && geo(90)(item.latitud) && geo(180)(item.longitud)
+)
+featureRouter.post('/operaciones/rutas/trayecto', auth, driver, body({ paradas: roadTraceList }), transportController.traceStopsRoad)
 const batchStopList = value => Array.isArray(value) && value.length >= 1 && value.length <= 15 && value.every(item =>
   item && typeof item === 'object' &&
   integer(1, 200)(item.orden) &&

@@ -142,7 +142,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   const [destText, setDestText] = useState('')
   const [originCoord, setOriginCoord] = useState(null)
   const [destCoord, setDestCoord] = useState(null)
-  const [clickStage, setClickStage] = useState('origin') // 'origin' | 'dest' | 'done'
   const [plan, setPlan] = useState(null)
   const [stops, setStops] = useState([])
   const [dirtyStops, setDirtyStops] = useState(false)
@@ -166,9 +165,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
     if (!instance || !overlay || !line || !halo) return
 
     overlay.clearLayers()
-    const lineCoords = coords?.length >= 2
-      ? coords
-      : stopItems.filter(s => s.latitud != null && s.longitud != null).map(s => [Number(s.latitud), Number(s.longitud)])
+    const lineCoords = coords?.length >= 2 ? coords : []
 
     halo.setLatLngs(lineCoords)
     line.setLatLngs(lineCoords)
@@ -196,11 +193,20 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         )
         setStops(updated)
         setDirtyStops(true)
-        const nextCoords = planCoordsRef.current.length >= 2
-          ? planCoordsRef.current
-          : updated.filter(s => s.latitud != null).map(s => [Number(s.latitud), Number(s.longitud)])
-        halo.setLatLngs(nextCoords)
-        line.setLatLngs(nextCoords)
+        const waypoints = updated
+          .filter(s => s.latitud != null && s.longitud != null)
+          .map(s => ({ latitud: Number(s.latitud), longitud: Number(s.longitud) }))
+        if (waypoints.length >= 2) {
+          api('/operaciones/rutas/trayecto', { token, method: 'POST', body: { paradas: waypoints } })
+            .then(road => {
+              if (!road?.trayecto?.length) return
+              planCoordsRef.current = road.trayecto
+              halo.setLatLngs(road.trayecto)
+              line.setLatLngs(road.trayecto)
+              setPlan(prev => ({ ...(prev ?? {}), ...road }))
+            })
+            .catch(() => {})
+        }
       })
     }
 
@@ -209,7 +215,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
     } else if (fit && bounds.length === 1) {
       instance.setView(bounds[0], 14)
     }
-  }, [])
+  }, [token])
 
   const runPlanner = useCallback(async (payload) => {
     setBusyPlan(true)
@@ -223,7 +229,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
       const generated = result.paradas ?? []
       setPlan(result)
       setStops(generated)
-      setClickStage('done')
       setDirtyStops(false)
       drawOverlay(result.trayecto ?? [], generated, true)
 
@@ -277,7 +282,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
 
       if (!current.origin || (current.origin && current.dest)) {
         pointsRef.current = { origin: { lat, lng }, dest: null }
-        setClickStage('dest')
         setPlan(null)
         setFeedback(null)
         const startStop = [{
@@ -311,20 +315,25 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
     }
   }, [drawOverlay])
 
-  // Load saved stops for selected route
+  // Load saved stops + real road geometry for selected route
   useEffect(() => {
     if (!activeRouteId) return
     const controller = new AbortController()
     api(`/operaciones/rutas/${activeRouteId}/paradas`, { token, signal: controller.signal })
-      .then(saved => {
+      .then(res => {
         if (controller.signal.aborted) return
-        const valid = (saved ?? []).filter(s => s.latitud != null && s.longitud != null)
+        const saved = Array.isArray(res) ? res : (res?.paradas ?? [])
+        const trayecto = Array.isArray(res) ? [] : (res?.trayecto ?? [])
+        const valid = saved.filter(s => s.latitud != null && s.longitud != null)
         if (valid.length > 0) {
           setStops(saved)
-          setPlan(null)
+          setPlan(trayecto.length >= 2 ? {
+            trayecto,
+            distancia_km: res.distancia_km,
+            duracion_min: res.duracion_min,
+          } : null)
           pointsRef.current = { origin: null, dest: null }
-          setClickStage('origin')
-          drawOverlay([], valid, true)
+          drawOverlay(trayecto, valid, true)
         } else {
           setStops([])
           setPlan(null)
@@ -368,7 +377,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
       })
     } else if (mapRef.current) {
       mapRef.current.flyTo([coord.lat, coord.lng], 14, { duration: 0.5 })
-      setClickStage('dest')
       drawOverlay([], [{ orden: 1, nombre: `Inicio · ${place.nombre}`, latitud: coord.lat, longitud: coord.lng }], false)
     }
   }
@@ -414,7 +422,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
     setDestText('')
     setOriginCoord(null)
     setDestCoord(null)
-    setClickStage('origin')
     setDirtyStops(false)
     setFeedback(null)
     drawOverlay([], [], false)
@@ -499,22 +506,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
 
       <div className="rp-workspace">
         <div className="rp-map-stage">
-          <div className="rp-map-hud">
-            {busyPlan ? (
-              <span className="rp-hud-pill"><Loader2 size={14} className="spin" aria-hidden="true" /> Buscando paradas y zonas reconocidas…</span>
-            ) : plan ? (
-              <span className="rp-hud-pill rp-hud-ready">
-                <strong>{plan.distancia_km} km</strong> · ~{plan.duracion_min} min · {stops.length} paradas en zonas seguras
-              </span>
-            ) : (
-              <span className="rp-hud-pill">
-                {clickStage === 'dest'
-                  ? 'Paso 2: haz clic en el destino para trazar las paradas'
-                  : 'Paso 1: haz clic en el mapa para marcar el punto de inicio'}
-              </span>
-            )}
-          </div>
-
           <div
             ref={mapBox}
             className="live-map rp-map-canvas"
@@ -575,7 +566,11 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
           <div className="rp-stops-box">
             <div className="rp-stops-head">
               <strong>Paradas en ruta</strong>
-              <span>{stops.length ? `${stops.length} definidas` : 'Sin trazar'}</span>
+              <span>
+                {plan?.distancia_km
+                  ? `${plan.distancia_km} km · ~${plan.duracion_min} min · ${stops.length} paradas`
+                  : (stops.length ? `${stops.length} definidas` : 'Sin trazar')}
+              </span>
             </div>
 
             {stops.length === 0 ? (
