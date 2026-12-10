@@ -336,7 +336,7 @@ export function listAgents(id) {
 
 export function listAgentExecutions(user) {
   const canSeeAll = user.roles.includes('admin') || user.roles.includes('auditor')
-  return select(`SELECT e.id, e.agente, a.nombre AS agente_nombre, e.modelo, e.iniciado_en, e.duracion_ms, e.estado
+  return select(`SELECT e.id, e.agente, a.nombre AS agente_nombre, e.modelo, e.iniciado_en, e.duracion_ms, e.estado, e.salida_anonimizada
     FROM ejecuciones_ia e JOIN agentes_ia a ON a.codigo=e.agente
     ${canSeeAll ? '' : 'WHERE e.solicitante_id=$id'}
     ORDER BY e.id DESC LIMIT 25`, canSeeAll ? {} : { id: user.id })

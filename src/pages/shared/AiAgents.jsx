@@ -2,13 +2,10 @@ import { useEffect, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
-  BookOpen,
   ChevronDown,
+  Clock,
   CreditCard,
-  House,
-  Lock,
   MessageSquareText,
-  Route,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
@@ -21,25 +18,17 @@ const formatDateTime = new Intl.DateTimeFormat('es-CR', {
   timeZone: 'America/Costa_Rica',
 })
 
-const operationalCodes = new Set(['ruta_optima', 'aviso_familia', 'incidente_guard'])
-
-const agentMeta = {
-  consultor_admin: { Icon: Lock },
-  reporte_24h: { Icon: Activity },
-  vigilante_vencimientos: { Icon: AlertTriangle },
-  ruta_optima: { Icon: Route },
-  aviso_familia: { Icon: MessageSquareText },
-  incidente_guard: { Icon: AlertTriangle },
-  cobro_amable: { Icon: CreditCard },
-  normativa_rag: { Icon: BookOpen },
-  analista_flota: { Icon: Activity },
-  asistente_padre: { Icon: House },
-  auditor_privacidad: { Icon: ShieldCheck },
+const agentIcons = {
+  vigilante_vencimientos: CreditCard,
+  reporte_24h: Activity,
+  incidente_guard: AlertTriangle,
+  aviso_familia: MessageSquareText,
+  auditor_privacidad: ShieldCheck,
 }
 
 function AutonomousAgentCard({ item }) {
-  const Icon = agentMeta[item.codigo]?.Icon ?? Sparkles
-  const hasDetails = (item.hallazgos?.length > 0) || (item.citas?.length > 0)
+  const Icon = agentIcons[item.codigo] ?? Sparkles
+  const hasDetails = item.hallazgos?.length > 0
 
   return (
     <article className={'auto-agent-card' + (item.parpadear ? ' expiry-card-blinking' : '')}>
@@ -55,11 +44,11 @@ function AutonomousAgentCard({ item }) {
         </div>
         {item.parpadear ? (
           <span className="expiry-blink-badge">
-            <i className="expiry-blink-dot" aria-hidden="true" /> Alerta
+            <i className="expiry-blink-dot" aria-hidden="true" /> Alerta activa
           </span>
         ) : (
           <span className={'auto-live-pill auto-live-' + (item.tono || 'teal')}>
-            <i aria-hidden="true" /> Activo
+            <i aria-hidden="true" /> Automático
           </span>
         )}
       </div>
@@ -77,28 +66,25 @@ function AutonomousAgentCard({ item }) {
         </div>
       )}
 
+      <div className="auto-agent-foot">
+        <span className="auto-agent-last">
+          <Clock size={13} aria-hidden="true" />
+          {item.ultima_ejecucion
+            ? `Última acción automática: ${formatDateTime.format(new Date(item.ultima_ejecucion))}`
+            : 'Activo en segundo plano'}
+        </span>
+      </div>
+
       {hasDetails && (
         <details className="auto-agent-more">
           <summary>
-            <span>Ver detalle automático</span>
+            <span>Ver detalle</span>
             <ChevronDown size={15} aria-hidden="true" />
           </summary>
           <div className="auto-agent-more-body">
-            {item.hallazgos?.length > 0 && (
-              <ul className="auto-agent-list">
-                {item.hallazgos.map((h, i) => <li key={i}>{h}</li>)}
-              </ul>
-            )}
-            {item.citas?.length > 0 && (
-              <div className="auto-agent-citas">
-                {item.citas.map(src => (
-                  <div key={`${src.documento_id}-${src.localizador}`} className="auto-cita-row">
-                    <strong>{src.titulo} · v{src.version}</strong>
-                    <span>{src.localizador}</span>
-                  </div>
-                ))}
-              </div>
-            )}
+            <ul className="auto-agent-list">
+              {item.hallazgos.map((h, i) => <li key={i}>{h}</li>)}
+            </ul>
           </div>
         </details>
       )}
@@ -106,7 +92,7 @@ function AutonomousAgentCard({ item }) {
   )
 }
 
-export function AiAgents({ token, mode }) {
+export function AiAgents({ token }) {
   const [autonomous, setAutonomous] = useState(null)
   const [history, setHistory] = useState(null)
   const [tick, setTick] = useState(0)
@@ -141,45 +127,41 @@ export function AiAgents({ token, mode }) {
     return () => controller.abort()
   }, [token, tick])
 
-  const visibleAutonomous = (autonomous ?? []).filter(agent =>
-    mode === 'operacion' ? operationalCodes.has(agent.codigo) : !operationalCodes.has(agent.codigo),
-  )
-
   return (
     <div className="ai-layout">
       {error && <Notice error>{error}</Notice>}
       {!autonomous && !error && <Notice>Sincronizando agentes automáticos…</Notice>}
 
-      {visibleAutonomous.length > 0 && (
+      {autonomous?.length > 0 && (
         <section className="auto-agents-section" aria-label="Agentes automáticos en ejecución">
           <div className="auto-agents-grid">
-            {visibleAutonomous.map(item => (
+            {autonomous.map(item => (
               <AutonomousAgentCard key={item.codigo} item={item} />
             ))}
           </div>
         </section>
       )}
 
-      {autonomous && visibleAutonomous.length === 0 && (
-        <Panel title="Sin agentes en esta vista">
-          <p className="subtle">Tu rol no tiene agentes asignados en esta sección.</p>
+      {autonomous?.length === 0 && (
+        <Panel title="Sin agentes asignados">
+          <p className="subtle">Tu rol no tiene agentes automáticos asignados.</p>
         </Panel>
       )}
 
       {history?.length > 0 && (
         <details className="auto-history-collapse">
           <summary>
-            <span>Bitácora automática de ejecuciones ({history.length})</span>
+            <span>Historial de acciones automáticas ejecutadas ({history.length})</span>
             <ChevronDown size={16} aria-hidden="true" />
           </summary>
           <div className="auto-history-body">
             <Table
-              headers={['Agente', 'Estado', 'Duración', 'Fecha']}
+              headers={['Agente', 'Acción ejecutada', 'Estado', 'Fecha']}
               rows={history.slice(0, 15).map(item => [
                 item.id,
                 item.agente_nombre || item.agente,
+                item.salida_anonimizada || 'Ejecución automática completada',
                 <Status tone={item.estado === 'ok' ? 'teal' : item.estado === 'degradado' ? 'gold' : 'red'}>{item.estado}</Status>,
-                (item.duracion_ms ?? 0) + ' ms',
                 formatDateTime.format(new Date(item.iniciado_en)),
               ])}
             />

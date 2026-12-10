@@ -30,8 +30,7 @@ export const pages = [
   ['/familia/ausencias', 'Ausencias', CalendarDays, ['encargado']],
   ['/familia/pagos', 'Mis pagos', CreditCard, ['encargado']],
   ['/auditor', 'Auditoría y gobernanza', FileCheck2, ['auditor']],
-  ['/ia/operacion', 'IA operativa', Sparkles, ['admin', 'chofer']],
-  ['/ia/asistentes', 'Asistentes IA', Sparkles, Object.keys(roles)],
+  ['/ia/asistentes', 'Agentes IA', Sparkles, Object.keys(roles)],
   ['/ia/rag', 'Base RAG', BookOpen, Object.keys(roles)],
   ['/cuenta/gobernanza', 'Mi cuenta', ShieldCheck, Object.keys(roles)],
 ].map(([path, title, Icon, allowed]) => ({ path, title, Icon, allowed }))

@@ -75,8 +75,7 @@ export function LiveScreen({ path, token, user }) {
   if (path === '/chofer/gestion') return <TransportSetup token={token} driver />
   if (path === '/chofer/mensualidades') return <BillingPanel token={token} driver />
   if (path === '/chofer/mi-unidad') return <MyUnitPanel token={token} />
-  if (path === '/ia/operacion') return <AiAgents token={token} user={user} mode="operacion" />
-  if (path === '/ia/asistentes') return <AiAgents token={token} user={user} mode="asistentes" />
+  if (path === '/ia/operacion' || path === '/ia/asistentes') return <AiAgents token={token} />
   if (path === '/ia/rag') return <RagKnowledgeBase token={token} user={user} />
   if (path === '/familia') return <FamilyHome token={token} user={user} />
   if (crudPaths.has(path)) return <CrudManager key={path} path={path} token={token} />
