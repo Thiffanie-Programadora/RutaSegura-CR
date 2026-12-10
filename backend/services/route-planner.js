@@ -451,8 +451,19 @@ function interpolateAlongPolyline(coords, cum, total, fraction) {
   }
 }
 
+function adaptiveStopCount(distanceMeters) {
+  const km = Number(distanceMeters || 0) / 1000
+  if (km < 1.2) return 2
+  if (km < 2.5) return 3
+  if (km < 4.5) return 4
+  return 5
+}
+
 export async function planRouteWithStops(input) {
-  const stopCount = Math.max(2, Math.min(10, Number(input.cantidadParadas) || 5))
+  const requestedCount = Number(input.cantidadParadas)
+  const explicitCount = Number.isFinite(requestedCount) && requestedCount >= 2 && requestedCount <= 10
+    ? Math.trunc(requestedCount)
+    : null
 
   let origin = null
   let dest = null
@@ -505,6 +516,7 @@ export async function planRouteWithStops(input) {
   }
 
   const { cum, total } = buildPolylineMetrics(polyline)
+  const stopCount = explicitCount ?? adaptiveStopCount(distanceMeters || total)
   const slotSamples = Array.from({ length: stopCount }, (_, i) => {
     const f = stopCount === 1 ? 0 : i / (stopCount - 1)
     return interpolateAlongPolyline(polyline, cum, total, f)

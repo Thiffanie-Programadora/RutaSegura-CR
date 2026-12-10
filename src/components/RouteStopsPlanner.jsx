@@ -131,19 +131,20 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   const routeHaloRef = useRef(null)
   const routeLineRef = useRef(null)
   const pointsRef = useRef({ origin: null, dest: null })
-  const stopCountRef = useRef(5)
   const stopsRef = useRef([])
   const planCoordsRef = useRef([])
+  const activeRouteRef = useRef('')
+  const routesRef = useRef(routes)
 
   const [selectedRouteId, setSelectedRouteId] = useState('')
   const [originText, setOriginText] = useState('')
   const [destText, setDestText] = useState('')
   const [originCoord, setOriginCoord] = useState(null)
   const [destCoord, setDestCoord] = useState(null)
-  const [stopCount, setStopCount] = useState(5)
   const [clickStage, setClickStage] = useState('origin') // 'origin' | 'dest' | 'done'
   const [plan, setPlan] = useState(null)
   const [stops, setStops] = useState([])
+  const [dirtyStops, setDirtyStops] = useState(false)
   const [busyPlan, setBusyPlan] = useState(false)
   const [busySave, setBusySave] = useState(false)
   const [feedback, setFeedback] = useState(null)
@@ -151,9 +152,10 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   const activeRouteId = selectedRouteId || (routes[0] ? String(routes[0].id) : '')
   const activeRoute = routes.find(r => String(r.id) === activeRouteId)
 
-  useEffect(() => { stopCountRef.current = stopCount }, [stopCount])
   useEffect(() => { stopsRef.current = stops }, [stops])
   useEffect(() => { planCoordsRef.current = plan?.trayecto ?? [] }, [plan])
+  useEffect(() => { activeRouteRef.current = activeRouteId }, [activeRouteId])
+  useEffect(() => { routesRef.current = routes }, [routes])
 
   const drawOverlay = useCallback((coords, stopItems, fit = true) => {
     const instance = mapRef.current
@@ -192,6 +194,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
           item.orden === stop.orden ? { ...item, latitud: nextLat, longitud: nextLng } : item,
         )
         setStops(updated)
+        setDirtyStops(true)
         const nextCoords = planCoordsRef.current.length >= 2
           ? planCoordsRef.current
           : updated.filter(s => s.latitud != null).map(s => [Number(s.latitud), Number(s.longitud)])
@@ -216,16 +219,37 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         method: 'POST',
         body: payload,
       })
+      const generated = result.paradas ?? []
       setPlan(result)
-      setStops(result.paradas ?? [])
+      setStops(generated)
       setClickStage('done')
-      drawOverlay(result.trayecto ?? [], result.paradas ?? [], true)
+      setDirtyStops(false)
+      drawOverlay(result.trayecto ?? [], generated, true)
+
+      const targetRouteId = activeRouteRef.current
+      if (targetRouteId && generated.length >= 2) {
+        const cleanStops = generated.map((s, idx) => ({
+          orden: idx + 1,
+          nombre: String(s.nombre || `Parada ${idx + 1}`).trim().slice(0, 120),
+          ...(s.latitud != null && s.longitud != null ? { latitud: Number(s.latitud), longitud: Number(s.longitud) } : {}),
+        }))
+        await api(`/operaciones/rutas/${targetRouteId}/paradas/lote`, {
+          token,
+          method: 'PUT',
+          body: { paradas: cleanStops },
+        })
+        const routeName = routesRef.current.find(r => String(r.id) === targetRouteId)?.nombre || 'la ruta'
+        setFeedback({
+          message: `Ruta confirmada (${result.distancia_km} km): se crearon automáticamente ${cleanStops.length} paradas en «${routeName}».`,
+        })
+        onStopsSaved?.()
+      }
     } catch (failure) {
       setFeedback({ error: true, message: failure.message })
     } finally {
       setBusyPlan(false)
     }
-  }, [token, drawOverlay])
+  }, [token, drawOverlay, onStopsSaved])
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -274,7 +298,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         origenLng: Number(origin.lng.toFixed(6)),
         destinoLat: Number(lat.toFixed(6)),
         destinoLng: Number(lng.toFixed(6)),
-        cantidadParadas: stopCountRef.current,
       })
     })
 
@@ -325,7 +348,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
       ...(destCoord
         ? { destinoLat: destCoord.lat, destinoLng: destCoord.lng, destinoTexto: destText.trim() }
         : { destinoTexto: destText.trim() }),
-      cantidadParadas: stopCount,
     })
   }
 
@@ -342,7 +364,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         destinoLat: destCoord.lat,
         destinoLng: destCoord.lng,
         destinoTexto: destText.trim() || undefined,
-        cantidadParadas: stopCount,
       })
     } else if (mapRef.current) {
       mapRef.current.flyTo([coord.lat, coord.lng], 14, { duration: 0.5 })
@@ -364,7 +385,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         destinoLat: coord.lat,
         destinoLng: coord.lng,
         destinoTexto: place.etiqueta,
-        cantidadParadas: stopCount,
       })
     } else if (originText.trim()) {
       void runPlanner({
@@ -372,7 +392,6 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         destinoLat: coord.lat,
         destinoLng: coord.lng,
         destinoTexto: place.etiqueta,
-        cantidadParadas: stopCount,
       })
     } else if (mapRef.current) {
       mapRef.current.flyTo([coord.lat, coord.lng], 14, { duration: 0.5 })
@@ -395,6 +414,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
     setOriginCoord(null)
     setDestCoord(null)
     setClickStage('origin')
+    setDirtyStops(false)
     setFeedback(null)
     drawOverlay([], [], false)
   }
@@ -405,6 +425,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   }
 
   function renameStop(order, value) {
+    setDirtyStops(true)
     setStops(current => {
       const updated = current.map(s => (s.orden === order ? { ...s, nombre: value } : s))
       drawOverlay(plan?.trayecto ?? [], updated, false)
@@ -425,7 +446,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         ...(s.latitud != null && s.longitud != null ? { latitud: Number(s.latitud), longitud: Number(s.longitud) } : {}),
       }))
     if (cleanStops.length < 2) {
-      setFeedback({ error: true, message: 'Traza primero la ruta de inicio a destino para generar las paradas.' })
+      setFeedback({ error: true, message: 'Confirma primero la ruta de inicio a destino.' })
       return
     }
 
@@ -437,7 +458,8 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         method: 'PUT',
         body: { paradas: cleanStops },
       })
-      setFeedback({ message: `${cleanStops.length} paradas con GPS guardadas en «${activeRoute?.nombre || 'la ruta'}».` })
+      setDirtyStops(false)
+      setFeedback({ message: `Cambios guardados en las ${cleanStops.length} paradas de «${activeRoute?.nombre || 'la ruta'}».` })
       onStopsSaved?.()
     } catch (failure) {
       setFeedback({ error: true, message: failure.message })
@@ -459,24 +481,13 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
             <span>Ruta</span>
             <select
               value={activeRouteId}
-              onChange={event => { setSelectedRouteId(event.target.value); setFeedback(null) }}
+              onChange={event => { setSelectedRouteId(event.target.value); setFeedback(null); setDirtyStops(false) }}
               disabled={busyPlan || busySave || !routes.length}
             >
               {routes.length === 0 && <option value="">Sin rutas</option>}
               {routes.map(r => (
                 <option key={r.id} value={r.id}>{r.nombre} · {r.placa}</option>
               ))}
-            </select>
-          </label>
-
-          <label className="rp-pill-field">
-            <span>Paradas</span>
-            <select
-              value={stopCount}
-              onChange={event => setStopCount(Number(event.target.value))}
-              disabled={busyPlan || busySave}
-            >
-              {[3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n}</option>)}
             </select>
           </label>
 
@@ -554,8 +565,8 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
             </div>
             <button type="submit" className="button button-primary button-sm rp-trace-btn" disabled={busyPlan}>
               {busyPlan
-                ? <><Loader2 size={15} className="spin" aria-hidden="true" /> Calculando…</>
-                : <><Navigation size={15} aria-hidden="true" /> Trazar {stopCount} paradas</>}
+                ? <><Loader2 size={15} className="spin" aria-hidden="true" /> Confirmando ruta…</>
+                : <><Navigation size={15} aria-hidden="true" /> Confirmar ruta</>}
             </button>
           </form>
 
@@ -619,7 +630,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
             )}
           </div>
 
-          {stops.length >= 2 && (
+          {dirtyStops && stops.length >= 2 && (
             <button
               type="button"
               className="button button-primary rp-save-btn"
@@ -628,8 +639,8 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
             >
               <Save size={16} aria-hidden="true" />
               {busySave
-                ? 'Guardando paradas…'
-                : `Guardar ${stops.length} paradas en ${activeRoute?.nombre || 'la ruta'}`}
+                ? 'Guardando ajustes…'
+                : `Guardar ajustes en ${activeRoute?.nombre || 'la ruta'}`}
             </button>
           )}
         </aside>
