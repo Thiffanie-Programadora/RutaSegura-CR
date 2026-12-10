@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { control, divIcon, layerGroup, map as createMap, marker, polyline, tileLayer } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Loader2, MapPin, Navigation, RotateCcw, Save } from 'lucide-react'
-import { Notice, Panel, Status } from './ui'
+import { ArrowUpDown, Crosshair, Loader2, Navigation, RotateCcw, Save } from 'lucide-react'
+import { Notice, Panel } from './ui'
 import { api } from '../services/api'
 
 const defaultCenter = [9.898, -84.065]
@@ -17,8 +17,8 @@ function numberedIcon(order, total) {
   return divIcon({
     className: 'route-stop-pin-wrap',
     html: `<span class="route-stop-pin ${roleClass}">${order}</span>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
   })
 }
 
@@ -26,9 +26,12 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   const mapBox = useRef(null)
   const mapRef = useRef(null)
   const overlayRef = useRef(null)
+  const routeHaloRef = useRef(null)
   const routeLineRef = useRef(null)
   const pointsRef = useRef({ origin: null, dest: null })
   const stopCountRef = useRef(5)
+  const stopsRef = useRef([])
+  const planCoordsRef = useRef([])
 
   const [selectedRouteId, setSelectedRouteId] = useState('')
   const [originText, setOriginText] = useState('')
@@ -42,34 +45,56 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   const [feedback, setFeedback] = useState(null)
 
   const activeRouteId = selectedRouteId || (routes[0] ? String(routes[0].id) : '')
+  const activeRoute = routes.find(r => String(r.id) === activeRouteId)
 
-  useEffect(() => {
-    stopCountRef.current = stopCount
-  }, [stopCount])
+  useEffect(() => { stopCountRef.current = stopCount }, [stopCount])
+  useEffect(() => { stopsRef.current = stops }, [stops])
+  useEffect(() => { planCoordsRef.current = plan?.trayecto ?? [] }, [plan])
 
   const drawOverlay = useCallback((coords, stopItems, fit = true) => {
     const instance = mapRef.current
     const overlay = overlayRef.current
+    const halo = routeHaloRef.current
     const line = routeLineRef.current
-    if (!instance || !overlay || !line) return
+    if (!instance || !overlay || !line || !halo) return
 
     overlay.clearLayers()
-    line.setLatLngs(coords ?? [])
+    const lineCoords = coords?.length >= 2
+      ? coords
+      : stopItems.filter(s => s.latitud != null && s.longitud != null).map(s => [Number(s.latitud), Number(s.longitud)])
 
-    const bounds = []
-    for (const pt of coords ?? []) bounds.push(pt)
+    halo.setLatLngs(lineCoords)
+    line.setLatLngs(lineCoords)
 
+    const bounds = [...lineCoords]
     const total = stopItems.length
     for (const stop of stopItems) {
       if (stop.latitud == null || stop.longitud == null) continue
       const latlng = [Number(stop.latitud), Number(stop.longitud)]
       bounds.push(latlng)
-      const pin = marker(latlng, { icon: numberedIcon(stop.orden, total) }).addTo(overlay)
-      pin.bindTooltip(`#${stop.orden} · ${stop.nombre}`, { direction: 'top', offset: [0, -10] })
+      const pin = marker(latlng, {
+        icon: numberedIcon(stop.orden, total),
+        draggable: total >= 2,
+      }).addTo(overlay)
+      pin.bindTooltip(`#${stop.orden} · ${stop.nombre}`, { direction: 'top', offset: [0, -12] })
+      pin.on('dragend', evt => {
+        const pos = evt.target.getLatLng()
+        const nextLat = Number(pos.lat.toFixed(6))
+        const nextLng = Number(pos.lng.toFixed(6))
+        const updated = stopsRef.current.map(item =>
+          item.orden === stop.orden ? { ...item, latitud: nextLat, longitud: nextLng } : item,
+        )
+        setStops(updated)
+        const nextCoords = planCoordsRef.current.length >= 2
+          ? planCoordsRef.current
+          : updated.filter(s => s.latitud != null).map(s => [Number(s.latitud), Number(s.longitud)])
+        halo.setLatLngs(nextCoords)
+        line.setLatLngs(nextCoords)
+      })
     }
 
     if (fit && bounds.length >= 2) {
-      instance.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 })
+      instance.fitBounds(bounds, { padding: [42, 42], maxZoom: 16 })
     } else if (fit && bounds.length === 1) {
       instance.setView(bounds[0], 14)
     }
@@ -103,12 +128,14 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
       scrollWheelZoom: true,
     }).setView(defaultCenter, 13)
     tileLayer(tiles, { attribution, maxZoom: 19 }).addTo(instance)
-    control.zoom({ zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(instance)
+    control.zoom({ position: 'bottomright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(instance)
 
-    const line = polyline([], { color: '#007987', weight: 5, opacity: 0.9 }).addTo(instance)
+    const halo = polyline([], { color: '#0b253c', weight: 8, opacity: 0.22 }).addTo(instance)
+    const line = polyline([], { color: '#008391', weight: 5, opacity: 0.95 }).addTo(instance)
     const overlay = layerGroup().addTo(instance)
 
     mapRef.current = instance
+    routeHaloRef.current = halo
     routeLineRef.current = line
     overlayRef.current = overlay
 
@@ -123,9 +150,10 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         setFeedback(null)
         const startStop = [{
           orden: 1,
-          nombre: 'Punto de inicio (haz clic en el destino)',
+          nombre: 'Punto de inicio',
           latitud: Number(lat.toFixed(6)),
           longitud: Number(lng.toFixed(6)),
+          km: 0,
         }]
         setStops(startStop)
         drawOverlay([], startStop, false)
@@ -146,12 +174,13 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
     return () => {
       instance.remove()
       mapRef.current = null
+      routeHaloRef.current = null
       routeLineRef.current = null
       overlayRef.current = null
     }
   }, [drawOverlay, runPlanner])
 
-  // Load saved stops for the selected route
+  // Load saved stops for selected route
   useEffect(() => {
     if (!activeRouteId) return
     const controller = new AbortController()
@@ -164,7 +193,11 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
           setPlan(null)
           pointsRef.current = { origin: null, dest: null }
           setClickStage('origin')
-          drawOverlay(valid.map(s => [Number(s.latitud), Number(s.longitud)]), valid, true)
+          drawOverlay([], valid, true)
+        } else {
+          setStops([])
+          setPlan(null)
+          drawOverlay([], [], false)
         }
       })
       .catch(() => {})
@@ -174,7 +207,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   async function handleTextPlan(event) {
     event.preventDefault()
     if (!originText.trim() || !destText.trim()) {
-      setFeedback({ error: true, message: 'Escribe el inicio y el destino, o haz dos clics directos en el mapa.' })
+      setFeedback({ error: true, message: 'Escribe inicio y destino, o haz dos clics en el mapa.' })
       return
     }
     pointsRef.current = { origin: null, dest: null }
@@ -185,26 +218,38 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
     })
   }
 
+  function swapPlaces() {
+    setOriginText(destText)
+    setDestText(originText)
+  }
+
   function handleReset() {
     pointsRef.current = { origin: null, dest: null }
     setPlan(null)
     setStops([])
+    setOriginText('')
+    setDestText('')
     setClickStage('origin')
     setFeedback(null)
     drawOverlay([], [], false)
   }
 
+  function focusStop(stop) {
+    if (!mapRef.current || stop.latitud == null || stop.longitud == null) return
+    mapRef.current.flyTo([Number(stop.latitud), Number(stop.longitud)], 16, { duration: 0.45 })
+  }
+
   function renameStop(order, value) {
     setStops(current => {
       const updated = current.map(s => (s.orden === order ? { ...s, nombre: value } : s))
-      drawOverlay(plan?.trayecto ?? updated.filter(s => s.latitud != null).map(s => [Number(s.latitud), Number(s.longitud)]), updated, false)
+      drawOverlay(plan?.trayecto ?? [], updated, false)
       return updated
     })
   }
 
   async function saveStopsToRoute() {
     if (!activeRouteId) {
-      setFeedback({ error: true, message: 'Primero crea o selecciona una ruta para guardar las paradas.' })
+      setFeedback({ error: true, message: 'Crea o selecciona una ruta primero.' })
       return
     }
     const cleanStops = stops
@@ -214,9 +259,8 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         nombre: s.nombre.trim().slice(0, 120),
         ...(s.latitud != null && s.longitud != null ? { latitud: Number(s.latitud), longitud: Number(s.longitud) } : {}),
       }))
-
     if (cleanStops.length < 2) {
-      setFeedback({ error: true, message: 'Marca inicio y destino en el mapa para generar las paradas primero.' })
+      setFeedback({ error: true, message: 'Traza primero la ruta de inicio a destino para generar las paradas.' })
       return
     }
 
@@ -228,8 +272,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         method: 'PUT',
         body: { paradas: cleanStops },
       })
-      const routeName = routes.find(r => String(r.id) === activeRouteId)?.nombre || 'la ruta'
-      setFeedback({ message: `Se guardaron ${cleanStops.length} paradas con GPS en «${routeName}».` })
+      setFeedback({ message: `${cleanStops.length} paradas con GPS guardadas en «${activeRoute?.nombre || 'la ruta'}».` })
       onStopsSaved?.()
     } catch (failure) {
       setFeedback({ error: true, message: failure.message })
@@ -238,153 +281,195 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
     }
   }
 
-  const activeRoute = routes.find(r => String(r.id) === activeRouteId)
-
   return (
-    <Panel title="Mapa interactivo · Trazado de ruta y paradas automáticas">
-      <p className="subtle">
-        Haz clic en el <strong>punto de inicio</strong> y luego en el <strong>destino</strong> sobre el mapa (o escríbelos abajo): el sistema traza la ruta real por carretera y genera automáticamente las paradas con GPS.
-      </p>
+    <Panel className="rp-panel">
+      <div className="rp-header">
+        <div className="rp-header-title">
+          <h2>Mapa de ruta y paradas</h2>
+          <span>Marca inicio y destino en el mapa o escríbelos para generar paradas automáticas con GPS</span>
+        </div>
 
-      <form className="route-planner-controls top-gap" onSubmit={handleTextPlan}>
-        <div className="form-row">
-          <label>
-            Ruta destino
+        <div className="rp-header-controls">
+          <label className="rp-pill-field">
+            <span>Ruta</span>
             <select
               value={activeRouteId}
               onChange={event => { setSelectedRouteId(event.target.value); setFeedback(null) }}
               disabled={busyPlan || busySave || !routes.length}
             >
-              {routes.length === 0 && <option value="">Crea primero una ruta arriba</option>}
+              {routes.length === 0 && <option value="">Sin rutas</option>}
               {routes.map(r => (
-                <option key={r.id} value={r.id}>
-                  {r.nombre} · {r.placa} ({r.jornada === 'manana' ? 'Mañana' : 'Tarde'})
-                </option>
+                <option key={r.id} value={r.id}>{r.nombre} · {r.placa}</option>
               ))}
             </select>
           </label>
-          <label>
-            Cantidad de paradas
+
+          <label className="rp-pill-field">
+            <span>Paradas</span>
             <select
               value={stopCount}
               onChange={event => setStopCount(Number(event.target.value))}
               disabled={busyPlan || busySave}
             >
-              {[3, 4, 5, 6, 7, 8].map(n => (
-                <option key={n} value={n}>{n} paradas</option>
-              ))}
+              {[3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n}</option>)}
             </select>
           </label>
-        </div>
 
-        <div className="form-row">
-          <label>
-            Desde (inicio en Costa Rica)
-            <input
-              value={originText}
-              onChange={event => setOriginText(event.target.value)}
-              placeholder="Ej. San Miguel, Desamparados"
-              maxLength={140}
-              disabled={busyPlan}
-            />
-          </label>
-          <label>
-            Hasta (destino en Costa Rica)
-            <input
-              value={destText}
-              onChange={event => setDestText(event.target.value)}
-              placeholder="Ej. San Rafael Arriba, Desamparados"
-              maxLength={140}
-              disabled={busyPlan}
-            />
-          </label>
-        </div>
-
-        <div className="route-planner-toolbar">
-          <button type="submit" className="button button-primary button-sm" disabled={busyPlan}>
-            {busyPlan
-              ? <><Loader2 size={15} className="spin" aria-hidden="true" /> Calculando ruta…</>
-              : <><Navigation size={15} aria-hidden="true" /> Trazar ruta y generar {stopCount} paradas</>}
-          </button>
           <button type="button" className="button button-light button-sm" onClick={handleReset} disabled={busyPlan || busySave}>
-            <RotateCcw size={15} aria-hidden="true" /> Limpiar mapa
+            <RotateCcw size={14} aria-hidden="true" /> Limpiar
           </button>
-          <span className="route-planner-hint">
-            <MapPin size={14} aria-hidden="true" />
-            {clickStage === 'origin' && 'Clic 1 en mapa: elige el inicio'}
-            {clickStage === 'dest' && 'Clic 2 en mapa: elige el destino para generar las paradas'}
-            {clickStage === 'done' && 'Ruta generada · haz clic en el mapa si deseas trazar otra'}
-          </span>
         </div>
-      </form>
+      </div>
 
-      <div
-        ref={mapBox}
-        className="live-map route-planner-map top-gap"
-        aria-label="Mapa interactivo para trazar rutas y paradas automáticas en Costa Rica"
-      />
-
-      {plan && (
-        <div className="route-planner-summary top-gap">
-          <Status tone="teal">{plan.paradas?.length ?? 0} paradas generadas</Status>
-          <Status tone="navy">{plan.distancia_km} km</Status>
-          <Status tone="navy">~{plan.duracion_min} min</Status>
-          <span className="subtle">
-            {plan.fuente === 'osrm_carretera' ? 'Ruta calculada sobre calles reales' : 'Trazado directo geodésico'}
-          </span>
-        </div>
-      )}
-
-      {feedback && <div className="top-gap"><Notice error={feedback.error}>{feedback.message}</Notice></div>}
-
-      {stops.length > 0 && (
-        <div className="route-stops-editor top-gap">
-          <div className="route-stops-editor-head">
-            <h3>Paradas de la ruta ({stops.length})</h3>
-            {stops.length >= 2 && (
-              <button
-                type="button"
-                className="button button-primary button-sm"
-                disabled={busySave || busyPlan || !activeRouteId}
-                onClick={saveStopsToRoute}
-              >
-                <Save size={15} aria-hidden="true" />
-                {busySave
-                  ? 'Guardando…'
-                  : `Guardar ${stops.length} paradas en ${activeRoute?.nombre || 'la ruta'}`}
-              </button>
+      <div className="rp-workspace">
+        <div className="rp-map-stage">
+          <div className="rp-map-hud">
+            {busyPlan ? (
+              <span className="rp-hud-pill"><Loader2 size={14} className="spin" aria-hidden="true" /> Calculando ruta por carretera…</span>
+            ) : plan ? (
+              <span className="rp-hud-pill rp-hud-ready">
+                <strong>{plan.distancia_km} km</strong> · ~{plan.duracion_min} min · {stops.length} paradas (puedes arrastrar los pines)
+              </span>
+            ) : (
+              <span className="rp-hud-pill">
+                {clickStage === 'dest'
+                  ? 'Paso 2: haz clic en el destino para trazar las paradas'
+                  : 'Paso 1: haz clic en el mapa para marcar el punto de inicio'}
+              </span>
             )}
           </div>
 
-          <div className="route-stops-list">
-            {stops.map(stop => (
-              <div key={stop.orden} className="route-stop-item">
-                <span className={
-                  'route-stop-badge ' + (
-                    stop.orden === 1
-                      ? 'stop-pin-start'
-                      : (stops.length > 1 && stop.orden === stops.length ? 'stop-pin-end' : 'stop-pin-mid')
-                  )
-                }>
-                  {stop.orden}
-                </span>
-                <input
-                  value={stop.nombre}
-                  maxLength={120}
-                  disabled={busySave}
-                  aria-label={`Nombre parada ${stop.orden}`}
-                  onChange={event => renameStop(stop.orden, event.target.value)}
-                />
-                <span className="route-stop-coords">
-                  {stop.latitud != null && stop.longitud != null
-                    ? `${Number(stop.latitud).toFixed(4)}, ${Number(stop.longitud).toFixed(4)}`
-                    : 'Sin GPS'}
-                </span>
-              </div>
-            ))}
+          <div
+            ref={mapBox}
+            className="live-map rp-map-canvas"
+            aria-label="Mapa interactivo para trazar rutas y paradas automáticas"
+          />
+
+          <div className="rp-map-legend" aria-hidden="true">
+            <span><i className="stop-pin-start" /> Inicio</span>
+            <span><i className="stop-pin-mid" /> Parada</span>
+            <span><i className="stop-pin-end" /> Destino</span>
           </div>
         </div>
-      )}
+
+        <aside className="rp-sidebar">
+          <form className="rp-ab-card" onSubmit={handleTextPlan}>
+            <div className="rp-ab-inputs">
+              <div className="rp-ab-rail" aria-hidden="true">
+                <span className="rp-dot-start" />
+                <span className="rp-rail-line" />
+                <span className="rp-dot-end" />
+              </div>
+              <div className="rp-ab-fields">
+                <input
+                  value={originText}
+                  onChange={event => setOriginText(event.target.value)}
+                  placeholder="Desde (ej. San Miguel, Desamparados)"
+                  maxLength={140}
+                  disabled={busyPlan}
+                  aria-label="Punto de inicio"
+                />
+                <input
+                  value={destText}
+                  onChange={event => setDestText(event.target.value)}
+                  placeholder="Hasta (ej. San Rafael Arriba)"
+                  maxLength={140}
+                  disabled={busyPlan}
+                  aria-label="Punto de destino"
+                />
+              </div>
+              <button
+                type="button"
+                className="rp-swap-btn"
+                title="Invertir inicio y destino"
+                aria-label="Invertir inicio y destino"
+                onClick={swapPlaces}
+                disabled={busyPlan}
+              >
+                <ArrowUpDown size={15} aria-hidden="true" />
+              </button>
+            </div>
+            <button type="submit" className="button button-primary button-sm rp-trace-btn" disabled={busyPlan}>
+              {busyPlan
+                ? <><Loader2 size={15} className="spin" aria-hidden="true" /> Calculando…</>
+                : <><Navigation size={15} aria-hidden="true" /> Trazar {stopCount} paradas</>}
+            </button>
+          </form>
+
+          {feedback && <Notice error={feedback.error}>{feedback.message}</Notice>}
+
+          <div className="rp-stops-box">
+            <div className="rp-stops-head">
+              <strong>Paradas en ruta</strong>
+              <span>{stops.length ? `${stops.length} definidas` : 'Sin trazar'}</span>
+            </div>
+
+            {stops.length === 0 ? (
+              <p className="rp-empty-hint">
+                Haz dos clics en el mapa (inicio y destino) o escribe dos lugares arriba para calcular automáticamente las paradas.
+              </p>
+            ) : (
+              <div className="rp-timeline">
+                {stops.map((stop, idx) => {
+                  const isFirst = idx === 0
+                  const isLast = stops.length > 1 && idx === stops.length - 1
+                  const pinClass = isFirst ? 'stop-pin-start' : (isLast ? 'stop-pin-end' : 'stop-pin-mid')
+                  return (
+                    <div key={stop.orden} className="rp-stop-row">
+                      <div className="rp-stop-marker-col">
+                        <span className={'route-stop-badge ' + pinClass}>{stop.orden}</span>
+                        {idx < stops.length - 1 && <span className="rp-timeline-line" aria-hidden="true" />}
+                      </div>
+                      <div className="rp-stop-content">
+                        <input
+                          value={stop.nombre}
+                          maxLength={120}
+                          disabled={busySave}
+                          aria-label={`Parada ${stop.orden}`}
+                          onChange={event => renameStop(stop.orden, event.target.value)}
+                        />
+                        <div className="rp-stop-meta">
+                          <span>
+                            {stop.latitud != null && stop.longitud != null
+                              ? `${Number(stop.latitud).toFixed(4)}, ${Number(stop.longitud).toFixed(4)}`
+                              : 'Sin GPS'}
+                          </span>
+                          {stop.km != null && <span>· km {stop.km}</span>}
+                        </div>
+                      </div>
+                      {stop.latitud != null && (
+                        <button
+                          type="button"
+                          className="rp-focus-btn"
+                          title="Ubicar en el mapa"
+                          aria-label={`Ubicar parada ${stop.orden} en el mapa`}
+                          onClick={() => focusStop(stop)}
+                        >
+                          <Crosshair size={14} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          {stops.length >= 2 && (
+            <button
+              type="button"
+              className="button button-primary rp-save-btn"
+              disabled={busySave || busyPlan || !activeRouteId}
+              onClick={saveStopsToRoute}
+            >
+              <Save size={16} aria-hidden="true" />
+              {busySave
+                ? 'Guardando paradas…'
+                : `Guardar ${stops.length} paradas en ${activeRoute?.nombre || 'la ruta'}`}
+            </button>
+          )}
+        </aside>
+      </div>
     </Panel>
   )
 }
