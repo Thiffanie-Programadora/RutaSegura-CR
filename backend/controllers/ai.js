@@ -1,8 +1,13 @@
 import { listAgentExecutions, listAgents, runAgent } from '../services/agents.js'
+import { getAutonomousAgentsFeed } from '../services/autonomous-agents.js'
 import { deleteRagDocument, listRagDocuments, queryRagKnowledge } from '../services/rag.js'
 
 export async function getAgents(req, res) {
   res.json(await listAgents(req.user.id))
+}
+
+export async function getAutonomousAgents(req, res) {
+  res.json(await getAutonomousAgentsFeed(req.user))
 }
 
 export async function getAgentHistory(req, res) {

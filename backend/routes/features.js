@@ -110,6 +110,7 @@ featureRouter.delete('/admin/fuentes-ia/:id', auth, admin, numericId, aiControll
 featureRouter.get('/rag/documentos', auth, aiController.getRagDocuments)
 featureRouter.post('/rag/consultar', auth, limitAgentCalls, body({ pregunta: string(3, 400) }), aiController.askRag)
 featureRouter.get('/ia', auth, aiController.getAgents)
+featureRouter.get('/ia/autonomos', auth, aiController.getAutonomousAgents)
 featureRouter.get('/ia/historial', auth, aiController.getAgentHistory)
 featureRouter.post('/ia/:codigo', auth, limitAgentCalls, validateAgent, aiController.executeAgent)
 featureRouter.get('/integraciones/tipo-cambio', auth, integrationsController.getExchangeRate)

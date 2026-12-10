@@ -20,7 +20,7 @@ import { api } from '../../services/api'
 const formatDateTime = new Intl.DateTimeFormat('es-CR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Costa_Rica' })
 
 const operationalCodes = new Set(['ruta_optima', 'aviso_familia', 'incidente_guard'])
-const autonomousCodes = new Set(['reporte_24h', 'vigilante_vencimientos'])
+const interactiveQaCodes = new Set(['consultor_admin', 'normativa_rag'])
 
 const agentMeta = {
   consultor_admin: { Icon: Lock, badge: 'Solo Administración', description: 'Consultor interno exclusivo para preguntar por choferes, padres de familia, estudiantes, recorridos, ausencias y pagos en vivo.' },
@@ -435,8 +435,55 @@ function RagDocumentPublisher({ token }) {
   )
 }
 
+function AutonomousAgentCard({ item }) {
+  const meta = agentMeta[item.codigo] ?? { Icon: Sparkles, badge: 'Agente autónomo' }
+  const Icon = meta.Icon
+  return (
+    <article className={'auto-agent-card' + (item.parpadear ? ' expiry-card-blinking' : '')}>
+      <div className="auto-agent-head">
+        <div className="auto-agent-title-wrap">
+          <span className={'auto-agent-icon' + (item.parpadear ? ' expiry-icon-alert expiry-icon-blink' : '')}>
+            <Icon size={19} aria-hidden="true" />
+          </span>
+          <div>
+            <h3>{item.nombre}</h3>
+            <span className="auto-agent-freq">{item.frecuencia}</span>
+          </div>
+        </div>
+        {item.parpadear ? (
+          <span className="expiry-blink-badge">
+            <i className="expiry-blink-dot" aria-hidden="true" /> Alerta activa
+          </span>
+        ) : (
+          <Status tone={item.tono || 'teal'}>Automático</Status>
+        )}
+      </div>
+
+      <p className="auto-agent-summary">{item.resumen}</p>
+
+      {item.metricas?.length > 0 && (
+        <div className="auto-agent-kpis">
+          {item.metricas.map(([label, val]) => (
+            <div key={label}>
+              <span>{label}</span>
+              <strong>{val}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {item.hallazgos?.length > 0 && (
+        <ul className="auto-agent-list">
+          {item.hallazgos.map((h, i) => <li key={i}>{h}</li>)}
+        </ul>
+      )}
+    </article>
+  )
+}
+
 export function AiAgents({ token, user, mode }) {
   const [agents, setAgents] = useState(null)
+  const [autonomous, setAutonomous] = useState(null)
   const [history, setHistory] = useState(null)
   const [historyRefresh, reloadHistory] = useState(0)
   const [error, setError] = useState('')
@@ -444,15 +491,26 @@ export function AiAgents({ token, user, mode }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    api('/ia', { token, signal: controller.signal })
-      .then(list => {
-        if (!controller.signal.aborted) setAgents(list)
+    Promise.all([
+      api('/ia', { token, signal: controller.signal }),
+      api('/ia/autonomos', { token, signal: controller.signal }),
+    ])
+      .then(([list, autoRes]) => {
+        if (controller.signal.aborted) return
+        setAgents(list)
+        setAutonomous(autoRes.agentes ?? [])
+        setError('')
       })
       .catch(failure => {
         if (failure.name !== 'AbortError') setError(failure.message)
       })
     return () => controller.abort()
-  }, [token])
+  }, [token, historyRefresh])
+
+  useEffect(() => {
+    const timer = setInterval(() => reloadHistory(v => v + 1), 60_000)
+    return () => clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -464,29 +522,47 @@ export function AiAgents({ token, user, mode }) {
     return () => controller.abort()
   }, [token, historyRefresh])
 
-  const filtered = (agents ?? []).filter(agent =>
+  const visibleAutonomous = (autonomous ?? []).filter(agent =>
     mode === 'operacion' ? operationalCodes.has(agent.codigo) : !operationalCodes.has(agent.codigo),
-  ).sort((a, b) => (a.codigo === 'consultor_admin' ? -1 : b.codigo === 'consultor_admin' ? 1 : 0))
-  const activeAgent = filtered.find(agent => agent.codigo === selectedCode) ?? filtered[0] ?? null
+  )
+
+  const interactiveAgents = mode === 'asistentes'
+    ? (agents ?? [])
+        .filter(agent => interactiveQaCodes.has(agent.codigo))
+        .sort((a, b) => (a.codigo === 'consultor_admin' ? -1 : b.codigo === 'consultor_admin' ? 1 : 0))
+    : []
+
+  const activeQaAgent = interactiveAgents.find(agent => agent.codigo === selectedCode) ?? interactiveAgents[0] ?? null
   const isAdmin = user?.roles?.includes('admin')
 
   return (
     <div className="ai-layout">
       {error && <Notice error>{error}</Notice>}
-      {!agents && !error && <Notice>Cargando agentes autorizados para tu rol…</Notice>}
-      {agents && filtered.length === 0 && (
+      {!autonomous && !error && <Notice>Cargando agentes autónomos en tiempo real…</Notice>}
+
+      {visibleAutonomous.length > 0 && (
+        <section className="auto-agents-section" aria-label="Agentes autónomos activos">
+          <div className="auto-agents-grid">
+            {visibleAutonomous.map(item => (
+              <AutonomousAgentCard key={item.codigo} item={item} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {autonomous && visibleAutonomous.length === 0 && interactiveAgents.length === 0 && (
         <Panel title="Sin agentes en esta vista">
           <p className="subtle">Tu rol no tiene agentes asignados en esta sección.</p>
         </Panel>
       )}
 
-      {filtered.length > 0 && (
+      {interactiveAgents.length > 0 && (
         <>
-          <div className="ai-selector-grid" role="tablist" aria-label="Agentes de IA disponibles">
-            {filtered.map(agent => {
-              const meta = agentMeta[agent.codigo] ?? { Icon: Sparkles, badge: 'Agente' }
+          <div className="ai-selector-grid" role="tablist" aria-label="Consultores de preguntas libres">
+            {interactiveAgents.map(agent => {
+              const meta = agentMeta[agent.codigo] ?? { Icon: Sparkles, badge: 'Consulta IA' }
               const Icon = meta.Icon
-              const selected = activeAgent?.codigo === agent.codigo
+              const selected = activeQaAgent?.codigo === agent.codigo
               return (
                 <button
                   key={agent.codigo}
@@ -507,28 +583,14 @@ export function AiAgents({ token, user, mode }) {
             })}
           </div>
 
-          {activeAgent && (autonomousCodes.has(activeAgent.codigo) ? (
-            <Panel title={`${activeAgent.nombre} · ${activeAgent.codigo === 'vigilante_vencimientos' ? 'Automático cada mes' : 'Automático cada 24 h'}`}>
-              <p className="subtle">
-                Este agente funciona de manera <strong>100 % automática {activeAgent.codigo === 'vigilante_vencimientos' ? 'cada mes' : 'cada 24 horas'}</strong>, sin botones ni ejecución manual.
-                Sus reportes se guardan automáticamente en MySQL 8.0 y se muestran directamente en el <strong>Panel operativo</strong>.
-              </p>
-              <div className="top-gap">
-                <Status tone="teal">
-                  {activeAgent.codigo === 'vigilante_vencimientos'
-                    ? 'Programación activa: corte automático mensual (con alerta parpadeante en Panel operativo)'
-                    : 'Programación activa: corte automático cada 24 horas'}
-                </Status>
-              </div>
-            </Panel>
-          ) : (
+          {activeQaAgent && (
             <AgentRunner
-              key={activeAgent.codigo}
-              agent={activeAgent}
+              key={activeQaAgent.codigo}
+              agent={activeQaAgent}
               token={token}
               onExecuted={() => reloadHistory(v => v + 1)}
             />
-          ))}
+          )}
         </>
       )}
 
