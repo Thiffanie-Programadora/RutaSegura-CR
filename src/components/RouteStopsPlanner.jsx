@@ -134,6 +134,8 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   const stopsRef = useRef([])
   const planCoordsRef = useRef([])
   const activeRouteRef = useRef('')
+  const onStopsSavedRef = useRef(onStopsSaved)
+  const runPlannerRef = useRef(null)
 
   const [selectedRouteId, setSelectedRouteId] = useState('')
   const [originText, setOriginText] = useState('')
@@ -154,6 +156,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
   useEffect(() => { stopsRef.current = stops }, [stops])
   useEffect(() => { planCoordsRef.current = plan?.trayecto ?? [] }, [plan])
   useEffect(() => { activeRouteRef.current = activeRouteId }, [activeRouteId])
+  useEffect(() => { onStopsSavedRef.current = onStopsSaved }, [onStopsSaved])
 
   const drawOverlay = useCallback((coords, stopItems, fit = true) => {
     const instance = mapRef.current
@@ -236,14 +239,18 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
           method: 'PUT',
           body: { paradas: cleanStops },
         })
-        onStopsSaved?.()
+        onStopsSavedRef.current?.()
       }
     } catch (failure) {
       setFeedback({ error: true, message: failure.message })
     } finally {
       setBusyPlan(false)
     }
-  }, [token, drawOverlay, onStopsSaved])
+  }, [token, drawOverlay])
+
+  useEffect(() => {
+    runPlannerRef.current = runPlanner
+  }, [runPlanner])
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -287,7 +294,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
 
       const origin = current.origin
       pointsRef.current = { origin, dest: { lat, lng } }
-      void runPlanner({
+      void runPlannerRef.current?.({
         origenLat: Number(origin.lat.toFixed(6)),
         origenLng: Number(origin.lng.toFixed(6)),
         destinoLat: Number(lat.toFixed(6)),
@@ -302,7 +309,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
       routeLineRef.current = null
       overlayRef.current = null
     }
-  }, [drawOverlay, runPlanner])
+  }, [drawOverlay])
 
   // Load saved stops for selected route
   useEffect(() => {
