@@ -51,16 +51,68 @@ async function geocodePlaceCR(query) {
   return { lat, lng, label: shortName }
 }
 
+function formatCrAddress(parts, primary) {
+  const clean = []
+  const seen = new Set([String(primary || '').toLowerCase()])
+  for (const raw of parts) {
+    const val = String(raw || '').trim()
+    if (!val) continue
+    const low = val.toLowerCase()
+    if (seen.has(low)) continue
+    seen.add(low)
+    clean.push(val)
+  }
+  if (!clean.some(p => /costa rica/i.test(p))) clean.push('Costa Rica')
+  return clean.join(', ')
+}
+
 export async function suggestPlacesCR(query) {
   const cleaned = String(query ?? '').trim()
   if (cleaned.length < 2) return []
 
-  const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(cleaned)}&lat=9.93&lon=-84.08&bbox=-85.95,8.03,-82.55,11.22&limit=7`
-  const photon = await fetchJsonWithTimeout(photonUrl, {}, 3500)
-  const seen = new Set()
-  const suggestions = []
+  const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(cleaned)}&lat=9.93&lon=-84.08&bbox=-85.95,8.03,-82.55,11.22&limit=10`
+  const photonPoiUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(cleaned)}&lat=9.93&lon=-84.08&bbox=-85.95,8.03,-82.55,11.22&osm_tag=tourism&osm_tag=amenity&osm_tag=leisure&osm_tag=shop&osm_tag=railway&limit=8`
+  const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=10&countrycodes=cr&addressdetails=1&q=${encodeURIComponent(cleaned)}`
 
-  for (const feat of Array.isArray(photon?.features) ? photon.features : []) {
+  const [nomRows, photon, photonPois] = await Promise.all([
+    fetchJsonWithTimeout(nomUrl, {}, 4000),
+    fetchJsonWithTimeout(photonUrl, {}, 3500),
+    fetchJsonWithTimeout(photonPoiUrl, {}, 3500),
+  ])
+
+  const rawList = []
+
+  // 1. Nominatim results first — rich official Costa Rica places, districts, cantons & landmarks
+  for (const row of Array.isArray(nomRows) ? nomRows : []) {
+    const lat = Number(row.lat)
+    const lng = Number(row.lon)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
+    const addr = row.address ?? {}
+    const displayParts = String(row.display_name || '').split(',').map(s => s.trim()).filter(Boolean)
+    const nombre = String(row.name || displayParts[0] || cleaned).trim()
+    const detalle = formatCrAddress([
+      addr.road,
+      addr.neighbourhood || addr.suburb || addr.town || addr.village,
+      addr.city || addr.county || addr.municipality,
+      addr.state,
+    ], nombre)
+    rawList.push({
+      id: `nom:${row.place_id ?? rawList.length}`,
+      nombre,
+      detalle,
+      etiqueta: `${nombre}, ${detalle}`,
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+      rank: Number(row.importance || 0.4) + (row.class === 'amenity' || row.class === 'tourism' || row.class === 'shop' ? 0.25 : 0),
+    })
+  }
+
+  // 2. Photon results — fast street, POI & commercial landmarks
+  const allPhoton = [
+    ...(Array.isArray(photon?.features) ? photon.features : []),
+    ...(Array.isArray(photonPois?.features) ? photonPois.features : []),
+  ]
+  for (const feat of allPhoton) {
     const props = feat.properties ?? {}
     const coords = feat.geometry?.coordinates
     if (!Array.isArray(coords) || coords.length < 2) continue
@@ -69,53 +121,56 @@ export async function suggestPlacesCR(query) {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
     if (lat < 8.0 || lat > 11.3 || lng < -86.0 || lng > -82.5) continue
 
-    const primary = String(props.name || props.street || props.city || props.county || '').trim()
-    if (!primary) continue
-    const secondaryParts = [props.street && props.street !== primary ? props.street : null, props.district, props.city, props.county, props.state]
-      .filter(Boolean)
-      .filter(part => part.toLowerCase() !== primary.toLowerCase())
-    const detalle = [...new Set(secondaryParts)].slice(0, 2).join(', ')
-    const etiqueta = detalle ? `${primary}, ${detalle}` : primary
-    const key = etiqueta.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-
-    suggestions.push({
-      id: `${props.osm_type ?? 'p'}:${props.osm_id ?? suggestions.length}:${lat.toFixed(4)}`,
-      nombre: primary,
-      detalle: detalle || 'Costa Rica',
-      etiqueta,
-      lat: Number(lat.toFixed(6)),
-      lng: Number(lng.toFixed(6)),
-    })
-    if (suggestions.length >= 6) break
-  }
-
-  if (suggestions.length > 0) return suggestions
-
-  const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=cr&addressdetails=1&q=${encodeURIComponent(cleaned)}`
-  const rows = await fetchJsonWithTimeout(nomUrl, {}, 4000)
-  for (const row of Array.isArray(rows) ? rows : []) {
-    const lat = Number(row.lat)
-    const lng = Number(row.lon)
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
-    const parts = String(row.display_name || '').split(',').map(s => s.trim()).filter(Boolean)
-    const nombre = parts[0] || cleaned
-    const detalle = parts.slice(1, 3).join(', ') || 'Costa Rica'
-    const etiqueta = `${nombre}, ${detalle}`
-    const key = etiqueta.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    suggestions.push({
-      id: `nom:${row.place_id ?? suggestions.length}`,
+    const nombre = String(props.name || props.street || props.city || props.county || '').trim()
+    if (!nombre) continue
+    const detalle = formatCrAddress([
+      props.street,
+      props.district || props.locality,
+      props.city || props.county,
+      props.state,
+    ], nombre)
+    const isPoi = ['amenity', 'tourism', 'leisure', 'shop', 'highway', 'railway'].includes(props.osm_key)
+    rawList.push({
+      id: `ph:${props.osm_type ?? 'p'}:${props.osm_id ?? rawList.length}:${lat.toFixed(4)}`,
       nombre,
       detalle,
-      etiqueta,
+      etiqueta: `${nombre}, ${detalle}`,
       lat: Number(lat.toFixed(6)),
       lng: Number(lng.toFixed(6)),
+      rank: isPoi ? 0.65 : 0.35,
     })
   }
-  return suggestions
+
+  // Sort by importance/landmark quality, deduplicate near-identical places, and cap repeated identical titles
+  rawList.sort((a, b) => b.rank - a.rank)
+  const results = []
+  const countByName = new Map()
+
+  for (const item of rawList) {
+    const nameKey = item.nombre.toLowerCase()
+    const tooCloseSameName = results.some(existing =>
+      existing.nombre.toLowerCase() === nameKey && haversineMeters(existing.lat, existing.lng, item.lat, item.lng) < 900,
+    )
+    if (tooCloseSameName) continue
+    const sameDetail = results.some(existing =>
+      existing.nombre.toLowerCase() === nameKey && existing.detalle.toLowerCase() === item.detalle.toLowerCase(),
+    )
+    if (sameDetail) continue
+    if ((countByName.get(nameKey) ?? 0) >= 2) continue
+
+    countByName.set(nameKey, (countByName.get(nameKey) ?? 0) + 1)
+    results.push({
+      id: item.id,
+      nombre: item.nombre,
+      detalle: item.detalle,
+      etiqueta: item.etiqueta,
+      lat: item.lat,
+      lng: item.lng,
+    })
+    if (results.length >= 6) break
+  }
+
+  return results
 }
 
 async function reverseGeocodeLandmark(lat, lng) {

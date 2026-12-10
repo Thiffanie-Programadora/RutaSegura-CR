@@ -22,7 +22,7 @@ function numberedIcon(order, total) {
   })
 }
 
-function PlaceInput({ token, value, placeholder, ariaLabel, disabled, onChangeText, onSelectPlace }) {
+function PlaceInput({ token, label, kind, value, placeholder, disabled, onChangeText, onSelectPlace }) {
   const [items, setItems] = useState([])
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -50,7 +50,7 @@ function PlaceInput({ token, value, placeholder, ariaLabel, disabled, onChangeTe
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false)
         })
-    }, 240)
+    }, 220)
 
     return () => {
       clearTimeout(timer)
@@ -69,40 +69,49 @@ function PlaceInput({ token, value, placeholder, ariaLabel, disabled, onChangeTe
 
   return (
     <div className="rp-auto-wrap">
-      <input
-        value={value}
-        onChange={event => {
-          const next = event.target.value
-          onChangeText(next)
-          if (next.trim().length < 2) {
-            setItems([])
-            setLoading(false)
-            setOpen(false)
-          } else {
-            setOpen(true)
-          }
-        }}
-        onFocus={() => { if (visibleItems.length > 0) setOpen(true) }}
-        onBlur={() => setTimeout(() => setOpen(false), 160)}
-        onKeyDown={event => { if (event.key === 'Escape') setOpen(false) }}
-        placeholder={placeholder}
-        maxLength={140}
-        disabled={disabled}
-        autoComplete="off"
-        aria-label={ariaLabel}
-      />
-      {loading && value.trim().length >= 2 && <Loader2 size={14} className="spin rp-auto-spin" aria-hidden="true" />}
+      <div className={'uber-field' + (open ? ' uber-field-focused' : '')}>
+        <span className={'uber-marker ' + (kind === 'origin' ? 'uber-marker-dot' : 'uber-marker-sq')} aria-hidden="true" />
+        <div className="uber-field-body">
+          <span className="uber-field-label">{label}</span>
+          <input
+            value={value}
+            onChange={event => {
+              const next = event.target.value
+              onChangeText(next)
+              if (next.trim().length < 2) {
+                setItems([])
+                setLoading(false)
+                setOpen(false)
+              } else {
+                setOpen(true)
+              }
+            }}
+            onFocus={() => setOpen(true)}
+            onBlur={() => setTimeout(() => setOpen(false), 180)}
+            onKeyDown={event => { if (event.key === 'Escape') setOpen(false) }}
+            placeholder={placeholder}
+            maxLength={140}
+            disabled={disabled}
+            autoComplete="off"
+            aria-label={label}
+          />
+        </div>
+        {loading && value.trim().length >= 2 && <Loader2 size={15} className="spin uber-field-spin" aria-hidden="true" />}
+      </div>
+
       {open && visibleItems.length > 0 && (
-        <ul className="rp-suggest-list" role="listbox" aria-label={`Sugerencias para ${ariaLabel}`}>
+        <ul className="uber-suggest-list" role="listbox" aria-label={`Sugerencias para ${label}`}>
           {visibleItems.map(place => (
             <li key={place.id}>
               <button
                 type="button"
-                className="rp-suggest-item"
+                className="uber-suggest-item"
                 onMouseDown={event => { event.preventDefault(); pick(place) }}
               >
-                <MapPin size={14} aria-hidden="true" />
-                <span>
+                <span className="uber-pin-circle" aria-hidden="true">
+                  <MapPin size={16} />
+                </span>
+                <span className="uber-suggest-text">
                   <strong>{place.nombre}</strong>
                   <small>{place.detalle}</small>
                 </span>
@@ -509,36 +518,32 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         </div>
 
         <aside className="rp-sidebar">
-          <form className="rp-ab-card" onSubmit={handleTextPlan}>
-            <div className="rp-ab-inputs">
-              <div className="rp-ab-rail" aria-hidden="true">
-                <span className="rp-dot-start" />
-                <span className="rp-rail-line" />
-                <span className="rp-dot-end" />
-              </div>
-              <div className="rp-ab-fields">
-                <PlaceInput
-                  token={token}
-                  value={originText}
-                  placeholder="Desde (ej. Cartago, San Miguel...)"
-                  ariaLabel="Punto de inicio"
-                  disabled={busyPlan}
-                  onChangeText={val => { setOriginText(val); setOriginCoord(null) }}
-                  onSelectPlace={selectOriginPlace}
-                />
-                <PlaceInput
-                  token={token}
-                  value={destText}
-                  placeholder="Hasta (ej. San José, Desamparados...)"
-                  ariaLabel="Punto de destino"
-                  disabled={busyPlan}
-                  onChangeText={val => { setDestText(val); setDestCoord(null) }}
-                  onSelectPlace={selectDestPlace}
-                />
-              </div>
+          <form className="rp-ab-card uber-ab-card" onSubmit={handleTextPlan}>
+            <div className="uber-ab-stack">
+              <div className="uber-connector-line" aria-hidden="true" />
+              <PlaceInput
+                token={token}
+                label="Lugar de inicio"
+                kind="origin"
+                value={originText}
+                placeholder="Ej. Cartago, San Miguel, Desamparados..."
+                disabled={busyPlan}
+                onChangeText={val => { setOriginText(val); setOriginCoord(null) }}
+                onSelectPlace={selectOriginPlace}
+              />
+              <PlaceInput
+                token={token}
+                label="Destino de la ruta"
+                kind="dest"
+                value={destText}
+                placeholder="Ej. San José Centro, Curridabat..."
+                disabled={busyPlan}
+                onChangeText={val => { setDestText(val); setDestCoord(null) }}
+                onSelectPlace={selectDestPlace}
+              />
               <button
                 type="button"
-                className="rp-swap-btn"
+                className="uber-swap-btn"
                 title="Invertir inicio y destino"
                 aria-label="Invertir inicio y destino"
                 onClick={swapPlaces}
