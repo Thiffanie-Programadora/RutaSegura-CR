@@ -76,7 +76,10 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         icon: numberedIcon(stop.orden, total),
         draggable: total >= 2,
       }).addTo(overlay)
-      pin.bindTooltip(`#${stop.orden} · ${stop.nombre}`, { direction: 'top', offset: [0, -12] })
+      pin.bindTooltip(
+        `#${stop.orden} · ${stop.nombre}${stop.categoria ? ` (${stop.categoria})` : ''}`,
+        { direction: 'top', offset: [0, -12] },
+      )
       pin.on('dragend', evt => {
         const pos = evt.target.getLatLng()
         const nextLat = Number(pos.lat.toFixed(6))
@@ -286,7 +289,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
       <div className="rp-header">
         <div className="rp-header-title">
           <h2>Mapa de ruta y paradas</h2>
-          <span>Marca inicio y destino en el mapa o escríbelos para generar paradas automáticas con GPS</span>
+          <span>Detecta automáticamente paradas de bus, escuelas, iglesias, parques y zonas seguras reconocidas a lo largo de la ruta</span>
         </div>
 
         <div className="rp-header-controls">
@@ -325,10 +328,10 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         <div className="rp-map-stage">
           <div className="rp-map-hud">
             {busyPlan ? (
-              <span className="rp-hud-pill"><Loader2 size={14} className="spin" aria-hidden="true" /> Calculando ruta por carretera…</span>
+              <span className="rp-hud-pill"><Loader2 size={14} className="spin" aria-hidden="true" /> Buscando paradas y zonas reconocidas…</span>
             ) : plan ? (
               <span className="rp-hud-pill rp-hud-ready">
-                <strong>{plan.distancia_km} km</strong> · ~{plan.duracion_min} min · {stops.length} paradas (puedes arrastrar los pines)
+                <strong>{plan.distancia_km} km</strong> · ~{plan.duracion_min} min · {stops.length} paradas en zonas seguras
               </span>
             ) : (
               <span className="rp-hud-pill">
@@ -429,6 +432,7 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
                           onChange={event => renameStop(stop.orden, event.target.value)}
                         />
                         <div className="rp-stop-meta">
+                          {stop.categoria && <span className="rp-stop-cat">{stop.categoria}</span>}
                           <span>
                             {stop.latitud != null && stop.longitud != null
                               ? `${Number(stop.latitud).toFixed(4)}, ${Number(stop.longitud).toFixed(4)}`

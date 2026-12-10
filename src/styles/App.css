@@ -2795,7 +2795,8 @@ tbody tr:nth-child(even) {
 }
 .rp-stop-content input:hover { border-color: #d3e1ee; }
 .rp-stop-content input:focus { outline: none; background: #fff; border-color: var(--teal); }
-.rp-stop-meta { display: flex; gap: .35rem; font-size: .71rem; color: var(--muted); padding-left: .2rem; font-family: ui-monospace, SFMono-Regular, monospace; }
+.rp-stop-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .71rem; color: var(--muted); padding-left: .2rem; font-family: ui-monospace, SFMono-Regular, monospace; }
+.rp-stop-cat { font-family: var(--font-sans, inherit); font-size: .68rem; font-weight: 700; color: #0f6d6b; background: #e6f5f4; padding: .1rem .42rem; border-radius: 999px; }
 .rp-focus-btn {
   width: 28px;
   height: 28px;

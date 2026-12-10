@@ -3,6 +3,11 @@ import { authTransaction, select, write } from '../models/auth.js'
 import { audit } from './accounts.js'
 
 const USER_AGENT = 'RutaSeguraCR/1.0 (transporte-estudiantil-cr)'
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+]
 
 function haversineMeters(lat1, lng1, lat2, lng2) {
   const rad = Math.PI / 180
@@ -13,13 +18,14 @@ function haversineMeters(lat1, lng1, lat2, lng2) {
   return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
-async function fetchJsonWithTimeout(url, timeoutMs = 6000) {
+async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 6000) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const response = await fetch(url, {
+      ...options,
       signal: controller.signal,
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', ...(options.headers ?? {}) },
     })
     if (!response.ok) return null
     return await response.json()
@@ -35,7 +41,7 @@ async function geocodePlaceCR(query) {
   if (cleaned.length < 2) return null
   const q = /costa rica/i.test(cleaned) ? cleaned : `${cleaned}, Costa Rica`
   const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=cr&addressdetails=1&q=${encodeURIComponent(q)}`
-  const rows = await fetchJsonWithTimeout(url, 5500)
+  const rows = await fetchJsonWithTimeout(url, {}, 5500)
   const hit = Array.isArray(rows) ? rows[0] : null
   if (!hit) return null
   const lat = Number(hit.lat)
@@ -45,59 +51,269 @@ async function geocodePlaceCR(query) {
   return { lat, lng, label: shortName }
 }
 
-async function reverseGeocodeLabel(lat, lng) {
-  const url = `https://nominatim.openstreetmap.org/reverse?format=json&zoom=16&addressdetails=1&lat=${lat}&lon=${lng}`
-  const data = await fetchJsonWithTimeout(url, 4000)
+async function reverseGeocodeLandmark(lat, lng) {
+  const url = `https://nominatim.openstreetmap.org/reverse?format=json&zoom=17&addressdetails=1&lat=${lat}&lon=${lng}`
+  const data = await fetchJsonWithTimeout(url, {}, 3800)
   if (!data) return null
   const addr = data.address ?? {}
-  const parts = [
-    addr.road || addr.pedestrian || addr.residential || addr.amenity || addr.neighbourhood || addr.suburb,
-    addr.suburb || addr.town || addr.village || addr.city_district || addr.city,
-  ].filter(Boolean)
+  const poi = addr.amenity || addr.school || addr.shop || addr.leisure || addr.building || addr.public_building
+  const road = addr.road || addr.pedestrian || addr.residential
+  const area = addr.neighbourhood || addr.suburb || addr.town || addr.village || addr.city_district || addr.city
+  if (poi) {
+    return {
+      nombre: area ? `${poi}, ${area}` : poi,
+      categoria: 'Zona reconocida',
+    }
+  }
+  const parts = [road, area].filter(Boolean)
   const unique = [...new Set(parts)]
-  if (unique.length) return unique.slice(0, 2).join(', ')
-  if (data.display_name) return data.display_name.split(',').slice(0, 2).map(s => s.trim()).join(', ')
+  if (unique.length) {
+    return {
+      nombre: unique.slice(0, 2).join(', '),
+      categoria: 'Cruce / vía local',
+    }
+  }
+  if (data.display_name) {
+    return {
+      nombre: data.display_name.split(',').slice(0, 2).map(s => s.trim()).join(', '),
+      categoria: 'Zona local',
+    }
+  }
   return null
 }
 
-function nearestStepName(lat, lng, steps) {
-  if (!steps?.length) return null
-  let bestName = null
-  let bestDist = Infinity
-  for (const step of steps) {
-    const name = String(step.name || step.ref || '').trim()
-    if (!name) continue
-    const loc = step.maneuver?.location
-    if (!Array.isArray(loc) || loc.length < 2) continue
-    const dist = haversineMeters(lat, lng, Number(loc[1]), Number(loc[0]))
-    if (dist < bestDist) {
-      bestDist = dist
-      bestName = name
+function classifyOsmElement(tags = {}) {
+  const name = String(tags.name || tags.official_name || tags.short_name || '').trim()
+  if (tags.highway === 'bus_stop' || tags.public_transport === 'platform' || tags.public_transport === 'stop_position') {
+    return {
+      priority: name ? 100 : 88,
+      categoria: 'Parada oficial de bus',
+      nombre: name ? `Parada ${name}` : 'Parada oficial de bus',
     }
   }
-  return bestDist <= 1200 ? bestName : null
+  if (!name || /\b(licorera|cantina|bar|casino|motel|club nocturno)\b/i.test(name)) return null
+
+  if (['school', 'college', 'kindergarten', 'university'].includes(tags.amenity)) {
+    return { priority: 94, categoria: 'Centro educativo', nombre: `Frente a ${name}` }
+  }
+  if (tags.amenity === 'place_of_worship') {
+    return { priority: 92, categoria: 'Iglesia / referencia', nombre: `Frente a ${name}` }
+  }
+  if (['park', 'plaza', 'pitch'].includes(tags.leisure) || tags.place === 'square') {
+    return { priority: 90, categoria: 'Parque / plaza', nombre: name }
+  }
+  if (['clinic', 'hospital', 'pharmacy', 'community_centre', 'townhall', 'police', 'bank', 'post_office'].includes(tags.amenity)) {
+    return { priority: 88, categoria: 'Servicio público', nombre: `Frente a ${name}` }
+  }
+  if (['supermarket', 'mall', 'department_store', 'convenience', 'bakery', 'hardware', 'chemist', 'books', 'clothes'].includes(tags.shop)) {
+    return { priority: 88, categoria: 'Zona comercial', nombre: `Frente a ${name}` }
+  }
+  if (['restaurant', 'fast_food', 'cafe'].includes(tags.amenity)) {
+    return { priority: 82, categoria: 'Punto de referencia', nombre: `Frente a ${name}` }
+  }
+  if (['stadium', 'sports_centre', 'playground'].includes(tags.leisure)) {
+    return { priority: 88, categoria: 'Zona deportiva / parque', nombre: name }
+  }
+  if (tags.amenity === 'fuel') {
+    return { priority: 84, categoria: 'Estación de servicio', nombre: `Frente a ${name}` }
+  }
+  if (tags.amenity === 'marketplace' || tags.amenity === 'bus_station') {
+    return { priority: 96, categoria: 'Zona de abordaje', nombre: name }
+  }
+  if (['commercial', 'retail', 'school', 'church', 'civic', 'public', 'hospital'].includes(tags.building)) {
+    return { priority: 84, categoria: 'Zona reconocida', nombre: `Frente a ${name}` }
+  }
+  return null
 }
 
-function interpolateAlongPolyline(coords, fraction) {
-  if (!coords.length) return null
-  if (coords.length === 1 || fraction <= 0) return { lat: coords[0][0], lng: coords[0][1], km: 0 }
-  if (fraction >= 1) {
-    let total = 0
-    for (let i = 1; i < coords.length; i += 1) {
-      total += haversineMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1])
-    }
-    const last = coords[coords.length - 1]
-    return { lat: last[0], lng: last[1], km: total / 1000 }
-  }
-
+function buildPolylineMetrics(coords) {
   const cum = [0]
   for (let i = 1; i < coords.length; i += 1) {
-    const seg = haversineMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1])
-    cum.push(cum[i - 1] + seg)
+    cum.push(cum[i - 1] + haversineMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]))
   }
-  const total = cum[cum.length - 1]
-  if (total <= 0) return { lat: coords[0][0], lng: coords[0][1], km: 0 }
+  return { cum, total: cum[cum.length - 1] || 0 }
+}
 
+function projectToPolyline(lat, lng, coords, cum) {
+  let bestDist = Infinity
+  let bestAlong = 0
+  let bestIdx = 0
+  const stride = coords.length > 260 ? Math.ceil(coords.length / 260) : 1
+  for (let i = 0; i < coords.length; i += stride) {
+    const d = haversineMeters(lat, lng, coords[i][0], coords[i][1])
+    if (d < bestDist) {
+      bestDist = d
+      bestAlong = cum[i]
+      bestIdx = i
+    }
+  }
+  // Refine locally around bestIdx
+  const start = Math.max(0, bestIdx - stride)
+  const end = Math.min(coords.length - 1, bestIdx + stride)
+  for (let i = start; i <= end; i += 1) {
+    const d = haversineMeters(lat, lng, coords[i][0], coords[i][1])
+    if (d < bestDist) {
+      bestDist = d
+      bestAlong = cum[i]
+      bestIdx = i
+    }
+  }
+  return {
+    distanceToRoute: bestDist,
+    alongMeters: bestAlong,
+    snappedLat: coords[bestIdx][0],
+    snappedLng: coords[bestIdx][1],
+  }
+}
+
+async function fetchPhotonRecognizedNear(lat, lng, coords, cum) {
+  const url = `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=20&radius=0.5`
+  const data = await fetchJsonWithTimeout(url, {}, 3500)
+  const features = Array.isArray(data?.features) ? data.features : []
+  const candidates = []
+  for (const feat of features) {
+    const props = feat.properties ?? {}
+    const geom = feat.geometry?.coordinates
+    if (!Array.isArray(geom) || geom.length < 2) continue
+    const tags = {}
+    if (props.osm_key && props.osm_value) tags[props.osm_key] = props.osm_value
+    if (props.name) tags.name = props.name
+    const info = classifyOsmElement(tags)
+    if (!info) continue
+    const pLat = Number(geom[1])
+    const pLng = Number(geom[0])
+    const proj = projectToPolyline(pLat, pLng, coords, cum)
+    if (proj.distanceToRoute > 260) continue
+    candidates.push({
+      id: `photon:${props.osm_type ?? 'N'}:${props.osm_id ?? `${pLat},${pLng}`}`,
+      nombre: info.nombre,
+      categoria: info.categoria,
+      priority: info.priority,
+      latitud: Number(proj.snappedLat.toFixed(6)),
+      longitud: Number(proj.snappedLng.toFixed(6)),
+      alongMeters: proj.alongMeters,
+      distanceToRoute: proj.distanceToRoute,
+    })
+  }
+  return candidates
+}
+
+async function fetchRecognizedStoppingCandidates(coords, cum) {
+  if (coords.length < 2) return []
+  let minLat = Infinity
+  let maxLat = -Infinity
+  let minLng = Infinity
+  let maxLng = -Infinity
+  for (const [lat, lng] of coords) {
+    if (lat < minLat) minLat = lat
+    if (lat > maxLat) maxLat = lat
+    if (lng < minLng) minLng = lng
+    if (lng > maxLng) maxLng = lng
+  }
+
+  // Expand bbox ~260 m around route, cap to avoid huge Overpass scans on cross-country lines
+  const pad = 0.0026
+  const s = (minLat - pad).toFixed(5)
+  const w = (minLng - pad).toFixed(5)
+  const n = (maxLat + pad).toFixed(5)
+  const e = (maxLng + pad).toFixed(5)
+  if ((maxLat - minLat) > 0.6 || (maxLng - minLng) > 0.6) return []
+
+  const bbox = `${s},${w},${n},${e}`
+  const query = `[out:json][timeout:8];
+(
+  node["highway"="bus_stop"](${bbox});
+  node["public_transport"="platform"](${bbox});
+  node["amenity"~"school|college|kindergarten|place_of_worship|clinic|hospital|pharmacy|community_centre|townhall|bank|fuel|bus_station|marketplace"]["name"](${bbox});
+  way["amenity"~"school|college|place_of_worship|hospital|marketplace"]["name"](${bbox});
+  node["shop"~"supermarket|mall|convenience|bakery"]["name"](${bbox});
+  way["leisure"~"park|plaza"]["name"](${bbox});
+  node["leisure"~"park|plaza"]["name"](${bbox});
+);
+out center 250;`
+
+  let payload
+  try {
+    payload = await Promise.any(OVERPASS_ENDPOINTS.map(async endpoint => {
+      const res = await fetchJsonWithTimeout(
+        endpoint,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `data=${encodeURIComponent(query)}`,
+        },
+        4500,
+      )
+      if (!Array.isArray(res?.elements)) throw new Error('empty')
+      return res
+    }))
+  } catch {
+    payload = null
+  }
+
+  if (!Array.isArray(payload?.elements)) return []
+
+  const candidates = []
+  for (const el of payload.elements) {
+    const lat = Number(el.lat ?? el.center?.lat)
+    const lng = Number(el.lon ?? el.center?.lon)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
+    const info = classifyOsmElement(el.tags)
+    if (!info) continue
+    const proj = projectToPolyline(lat, lng, coords, cum)
+    // Only keep stops/landmarks actually reachable along the route (<= 220 m off-route)
+    if (proj.distanceToRoute > 220) continue
+    candidates.push({
+      id: `${el.type}:${el.id}`,
+      nombre: info.nombre,
+      categoria: info.categoria,
+      priority: info.priority,
+      latitud: Number(proj.snappedLat.toFixed(6)),
+      longitud: Number(proj.snappedLng.toFixed(6)),
+      alongMeters: proj.alongMeters,
+      distanceToRoute: proj.distanceToRoute,
+    })
+  }
+  return candidates
+}
+
+function safeRoadStepCandidates(steps, coords, cum) {
+  const out = []
+  for (const step of steps ?? []) {
+    const name = String(step.name || '').trim()
+    if (!name) continue
+    // Avoid unsafe expressways/highways for random student stops
+    if (/autopista|circunvalaci[oó]n|general ca[nñ]as|pr[oó]spero fern[aá]ndez|florencio del castillo|ruta 27|ruta 39/i.test(name)) {
+      continue
+    }
+    const loc = step.maneuver?.location
+    if (!Array.isArray(loc) || loc.length < 2) continue
+    const lat = Number(loc[1])
+    const lng = Number(loc[0])
+    const proj = projectToPolyline(lat, lng, coords, cum)
+    out.push({
+      id: `step:${name}:${Math.round(proj.alongMeters)}`,
+      nombre: `Cruce ${name}`,
+      categoria: 'Cruce seguro',
+      priority: 45,
+      latitud: Number(proj.snappedLat.toFixed(6)),
+      longitud: Number(proj.snappedLng.toFixed(6)),
+      alongMeters: proj.alongMeters,
+      distanceToRoute: proj.distanceToRoute,
+    })
+  }
+  return out
+}
+
+function interpolateAlongPolyline(coords, cum, total, fraction) {
+  if (!coords.length) return null
+  if (coords.length === 1 || fraction <= 0 || total <= 0) {
+    return { lat: coords[0][0], lng: coords[0][1], meters: 0 }
+  }
+  if (fraction >= 1) {
+    const last = coords[coords.length - 1]
+    return { lat: last[0], lng: last[1], meters: total }
+  }
   const target = total * fraction
   let idx = 1
   while (idx < cum.length - 1 && cum[idx] < target) idx += 1
@@ -109,7 +325,7 @@ function interpolateAlongPolyline(coords, fraction) {
   return {
     lat: lat1 + (lat2 - lat1) * ratio,
     lng: lng1 + (lng2 - lng1) * ratio,
-    km: target / 1000,
+    meters: target,
   }
 }
 
@@ -138,7 +354,7 @@ export async function planRouteWithStops(input) {
   }
 
   const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${origin.lng},${origin.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson&steps=true`
-  const osrm = await fetchJsonWithTimeout(osrmUrl, 6500)
+  const osrm = await fetchJsonWithTimeout(osrmUrl, {}, 6500)
   const route = osrm?.code === 'Ok' ? osrm.routes?.[0] : null
 
   let polyline = []
@@ -166,61 +382,116 @@ export async function planRouteWithStops(input) {
     durationSeconds = Math.round((distanceMeters / 1000) / 30 * 3600)
   }
 
-  const rawPoints = []
+  const { cum, total } = buildPolylineMetrics(polyline)
+  const slotSamples = Array.from({ length: stopCount }, (_, i) => {
+    const f = stopCount === 1 ? 0 : i / (stopCount - 1)
+    return interpolateAlongPolyline(polyline, cum, total, f)
+  })
+  const [osmCandidates, ...photonBuckets] = await Promise.all([
+    fetchRecognizedStoppingCandidates(polyline, cum),
+    ...slotSamples.map(pt => fetchPhotonRecognizedNear(pt.lat, pt.lng, polyline, cum)),
+  ])
+  const photonCandidates = photonBuckets.flat()
+  const stepCandidates = safeRoadStepCandidates(steps, polyline, cum)
+  const allCandidates = [...osmCandidates, ...photonCandidates, ...stepCandidates]
+
+  const minSpacing = Math.max(140, total / Math.max(stopCount * 2.1, 3))
+  const slotWindow = Math.max(320, total / Math.max(stopCount - 1, 1) * 0.58)
+  const chosenPositions = []
+  const usedNames = new Set()
+  const chosenStops = []
+
   for (let i = 0; i < stopCount; i += 1) {
     const fraction = stopCount === 1 ? 0 : i / (stopCount - 1)
-    const pt = interpolateAlongPolyline(polyline, fraction)
-    rawPoints.push({
-      orden: i + 1,
-      latitud: Number(pt.lat.toFixed(6)),
-      longitud: Number(pt.lng.toFixed(6)),
-      km: Number(pt.km.toFixed(2)),
-    })
-  }
+    const targetMeters = total * fraction
+    const isStart = i === 0
+    const isEnd = i === stopCount - 1
+    const windowMeters = (isStart || isEnd) ? Math.min(350, slotWindow * 0.6) : slotWindow
 
-  const usedNames = new Set()
-  const paradas = []
-  for (let i = 0; i < rawPoints.length; i += 1) {
-    const p = rawPoints[i]
-    let baseName
-    if (i === 0 && origin.label) {
-      baseName = origin.label
-    } else if (i === rawPoints.length - 1 && dest.label) {
-      baseName = dest.label
-    } else {
-      baseName = nearestStepName(p.latitud, p.longitud, steps)
-      if (!baseName) {
-        baseName = await reverseGeocodeLabel(p.latitud, p.longitud)
+    // Score recognized OSM bus stops & landmarks near this route slot
+    let best = null
+    let bestScore = -Infinity
+
+    for (const cand of allCandidates) {
+      const deltaAlong = Math.abs(cand.alongMeters - targetMeters)
+      if (deltaAlong > windowMeters) continue
+      if (chosenPositions.some(pos => Math.abs(pos - cand.alongMeters) < minSpacing)) continue
+      const normName = cand.nombre.toLowerCase()
+      if (usedNames.has(normName) && cand.priority < 95) continue
+
+      const alongPenalty = (deltaAlong / Math.max(1, windowMeters)) * 28
+      const offRoutePenalty = (cand.distanceToRoute / 220) * 18
+      const score = cand.priority - alongPenalty - offRoutePenalty
+      if (score > bestScore) {
+        bestScore = score
+        best = cand
       }
     }
 
-    let nombre
-    if (i === 0) {
-      nombre = baseName ? `Inicio · ${baseName}` : 'Parada 1 · Punto de inicio'
-    } else if (i === rawPoints.length - 1) {
-      nombre = baseName ? `Destino · ${baseName}` : `Parada ${p.orden} · Punto final`
-    } else if (baseName && !usedNames.has(baseName.toLowerCase())) {
-      nombre = `Parada ${p.orden} · ${baseName}`
-    } else if (baseName) {
-      nombre = `Parada ${p.orden} · ${baseName} (km ${p.km})`
-    } else {
-      nombre = `Parada ${p.orden} · Sector km ${p.km}`
+    if (best) {
+      chosenPositions.push(best.alongMeters)
+      usedNames.add(best.nombre.toLowerCase())
+      let label = best.nombre
+      if (isStart && origin.label && best.categoria !== 'Parada oficial de bus') {
+        label = `Inicio · ${origin.label}`
+      } else if (isEnd && dest.label && best.categoria !== 'Parada oficial de bus') {
+        label = `Destino · ${dest.label}`
+      }
+      chosenStops.push({
+        orden: i + 1,
+        nombre: label.slice(0, 120),
+        categoria: best.categoria,
+        latitud: best.latitud,
+        longitud: best.longitud,
+        km: Number((best.alongMeters / 1000).toFixed(2)),
+      })
+      continue
     }
 
-    if (baseName) usedNames.add(baseName.toLowerCase())
-    paradas.push({
-      orden: p.orden,
-      nombre: nombre.slice(0, 120),
-      latitud: p.latitud,
-      longitud: p.longitud,
-      km: p.km,
+    // Fallback: interpolate on safe road and reverse-geocode nearest recognized place/street
+    const pt = interpolateAlongPolyline(polyline, cum, total, fraction)
+    const lat = Number(pt.lat.toFixed(6))
+    const lng = Number(pt.lng.toFixed(6))
+    chosenPositions.push(pt.meters)
+
+    let label
+    let categoria = 'Zona local'
+    if (isStart && origin.label) {
+      label = `Inicio · ${origin.label}`
+      categoria = 'Punto de inicio'
+    } else if (isEnd && dest.label) {
+      label = `Destino · ${dest.label}`
+      categoria = 'Punto final'
+    } else {
+      const rev = await reverseGeocodeLandmark(lat, lng)
+      if (rev?.nombre) {
+        label = isStart ? `Inicio · ${rev.nombre}` : isEnd ? `Destino · ${rev.nombre}` : rev.nombre
+        categoria = rev.categoria
+      } else {
+        label = isStart ? 'Punto de inicio' : isEnd ? 'Punto final' : `Parada ${i + 1} · Sector km ${(pt.meters / 1000).toFixed(1)}`
+      }
+    }
+
+    chosenStops.push({
+      orden: i + 1,
+      nombre: label.slice(0, 120),
+      categoria,
+      latitud: lat,
+      longitud: lng,
+      km: Number((pt.meters / 1000).toFixed(2)),
     })
   }
+
+  // Ensure stops are ordered monotonically along the route
+  chosenStops.sort((a, b) => a.km - b.km)
+  const paradas = chosenStops.map((stop, idx) => ({ ...stop, orden: idx + 1 }))
+  const recognizedCount = paradas.filter(p => p.categoria && !p.categoria.includes('local')).length
 
   return {
     fuente: source,
     distancia_km: Number((distanceMeters / 1000).toFixed(2)),
     duracion_min: Math.max(1, Math.round(durationSeconds / 60)),
+    zonas_reconocidas: recognizedCount,
     trayecto: polyline,
     paradas,
   }
