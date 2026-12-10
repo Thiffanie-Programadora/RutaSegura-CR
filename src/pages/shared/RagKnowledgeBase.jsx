@@ -165,12 +165,12 @@ export function RagKnowledgeBase({ token, user }) {
             <p className="rag-answer-text">{autoRag.resumen}</p>
 
             {autoRag.metricas?.length > 0 && (
-              <div className="auto-agent-kpis">
+              <div className="auto-agent-pills">
                 {autoRag.metricas.map(([label, val]) => (
-                  <div key={label}>
-                    <span>{label}</span>
+                  <span key={label} className="auto-stat-pill">
+                    <small>{label}</small>
                     <strong>{val}</strong>
-                  </div>
+                  </span>
                 ))}
               </div>
             )}

@@ -62,16 +62,16 @@ async function buildRutaOptima(user, isAdmin) {
   let resumen
   let tono = 'teal'
   if (routes.length === 0) {
-    resumen = 'No hay rutas registradas todavía. En cuanto se cree una ruta, el agente analizará cupos y paradas automáticamente.'
+    resumen = 'Sin rutas activas aún; monitoreando automáticamente.'
     tono = 'navy'
   } else if (nearFull.length > 0) {
-    resumen = `Atención de cupo: ${nearFull.map(r => `${r.nombre} (${r.asignados}/${r.capacidad_max})`).join(', ')} supera el 85% de capacidad. Quedan ${freeSeats} plazas libres en toda la flota.`
+    resumen = `Cupo alto en ${nearFull.map(r => r.nombre).join(', ')}. ${freeSeats} plazas libres.`
     tono = 'gold'
   } else if (withoutStops.length > 0) {
-    resumen = `Operación con ${totalAsig} de ${totalCap} plazas ocupadas (${occPct}%). Se detectó ${withoutStops.length} ruta(s) sin paradas definidas (${withoutStops.map(r => r.nombre).join(', ')}).`
+    resumen = `${occPct}% de ocupación; ${withoutStops.length} ruta(s) sin paradas.`
     tono = 'gold'
   } else {
-    resumen = `Flota balanceada al ${occPct}% de ocupación (${totalAsig} estudiantes en ${routes.length} ruta(s) y ${freeSeats} cupos disponibles). Todas las rutas tienen paradas configuradas.`
+    resumen = `Flota balanceada al ${occPct}% (${freeSeats} cupos libres).`
   }
 
   return {
@@ -107,8 +107,8 @@ async function buildAvisoFamilia(user, isAdmin) {
   const sent24h = Number(sentNotes[0]?.total || 0)
   const absencesToday = Number(todayAbsences[0]?.total || 0)
   const resumen = openTrips.length > 0
-    ? `${openTrips.length} recorrido(s) en curso monitoreado(s). Los avisos de cercanía (250 m) y abordaje se envían automáticamente a las familias (${sent24h} notificación(es) en las últimas 24 h).`
-    : `Sin recorridos activos en este momento. Se registran ${sent24h} notificación(es) automática(s) enviadas en las últimas 24 h y ${absencesToday} ausencia(s) para hoy.`
+    ? `${openTrips.length} recorrido(s) en curso con avisos automáticos activos (${sent24h} enviados hoy).`
+    : `Sin recorridos activos; ${sent24h} aviso(s) enviado(s) en 24 h y ${absencesToday} ausencia(s) hoy.`
 
   return {
     codigo: 'aviso_familia',
@@ -158,8 +158,8 @@ async function buildIncidenteGuard(user, isAdmin) {
     frecuencia: 'En vivo · Automático',
     tono: hasAlert ? 'gold' : 'teal',
     resumen: hasAlert
-      ? `Vigilancia activa: se detectaron ${hallazgos.length} señal(es) operativa(s) en seguimiento automático conforme al protocolo vial humano.`
-      : 'Vigilancia vial normal: sin incidentes de abordaje, sin fallos de PIN de custodia y operación dentro de parámetros.',
+      ? `${hallazgos.length} señal(es) vial(es) en seguimiento automático.`
+      : 'Sin incidentes ni anomalías activas en ruta.',
     metricas: [
       ['No abordó hoy', noBoardCount],
       ['PIN fallidos', failedPinCount],
@@ -192,8 +192,8 @@ async function buildCobroAmable(user, isAdmin) {
     frecuencia: 'Mensual · Automático',
     tono: overdue.total > 0 ? 'red' : pending.total > 0 ? 'gold' : 'teal',
     resumen: unpaidCount > 0
-      ? `Seguimiento automático de cobro: ${unpaidCount} mensualidad(es) pendiente(s) o vencida(s) por ${formatCRC(unpaidCrc)}. Los recordatorios cordiales se gestionan automáticamente cada mes.`
-      : `Cobro al día: ${paid.total} mensualidad(es) pagada(s) por ${formatCRC(paid.crc)} y sin saldos pendientes.`,
+      ? `${unpaidCount} mensualidad(es) en seguimiento por ${formatCRC(unpaidCrc)}.`
+      : `Cobro al día (${paid.total} pagadas · ${formatCRC(paid.crc)}).`,
     metricas: [
       ['Pagadas', formatCRC(paid.crc)],
       ['Pendientes', formatCRC(pending.crc)],
@@ -219,7 +219,7 @@ async function buildAnalistaFlota() {
     codigo: 'analista_flota',
     frecuencia: 'En vivo · Automático',
     tono: 'teal',
-    resumen: `Panorama automático de flota: ${stats.ocupacionRutas.length} ruta(s) activas al ${occPct}% de ocupación, ${stats.totales.recorridosActivos} recorrido(s) en curso y ${bioPct}% de cobertura biométrica facial.`,
+    resumen: `${stats.ocupacionRutas.length} ruta(s) al ${occPct}% de ocupación y ${bioPct}% con biometría activa.`,
     metricas: [
       ['Ocupación flota', `${occPct}%`],
       ['Recorridos hoy/total', `${stats.totales.recorridosActivos}/${stats.totales.recorridosTotal}`],
@@ -248,8 +248,8 @@ async function buildAsistentePadre(user) {
   const absCount = Number(absences[0]?.total || 0)
 
   const resumen = activeTrips.length > 0
-    ? `Tienes ${students.length} estudiante(s) vinculado(s) y ${activeTrips.length} recorrido(s) activo(s) ahora mismo (${activeTrips.map(t => `${t.ruta} · ${t.placa}`).join(', ')}). ${unpaidCount > 0 ? `Mantienes ${unpaidCount} mensualidad(es) pendiente(s) por ${formatCRC(unpaidCrc)}.` : 'Tus mensualidades están al día.'}`
-    : `Tienes ${students.length} estudiante(s) vinculado(s) sin recorridos en curso ahora. ${unpaidCount > 0 ? `Tienes ${unpaidCount} mensualidad(es) pendiente(s) por ${formatCRC(unpaidCrc)}.` : 'Tus pagos están al día.'}`
+    ? `${activeTrips.length} recorrido(s) activo(s) ahora · ${unpaidCount > 0 ? `${unpaidCount} pago pendiente` : 'pagos al día'}.`
+    : `${students.length} estudiante(s) vinculado(s) · ${unpaidCount > 0 ? `${unpaidCount} pago pendiente` : 'pagos al día'}.`
 
   return {
     codigo: 'asistente_padre',
@@ -282,8 +282,8 @@ async function buildAuditorPrivacidad() {
     frecuencia: 'En vivo · Automático',
     tono: openReqs > 0 ? 'gold' : 'teal',
     resumen: openReqs > 0
-      ? `Cumplimiento Ley N.º 8968: ${counts.consentimientos} consentimiento(s) activos y ${counts.biometrias_consentidas} biometría(s) con consentimiento verificado (0 fotografías). Hay ${openReqs} solicitud(es) ARCO abierta(s) en seguimiento.`
-      : `Cumplimiento Ley N.º 8968 al día: ${counts.consentimientos} consentimiento(s) registrados, ${counts.politicas_publicadas} política(s) publicada(s), ${counts.biometrias_consentidas} biometría(s) vectoriales (sin fotos) y 0 solicitudes pendientes.`,
+      ? `Ley N.º 8968 activa · ${openReqs} solicitud(es) ARCO en seguimiento.`
+      : `Ley N.º 8968 al día · ${counts.biometrias_consentidas} biometría(s) sin fotos y 0 solicitudes pendientes.`,
     metricas: [
       ['Consentimientos', Number(counts?.consentimientos || 0)],
       ['Solicitudes ARCO', openReqs],
@@ -377,11 +377,11 @@ async function buildConsultorAdmin() {
     codigo: 'consultor_admin',
     frecuencia: 'En vivo · Automático',
     tono: unpaidCount > 0 || unassigned > 0 ? 'gold' : 'teal',
-    resumen: `Diagnóstico interno automático: ${drivers.length} chofer(es), ${parents.length} encargado(s) familiar(es), ${totalStudents} estudiante(s) activo(s) y ${openTrips.length} recorrido(s) en curso. ${unpaidCount > 0 ? `Hay ${unpaidCount} cobro(s) en seguimiento por ${formatCRC(unpaidCrc)}.` : 'Sin saldos vencidos.'}`,
+    resumen: `${drivers.length} chofer(es), ${parents.length} familia(s), ${totalStudents} estudiante(s) y ${openTrips.length} recorrido(s) activo(s).`,
     metricas: [
-      ['Choferes / Familias', `${drivers.length} / ${parents.length}`],
-      ['Estudiantes activos', totalStudents],
-      ['Cobros pendientes', unpaidCount > 0 ? `${unpaidCount} (${formatCRC(unpaidCrc)})` : 'Al día'],
+      ['Choferes', drivers.length],
+      ['Familias', parents.length],
+      ['Pendientes', unpaidCount > 0 ? formatCRC(unpaidCrc) : 'Al día'],
     ],
     hallazgos,
   }
@@ -409,8 +409,8 @@ async function buildNormativaRag() {
     frecuencia: 'En vivo · Automático con citas',
     tono: docs.length > 0 ? 'teal' : 'gold',
     resumen: docs.length > 0
-      ? `Base de Conocimiento RAG sincronizada automáticamente: ${docs.length} documento(s) oficial(es) y ${totalChunks} fragmento(s) verificables activos en MySQL sobre biometría 128-D (sin fotografías), regla de 1 microbús por estudiante, PIN de custodia, cobro mensual y Ley N.º 8968.`
-      : 'La Base de Conocimiento RAG aún no tiene documentos publicados en MySQL.',
+      ? `${docs.length} documentos y ${totalChunks} fragmentos normativos sincronizados automáticamente.`
+      : 'Sin documentos normativos publicados todavía.',
     metricas: [
       ['Documentos RAG', docs.length],
       ['Fragmentos activos', totalChunks],
