@@ -44,15 +44,25 @@ async function geocodePlaceCR(query) {
   const cleaned = String(query ?? '').trim()
   if (cleaned.length < 2) return null
   const q = /costa rica/i.test(cleaned) ? cleaned : `${cleaned}, Costa Rica`
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=cr&addressdetails=1&q=${encodeURIComponent(q)}`
-  const rows = await fetchJsonWithTimeout(url, {}, 5500)
-  const hit = Array.isArray(rows) ? rows[0] : null
-  if (!hit) return null
-  const lat = Number(hit.lat)
-  const lng = Number(hit.lon)
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
-  const shortName = hit.display_name?.split(',').slice(0, 2).map(s => s.trim()).join(', ') || cleaned
-  return { lat, lng, label: shortName }
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=cr&addressdetails=1&q=${encodeURIComponent(q)}`
+  const rows = await fetchJsonWithTimeout(url, {}, 5000)
+  const list = Array.isArray(rows) ? rows : []
+  const hit = list.find(r => r.addresstype !== 'state' && r.type !== 'administrative')
+    ?? list.find(r => r.addresstype !== 'state')
+    ?? list[0]
+  if (hit) {
+    const lat = Number(hit.lat)
+    const lng = Number(hit.lon)
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      const shortName = hit.display_name?.split(',').slice(0, 2).map(s => s.trim()).join(', ') || cleaned
+      return { lat, lng, label: shortName }
+    }
+  }
+  const suggestions = await suggestPlacesCR(cleaned)
+  if (suggestions[0]) {
+    return { lat: suggestions[0].lat, lng: suggestions[0].lng, label: suggestions[0].etiqueta }
+  }
+  return null
 }
 
 function formatCrAddress(parts, primary) {
@@ -88,6 +98,7 @@ export async function suggestPlacesCR(query) {
 
   // 1. Nominatim results first — rich official Costa Rica places, districts, cantons & landmarks
   for (const row of Array.isArray(nomRows) ? nomRows : []) {
+    if (row.addresstype === 'state') continue
     const lat = Number(row.lat)
     const lng = Number(row.lon)
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
@@ -551,29 +562,57 @@ export async function planRouteWithStops(input) {
 
   const minSpacing = Math.max(140, total / Math.max(stopCount * 2.1, 3))
   const slotWindow = Math.max(320, total / Math.max(stopCount - 1, 1) * 0.58)
-  const chosenPositions = []
-  const usedNames = new Set()
-  const chosenStops = []
 
-  for (let i = 0; i < stopCount; i += 1) {
-    const fraction = stopCount === 1 ? 0 : i / (stopCount - 1)
+  const startCoord = polyline[0]
+  const endCoord = polyline[polyline.length - 1]
+  const [startRev, endRev] = await Promise.all([
+    origin.label ? Promise.resolve(null) : reverseGeocodeLandmark(startCoord[0], startCoord[1]),
+    dest.label ? Promise.resolve(null) : reverseGeocodeLandmark(endCoord[0], endCoord[1]),
+  ])
+
+  const startName = origin.label
+    ? `Inicio · ${origin.label}`
+    : (startRev?.nombre ? `Inicio · ${startRev.nombre}` : 'Punto de inicio')
+  const endName = dest.label
+    ? `Destino · ${dest.label}`
+    : (endRev?.nombre ? `Destino · ${endRev.nombre}` : 'Punto final')
+
+  const startStop = {
+    orden: 1,
+    nombre: startName.slice(0, 120),
+    categoria: 'Punto de inicio',
+    latitud: Number(startCoord[0].toFixed(6)),
+    longitud: Number(startCoord[1].toFixed(6)),
+    km: 0,
+  }
+  const endStop = {
+    orden: stopCount,
+    nombre: endName.slice(0, 120),
+    categoria: 'Punto final',
+    latitud: Number(endCoord[0].toFixed(6)),
+    longitud: Number(endCoord[1].toFixed(6)),
+    km: Number((total / 1000).toFixed(2)),
+  }
+
+  const chosenPositions = [0, total]
+  const usedNames = new Set([startStop.nombre.toLowerCase(), endStop.nombre.toLowerCase()])
+  const middleStops = []
+
+  for (let i = 1; i < stopCount - 1; i += 1) {
+    const fraction = i / (stopCount - 1)
     const targetMeters = total * fraction
-    const isStart = i === 0
-    const isEnd = i === stopCount - 1
-    const windowMeters = (isStart || isEnd) ? Math.min(350, slotWindow * 0.6) : slotWindow
 
-    // Score recognized OSM bus stops & landmarks near this route slot
     let best = null
     let bestScore = -Infinity
 
     for (const cand of allCandidates) {
       const deltaAlong = Math.abs(cand.alongMeters - targetMeters)
-      if (deltaAlong > windowMeters) continue
+      if (deltaAlong > slotWindow) continue
       if (chosenPositions.some(pos => Math.abs(pos - cand.alongMeters) < minSpacing)) continue
       const normName = cand.nombre.toLowerCase()
       if (usedNames.has(normName) && cand.priority < 95) continue
 
-      const alongPenalty = (deltaAlong / Math.max(1, windowMeters)) * 28
+      const alongPenalty = (deltaAlong / Math.max(1, slotWindow)) * 28
       const offRoutePenalty = (cand.distanceToRoute / 220) * 18
       const score = cand.priority - alongPenalty - offRoutePenalty
       if (score > bestScore) {
@@ -585,15 +624,8 @@ export async function planRouteWithStops(input) {
     if (best) {
       chosenPositions.push(best.alongMeters)
       usedNames.add(best.nombre.toLowerCase())
-      let label = best.nombre
-      if (isStart && origin.label && best.categoria !== 'Parada oficial de bus') {
-        label = `Inicio · ${origin.label}`
-      } else if (isEnd && dest.label && best.categoria !== 'Parada oficial de bus') {
-        label = `Destino · ${dest.label}`
-      }
-      chosenStops.push({
-        orden: i + 1,
-        nombre: label.slice(0, 120),
+      middleStops.push({
+        nombre: best.nombre.slice(0, 120),
         categoria: best.categoria,
         latitud: best.latitud,
         longitud: best.longitud,
@@ -602,43 +634,24 @@ export async function planRouteWithStops(input) {
       continue
     }
 
-    // Fallback: interpolate on safe road and reverse-geocode nearest recognized place/street
     const pt = interpolateAlongPolyline(polyline, cum, total, fraction)
     const lat = Number(pt.lat.toFixed(6))
     const lng = Number(pt.lng.toFixed(6))
     chosenPositions.push(pt.meters)
 
-    let label
-    let categoria = 'Zona local'
-    if (isStart && origin.label) {
-      label = `Inicio · ${origin.label}`
-      categoria = 'Punto de inicio'
-    } else if (isEnd && dest.label) {
-      label = `Destino · ${dest.label}`
-      categoria = 'Punto final'
-    } else {
-      const rev = await reverseGeocodeLandmark(lat, lng)
-      if (rev?.nombre) {
-        label = isStart ? `Inicio · ${rev.nombre}` : isEnd ? `Destino · ${rev.nombre}` : rev.nombre
-        categoria = rev.categoria
-      } else {
-        label = isStart ? 'Punto de inicio' : isEnd ? 'Punto final' : `Parada ${i + 1} · Sector km ${(pt.meters / 1000).toFixed(1)}`
-      }
-    }
-
-    chosenStops.push({
-      orden: i + 1,
+    const rev = await reverseGeocodeLandmark(lat, lng)
+    const label = rev?.nombre || `Parada ${i + 1} · Sector km ${(pt.meters / 1000).toFixed(1)}`
+    middleStops.push({
       nombre: label.slice(0, 120),
-      categoria,
+      categoria: rev?.categoria || 'Zona local',
       latitud: lat,
       longitud: lng,
       km: Number((pt.meters / 1000).toFixed(2)),
     })
   }
 
-  // Ensure stops are ordered monotonically along the route
-  chosenStops.sort((a, b) => a.km - b.km)
-  const paradas = chosenStops.map((stop, idx) => ({ ...stop, orden: idx + 1 }))
+  middleStops.sort((a, b) => a.km - b.km)
+  const paradas = [startStop, ...middleStops, endStop].map((stop, idx) => ({ ...stop, orden: idx + 1 }))
   const recognizedCount = paradas.filter(p => p.categoria && !p.categoria.includes('local')).length
 
   return {
