@@ -5,6 +5,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -20,7 +21,6 @@ const BRAND = {
   teal: '#0c6b6e',
   emerald: '#1b9b88',
   gold: '#c7ad6e',
-  blue: '#2f6b9a',
 }
 
 const intFormat = new Intl.NumberFormat('es-CR')
@@ -36,30 +36,49 @@ const formatDateTime = new Intl.DateTimeFormat('es-CR', {
   timeZone: 'America/Costa_Rica',
 })
 
+function CustomTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null
+  return (
+    <div className="ai-chart-tooltip">
+      {label && <strong>{label}</strong>}
+      {payload.map(entry => (
+        <div key={entry.name} className="ai-tooltip-row">
+          <i style={{ background: entry.color || entry.fill }} aria-hidden="true" />
+          <span>{entry.name}:</span>
+          <b>{intFormat.format(entry.value)}</b>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function AiTokenUsagePanel({ usage }) {
   if (!usage) return null
 
+  const totalTokens = Number(usage.tokens_total || 0)
   const splitData = [
     { name: 'Entrada', value: usage.tokens_entrada || 0, color: BRAND.navy },
     { name: 'Salida', value: usage.tokens_salida || 0, color: BRAND.teal },
-  ].filter(item => item.value > 0)
+  ].filter(item => item.value > 0).map(item => ({
+    ...item,
+    pct: totalTokens > 0 ? Math.round((item.value / totalTokens) * 100) : 0,
+  }))
 
   const userChartData = (usage.porUsuario ?? []).map(u => ({
     nombre: u.nombre.split(' ').slice(0, 2).join(' '),
     entrada: u.tokens_entrada,
     salida: u.tokens_salida,
     total: u.tokens_total,
-    crc: u.costo_crc,
   }))
 
   const trendData = [...(usage.recientes ?? [])]
     .reverse()
     .map((m, idx) => ({
-      consulta: `#${idx + 1}`,
+      consulta: `#${idx + 1} · ${m.ruta}`,
+      corta: `#${idx + 1}`,
       tokens: m.tokens_total,
       entrada: m.tokens_entrada,
       salida: m.tokens_salida,
-      crc: m.costo_crc,
     }))
 
   return (
@@ -109,32 +128,39 @@ export function AiTokenUsagePanel({ usage }) {
           <article className="ai-token-chart-card">
             <div className="ai-chart-head">
               <h3>Distribución Entrada vs. Salida</h3>
-              <span>{intFormat.format(usage.tokens_total)} tokens</span>
+              <span>100 % = {intFormat.format(totalTokens)}</span>
             </div>
             {splitData.length > 0 ? (
               <div className="ai-chart-box">
-                <ResponsiveContainer width="100%" height={220}>
-                  <PieChart>
-                    <Pie
-                      data={splitData}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={52}
-                      outerRadius={78}
-                      paddingAngle={3}
-                    >
-                      {splitData.map(entry => <Cell key={entry.name} fill={entry.color} />)}
-                    </Pie>
-                    <Tooltip formatter={val => `${intFormat.format(val)} tokens`} />
-                  </PieChart>
-                </ResponsiveContainer>
+                <div className="ai-donut-wrap">
+                  <ResponsiveContainer width="100%" height={220}>
+                    <PieChart>
+                      <Pie
+                        data={splitData}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={58}
+                        outerRadius={84}
+                        paddingAngle={4}
+                        cornerRadius={6}
+                      >
+                        {splitData.map(entry => <Cell key={entry.name} fill={entry.color} stroke="none" />)}
+                      </Pie>
+                      <Tooltip content={<CustomTooltip />} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="ai-donut-center" aria-hidden="true">
+                    <strong>{intFormat.format(totalTokens)}</strong>
+                    <small>tokens</small>
+                  </div>
+                </div>
                 <div className="ai-chart-legend">
                   {splitData.map(item => (
                     <span key={item.name}>
                       <i style={{ background: item.color }} aria-hidden="true" />
-                      {item.name}: <strong>{intFormat.format(item.value)}</strong>
+                      {item.name}: <strong>{intFormat.format(item.value)}</strong> ({item.pct}%)
                     </span>
                   ))}
                 </div>
@@ -147,18 +173,25 @@ export function AiTokenUsagePanel({ usage }) {
           <article className="ai-token-chart-card">
             <div className="ai-chart-head">
               <h3>Tokens por usuario</h3>
-              <span>Entrada y salida</span>
+              <div className="ai-chart-legend">
+                <span><i style={{ background: BRAND.navy }} aria-hidden="true" /> Entrada</span>
+                <span><i style={{ background: BRAND.teal }} aria-hidden="true" /> Salida</span>
+              </div>
             </div>
             {userChartData.length > 0 ? (
               <div className="ai-chart-box">
-                <ResponsiveContainer width="100%" height={240}>
-                  <BarChart data={userChartData} margin={{ top: 10, right: 12, left: -12, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e4edf5" />
-                    <XAxis dataKey="nombre" tick={{ fontSize: 11, fill: '#486581' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#486581' }} />
-                    <Tooltip formatter={val => `${intFormat.format(val)} tokens`} />
-                    <Bar dataKey="entrada" name="Entrada" fill={BRAND.navy} radius={[5, 5, 0, 0]} />
-                    <Bar dataKey="salida" name="Salida" fill={BRAND.teal} radius={[5, 5, 0, 0]} />
+                <ResponsiveContainer width="100%" height={246}>
+                  <BarChart data={userChartData} barGap={10} margin={{ top: 24, right: 16, left: -10, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e4edf5" vertical={false} />
+                    <XAxis dataKey="nombre" tick={{ fontSize: 12, fill: '#334e68', fontWeight: 600 }} axisLine={{ stroke: '#cbd9e6' }} tickLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: '#627d98' }} axisLine={false} tickLine={false} />
+                    <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(16, 40, 65, 0.04)' }} />
+                    <Bar dataKey="entrada" name="Entrada" fill={BRAND.navy} barSize={42} radius={[7, 7, 0, 0]}>
+                      <LabelList dataKey="entrada" position="top" style={{ fontSize: 11, fontWeight: 700, fill: BRAND.navy }} />
+                    </Bar>
+                    <Bar dataKey="salida" name="Salida" fill={BRAND.teal} barSize={42} radius={[7, 7, 0, 0]}>
+                      <LabelList dataKey="salida" position="top" style={{ fontSize: 11, fontWeight: 700, fill: BRAND.teal }} />
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -170,31 +203,51 @@ export function AiTokenUsagePanel({ usage }) {
           <article className="ai-token-chart-card ai-token-chart-wide">
             <div className="ai-chart-head">
               <h3>Consumo por consulta reciente</h3>
-              <span>Últimas {trendData.length} consultas</span>
+              <span>{trendData.length === 1 ? '1 consulta registrada' : `Últimas ${trendData.length} consultas`}</span>
             </div>
             {trendData.length > 0 ? (
               <div className="ai-chart-box">
-                <ResponsiveContainer width="100%" height={220}>
-                  <AreaChart data={trendData} margin={{ top: 10, right: 16, left: -10, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="aiTokensFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={BRAND.teal} stopOpacity={0.32} />
-                        <stop offset="95%" stopColor={BRAND.teal} stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e4edf5" />
-                    <XAxis dataKey="consulta" tick={{ fontSize: 11, fill: '#486581' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#486581' }} />
-                    <Tooltip formatter={(val, name) => name === 'Costo CRC' ? crcFormat.format(val) : `${intFormat.format(val)} tokens`} />
-                    <Area
-                      type="monotone"
-                      dataKey="tokens"
-                      name="Total tokens"
-                      stroke={BRAND.teal}
-                      strokeWidth={2.5}
-                      fill="url(#aiTokensFill)"
-                    />
-                  </AreaChart>
+                <ResponsiveContainer width="100%" height={225}>
+                  {trendData.length === 1 ? (
+                    <BarChart data={trendData} barGap={8} margin={{ top: 24, right: 20, left: -10, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e4edf5" vertical={false} />
+                      <XAxis dataKey="consulta" tick={{ fontSize: 12, fill: '#334e68', fontWeight: 600 }} axisLine={{ stroke: '#cbd9e6' }} tickLine={false} />
+                      <YAxis tick={{ fontSize: 11, fill: '#627d98' }} axisLine={false} tickLine={false} />
+                      <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(12, 107, 110, 0.05)' }} />
+                      <Bar dataKey="entrada" name="Entrada" fill={BRAND.navy} barSize={46} radius={[7, 7, 0, 0]}>
+                        <LabelList dataKey="entrada" position="top" style={{ fontSize: 11, fontWeight: 700, fill: BRAND.navy }} />
+                      </Bar>
+                      <Bar dataKey="salida" name="Salida" fill={BRAND.teal} barSize={46} radius={[7, 7, 0, 0]}>
+                        <LabelList dataKey="salida" position="top" style={{ fontSize: 11, fontWeight: 700, fill: BRAND.teal }} />
+                      </Bar>
+                      <Bar dataKey="tokens" name="Total tokens" fill={BRAND.emerald} barSize={46} radius={[7, 7, 0, 0]}>
+                        <LabelList dataKey="tokens" position="top" style={{ fontSize: 11, fontWeight: 700, fill: BRAND.emerald }} />
+                      </Bar>
+                    </BarChart>
+                  ) : (
+                    <AreaChart data={trendData} margin={{ top: 18, right: 20, left: -10, bottom: 4 }}>
+                      <defs>
+                        <linearGradient id="aiTokensFill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor={BRAND.teal} stopOpacity={0.28} />
+                          <stop offset="95%" stopColor={BRAND.teal} stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e4edf5" vertical={false} />
+                      <XAxis dataKey="corta" tick={{ fontSize: 12, fill: '#334e68', fontWeight: 600 }} axisLine={{ stroke: '#cbd9e6' }} tickLine={false} />
+                      <YAxis tick={{ fontSize: 11, fill: '#627d98' }} axisLine={false} tickLine={false} />
+                      <Tooltip content={<CustomTooltip />} />
+                      <Area
+                        type="monotone"
+                        dataKey="tokens"
+                        name="Total tokens"
+                        stroke={BRAND.teal}
+                        strokeWidth={2.5}
+                        dot={{ r: 4, fill: BRAND.teal, stroke: '#fff', strokeWidth: 2 }}
+                        activeDot={{ r: 6 }}
+                        fill="url(#aiTokensFill)"
+                      />
+                    </AreaChart>
+                  )}
                 </ResponsiveContainer>
               </div>
             ) : (
