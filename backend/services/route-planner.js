@@ -41,7 +41,7 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 6000) {
   }
 }
 
-async function geocodePlaceCR(query) {
+export async function geocodePlaceCR(query) {
   const cleaned = String(query ?? '').trim()
   if (cleaned.length < 2) return null
   const q = /costa rica/i.test(cleaned) ? cleaned : `${cleaned}, Costa Rica`

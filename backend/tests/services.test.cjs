@@ -81,3 +81,16 @@ test('administration soporta ciclo CRUD completo (crear, actualizar y eliminar) 
   const audit = await administration.listAudit()
   expect(audit.some(row => row.accion === 'registro_eliminado' && row.recurso === 'instituciones')).toBe(true)
 })
+
+test('stops-chat-agent calcula costo en colones con precios configurables y respaldo de tipo de cambio', async () => {
+  const stopsChat = await import('../services/stops-chat-agent.js')
+  process.env.OPENAI_INPUT_PRICE_PER_1M = '2.5'
+  process.env.OPENAI_OUTPUT_PRICE_PER_1M = '10'
+  const cost = stopsChat.computeUsageCost(1000, 500, 520)
+  // (1000/1e6)*2.5 + (500/1e6)*10 = 0.0025 + 0.005 = 0.0075 USD -> * 520 = 3.90 CRC
+  expect(cost.tokens_entrada).toBe(1000)
+  expect(cost.tokens_salida).toBe(500)
+  expect(cost.tokens_total).toBe(1500)
+  expect(cost.costo_usd).toBeCloseTo(0.0075, 6)
+  expect(cost.costo_crc).toBeCloseTo(3.9, 2)
+})

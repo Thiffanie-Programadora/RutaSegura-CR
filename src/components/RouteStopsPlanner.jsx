@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { control, divIcon, layerGroup, map as createMap, marker, polyline, tileLayer } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { ArrowUpDown, Crosshair, Loader2, MapPin, Navigation, RotateCcw, Save, Sparkles } from 'lucide-react'
+import { StopsAgentChat } from './StopsAgentChat'
 import { Notice, Panel } from './ui'
 import { api } from '../services/api'
 
@@ -475,12 +476,26 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
     }
   }
 
+  const handleChatStopsChanged = useCallback(({ paradas, trayecto, distancia_km, duracion_min }) => {
+    const valid = (paradas ?? []).filter(s => s.latitud != null && s.longitud != null)
+    setStops(paradas ?? [])
+    setDirtyStops(false)
+    setPlan(prev => ({
+      ...(prev ?? {}),
+      trayecto: trayecto ?? [],
+      distancia_km: distancia_km ?? prev?.distancia_km,
+      duracion_min: duracion_min ?? prev?.duracion_min,
+    }))
+    drawOverlay(trayecto ?? [], valid, true)
+    onStopsSavedRef.current?.()
+  }, [drawOverlay])
+
   return (
     <Panel className="rp-panel">
       <div className="rp-header">
         <div className="rp-header-title">
-          <h2>Mapa de ruta y paradas</h2>
-          <span>Detecta automáticamente paradas de bus, escuelas, iglesias, parques y zonas seguras reconocidas a lo largo de la ruta</span>
+          <h2>Mapa de ruta, paradas y asistente IA</h2>
+          <span>Traza tu ruta sobre carreteras de Costa Rica y ajusta cualquier parada hablando con el agente GPT-4o</span>
         </div>
 
         <div className="rp-header-controls">
@@ -504,150 +519,158 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         </div>
       </div>
 
-      <div className="rp-workspace">
-        <div className="rp-map-stage">
-          <div
-            ref={mapBox}
-            className="live-map rp-map-canvas"
-            aria-label="Mapa interactivo para trazar rutas y paradas automáticas"
-          />
+      <div className="rp-studio-grid">
+        <div className="rp-left-column">
+          <div className="rp-map-stage">
+            <div
+              ref={mapBox}
+              className="live-map rp-map-canvas"
+              aria-label="Mapa interactivo para trazar rutas y paradas automáticas"
+            />
 
-          <div className="rp-map-legend" aria-hidden="true">
-            <span><i className="stop-pin-start" /> Inicio</span>
-            <span><i className="stop-pin-mid" /> Parada</span>
-            <span><i className="stop-pin-end" /> Destino</span>
+            <div className="rp-map-legend" aria-hidden="true">
+              <span><i className="stop-pin-start" /> Inicio</span>
+              <span><i className="stop-pin-mid" /> Parada</span>
+              <span><i className="stop-pin-end" /> Destino</span>
+            </div>
+          </div>
+
+          <div className="rp-route-controls-grid">
+            <form className="rp-ab-card uber-ab-card" onSubmit={handleTextPlan}>
+              <div className="uber-ab-stack">
+                <div className="uber-connector-line" aria-hidden="true" />
+                <PlaceInput
+                  token={token}
+                  label="Lugar de inicio"
+                  kind="origin"
+                  value={originText}
+                  placeholder="Ej. Cartago, San Miguel, Desamparados..."
+                  disabled={busyPlan}
+                  onChangeText={val => { setOriginText(val); setOriginCoord(null) }}
+                  onSelectPlace={selectOriginPlace}
+                />
+                <PlaceInput
+                  token={token}
+                  label="Destino de la ruta"
+                  kind="dest"
+                  value={destText}
+                  placeholder="Ej. San José Centro, Curridabat..."
+                  disabled={busyPlan}
+                  onChangeText={val => { setDestText(val); setDestCoord(null) }}
+                  onSelectPlace={selectDestPlace}
+                />
+                <button
+                  type="button"
+                  className="uber-swap-btn"
+                  title="Invertir inicio y destino"
+                  aria-label="Invertir inicio y destino"
+                  onClick={swapPlaces}
+                  disabled={busyPlan}
+                >
+                  <ArrowUpDown size={15} aria-hidden="true" />
+                </button>
+              </div>
+              <button type="submit" className="button button-primary button-sm rp-trace-btn" disabled={busyPlan}>
+                {busyPlan
+                  ? <><Loader2 size={15} className="spin" aria-hidden="true" /> Confirmando ruta…</>
+                  : <><Navigation size={15} aria-hidden="true" /> Confirmar ruta</>}
+              </button>
+              {feedback?.error && <Notice error>{feedback.message}</Notice>}
+            </form>
+
+            <div className="rp-stops-box">
+              <div className="rp-stops-head">
+                <strong>Paradas en ruta</strong>
+                <span>
+                  {plan?.distancia_km
+                    ? `${plan.distancia_km} km · ~${plan.duracion_min} min · ${stops.length}`
+                    : (stops.length ? `${stops.length} definidas` : 'Sin trazar')}
+                </span>
+              </div>
+
+              {plan?.agente_ia?.recomendacion && (
+                <div className="rp-agent-note">
+                  <span className="rp-agent-pill">
+                    <Sparkles size={12} aria-hidden="true" /> Agente de Paradas IA
+                  </span>
+                  <p>{plan.agente_ia.recomendacion}</p>
+                </div>
+              )}
+
+              {stops.length === 0 ? (
+                <p className="rp-empty-hint">
+                  Confirma un origen y destino o pídele al asistente del chat que regenere paradas para esta ruta.
+                </p>
+              ) : (
+                <div className="rp-timeline">
+                  {stops.map((stop, idx) => {
+                    const isFirst = idx === 0
+                    const isLast = stops.length > 1 && idx === stops.length - 1
+                    const pinClass = isFirst ? 'stop-pin-start' : (isLast ? 'stop-pin-end' : 'stop-pin-mid')
+                    return (
+                      <div key={stop.orden} className="rp-stop-row">
+                        <div className="rp-stop-marker-col">
+                          <span className={'route-stop-badge ' + pinClass}>{stop.orden}</span>
+                          {idx < stops.length - 1 && <span className="rp-timeline-line" aria-hidden="true" />}
+                        </div>
+                        <div className="rp-stop-content">
+                          <input
+                            value={stop.nombre}
+                            maxLength={120}
+                            disabled={busySave}
+                            aria-label={`Parada ${stop.orden}`}
+                            onChange={event => renameStop(stop.orden, event.target.value)}
+                          />
+                          <div className="rp-stop-meta">
+                            {stop.categoria && <span className="rp-stop-cat">{stop.categoria}</span>}
+                            <span>
+                              {stop.latitud != null && stop.longitud != null
+                                ? `${Number(stop.latitud).toFixed(4)}, ${Number(stop.longitud).toFixed(4)}`
+                                : 'Sin GPS'}
+                            </span>
+                            {stop.km != null && <span>· km {stop.km}</span>}
+                          </div>
+                        </div>
+                        {stop.latitud != null && (
+                          <button
+                            type="button"
+                            className="rp-focus-btn"
+                            title="Ubicar en el mapa"
+                            aria-label={`Ubicar parada ${stop.orden} en el mapa`}
+                            onClick={() => focusStop(stop)}
+                          >
+                            <Crosshair size={14} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              {dirtyStops && stops.length >= 2 && (
+                <button
+                  type="button"
+                  className="button button-primary rp-save-btn"
+                  disabled={busySave || busyPlan || !activeRouteId}
+                  onClick={saveStopsToRoute}
+                >
+                  <Save size={16} aria-hidden="true" />
+                  {busySave
+                    ? 'Guardando ajustes…'
+                    : `Guardar ajustes en ${activeRoute?.nombre || 'la ruta'}`}
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
-        <aside className="rp-sidebar">
-          <form className="rp-ab-card uber-ab-card" onSubmit={handleTextPlan}>
-            <div className="uber-ab-stack">
-              <div className="uber-connector-line" aria-hidden="true" />
-              <PlaceInput
-                token={token}
-                label="Lugar de inicio"
-                kind="origin"
-                value={originText}
-                placeholder="Ej. Cartago, San Miguel, Desamparados..."
-                disabled={busyPlan}
-                onChangeText={val => { setOriginText(val); setOriginCoord(null) }}
-                onSelectPlace={selectOriginPlace}
-              />
-              <PlaceInput
-                token={token}
-                label="Destino de la ruta"
-                kind="dest"
-                value={destText}
-                placeholder="Ej. San José Centro, Curridabat..."
-                disabled={busyPlan}
-                onChangeText={val => { setDestText(val); setDestCoord(null) }}
-                onSelectPlace={selectDestPlace}
-              />
-              <button
-                type="button"
-                className="uber-swap-btn"
-                title="Invertir inicio y destino"
-                aria-label="Invertir inicio y destino"
-                onClick={swapPlaces}
-                disabled={busyPlan}
-              >
-                <ArrowUpDown size={15} aria-hidden="true" />
-              </button>
-            </div>
-            <button type="submit" className="button button-primary button-sm rp-trace-btn" disabled={busyPlan}>
-              {busyPlan
-                ? <><Loader2 size={15} className="spin" aria-hidden="true" /> Confirmando ruta…</>
-                : <><Navigation size={15} aria-hidden="true" /> Confirmar ruta</>}
-            </button>
-          </form>
-
-          {feedback?.error && <Notice error>{feedback.message}</Notice>}
-
-          <div className="rp-stops-box">
-            <div className="rp-stops-head">
-              <strong>Paradas en ruta</strong>
-              <span>
-                {plan?.distancia_km
-                  ? `${plan.distancia_km} km · ~${plan.duracion_min} min · ${stops.length} paradas`
-                  : (stops.length ? `${stops.length} definidas` : 'Sin trazar')}
-              </span>
-            </div>
-
-            {plan?.agente_ia?.recomendacion && (
-              <div className="rp-agent-note">
-                <span className="rp-agent-pill">
-                  <Sparkles size={12} aria-hidden="true" /> Agente de Paradas IA
-                </span>
-                <p>{plan.agente_ia.recomendacion}</p>
-              </div>
-            )}
-
-            {stops.length === 0 ? (
-              <p className="rp-empty-hint">
-                Haz dos clics en el mapa (inicio y destino) o escribe dos lugares arriba para calcular automáticamente las paradas.
-              </p>
-            ) : (
-              <div className="rp-timeline">
-                {stops.map((stop, idx) => {
-                  const isFirst = idx === 0
-                  const isLast = stops.length > 1 && idx === stops.length - 1
-                  const pinClass = isFirst ? 'stop-pin-start' : (isLast ? 'stop-pin-end' : 'stop-pin-mid')
-                  return (
-                    <div key={stop.orden} className="rp-stop-row">
-                      <div className="rp-stop-marker-col">
-                        <span className={'route-stop-badge ' + pinClass}>{stop.orden}</span>
-                        {idx < stops.length - 1 && <span className="rp-timeline-line" aria-hidden="true" />}
-                      </div>
-                      <div className="rp-stop-content">
-                        <input
-                          value={stop.nombre}
-                          maxLength={120}
-                          disabled={busySave}
-                          aria-label={`Parada ${stop.orden}`}
-                          onChange={event => renameStop(stop.orden, event.target.value)}
-                        />
-                        <div className="rp-stop-meta">
-                          {stop.categoria && <span className="rp-stop-cat">{stop.categoria}</span>}
-                          <span>
-                            {stop.latitud != null && stop.longitud != null
-                              ? `${Number(stop.latitud).toFixed(4)}, ${Number(stop.longitud).toFixed(4)}`
-                              : 'Sin GPS'}
-                          </span>
-                          {stop.km != null && <span>· km {stop.km}</span>}
-                        </div>
-                      </div>
-                      {stop.latitud != null && (
-                        <button
-                          type="button"
-                          className="rp-focus-btn"
-                          title="Ubicar en el mapa"
-                          aria-label={`Ubicar parada ${stop.orden} en el mapa`}
-                          onClick={() => focusStop(stop)}
-                        >
-                          <Crosshair size={14} aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-
-          {dirtyStops && stops.length >= 2 && (
-            <button
-              type="button"
-              className="button button-primary rp-save-btn"
-              disabled={busySave || busyPlan || !activeRouteId}
-              onClick={saveStopsToRoute}
-            >
-              <Save size={16} aria-hidden="true" />
-              {busySave
-                ? 'Guardando ajustes…'
-                : `Guardar ajustes en ${activeRoute?.nombre || 'la ruta'}`}
-            </button>
-          )}
-        </aside>
+        <StopsAgentChat
+          token={token}
+          routeId={activeRouteId}
+          routeName={activeRoute?.nombre}
+          onStopsChanged={handleChatStopsChanged}
+        />
       </div>
     </Panel>
   )

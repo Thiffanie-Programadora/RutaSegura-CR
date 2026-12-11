@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pencil, Trash2, X } from 'lucide-react'
+import { RouteStopsPlanner } from '../../components/RouteStopsPlanner'
 import { Notice, Panel, Table } from '../../components/ui'
 import { api } from '../../services/api'
 
@@ -319,6 +320,13 @@ export function TransportSetup({ token, driver = false }) {
   return <div className="gov-layout">
     {state.error && <Notice error>{state.error}</Notice>}
     {!data && !state.error && <Notice>Cargando configuración…</Notice>}
+    {driver && data && (
+      <RouteStopsPlanner
+        token={token}
+        routes={data.routes ?? []}
+        onStopsSaved={() => reload(value => value + 1)}
+      />
+    )}
     {driver && data && (
       <Panel title="Resumen de mis rutas y estudiantes">
         <p className="subtle">

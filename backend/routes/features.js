@@ -184,6 +184,13 @@ const batchStopList = value => Array.isArray(value) && value.length >= 1 && valu
 featureRouter.put('/operaciones/rutas/:id/paradas/lote', auth, driver, numericId,
   body({ paradas: batchStopList }),
   transportController.saveRouteStopsBatch)
+featureRouter.get('/operaciones/rutas/:id/chat-paradas', auth, driver, numericId,
+  transportController.getStopsChat)
+featureRouter.post('/operaciones/rutas/:id/chat-paradas', auth, driver, limitAgentCalls, numericId,
+  body({ mensaje: string(1, 1200) }),
+  transportController.postStopsChat)
+featureRouter.delete('/operaciones/rutas/:id/chat-paradas', auth, driver, numericId,
+  transportController.resetStopsChat)
 featureRouter.post('/operaciones/chofer/estudiantes', auth, driver,
   body({
     nombre: text,
