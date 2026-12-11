@@ -1,4 +1,5 @@
 import { select, write } from '../models/auth.js'
+import { modelAnswer } from './agents.js'
 import { listRagDocuments } from './rag.js'
 import { ensureScheduled24hReport, getAutomaticExpiryReport } from './reports.js'
 
@@ -15,20 +16,58 @@ async function resolveSystemAdminId() {
   return admin?.id ?? null
 }
 
-async function logAutomaticExecution(code, userId, summary, durationMs = 15) {
+async function logAutomaticExecution(code, userId, task, contextData, fallbackSummary, durationMs = 15) {
   if (!userId) return
+  let finalSummary = fallbackSummary
+  let modelo = 'motor-analitico-mysql'
+  let inp = 0
+  let out = 0
+  let tot = 0
+  let usd = 0
+  let crc = 0
+
+  try {
+    const aiRes = await Promise.race([
+      modelAnswer(task, contextData),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
+    ])
+    if (aiRes?.respuesta) {
+      const meta = aiRes._meta ?? aiRes
+      finalSummary = aiRes.respuesta
+      modelo = meta.modelo || modelo
+      inp = Math.max(0, Math.trunc(Number(meta.usage?.prompt_tokens ?? 0)))
+      out = Math.max(0, Math.trunc(Number(meta.usage?.completion_tokens ?? 0)))
+      tot = Math.max(inp + out, Math.trunc(Number(meta.usage?.total_tokens ?? 0)))
+      if (meta.proveedor === 'openai' && tot > 0) {
+        const inPrice = Number(process.env.OPENAI_INPUT_PRICE_PER_1M ?? 2.5)
+        const outPrice = Number(process.env.OPENAI_OUTPUT_PRICE_PER_1M ?? 10.0)
+        const rate = Number(process.env.EXCHANGE_FALLBACK_CRC ?? 515)
+        usd = Number(((inp / 1_000_000) * inPrice + (out / 1_000_000) * outPrice).toFixed(6))
+        crc = Number((usd * rate).toFixed(2))
+      }
+    }
+  } catch {
+    // Mantiene resumen real de MySQL si los proveedores LLM están sin conexión o con clave inválida
+  }
+
   try {
     const [meta] = await select('SELECT version_esquema FROM agentes_ia WHERE codigo=$code LIMIT 1', { code })
     if (!meta) return
-    await write(`INSERT INTO ejecuciones_ia(agente,solicitante_id,version_esquema,modelo,iniciado_en,duracion_ms,estado,salida_anonimizada)
-      VALUES ($code,$user,$version,'agente-autonomo-mysql',$started,$ms,'ok',$summary)`,
+    await write(`INSERT INTO ejecuciones_ia(agente,solicitante_id,version_esquema,modelo,iniciado_en,duracion_ms,estado,salida_anonimizada,tokens_entrada,tokens_salida,tokens_total,costo_usd,costo_crc)
+      VALUES ($code,$user,$version,$modelo,$started,$ms,'ok',$summary,$inp,$out,$tot,$usd,$crc)`,
     {
       code,
       user: userId,
       version: meta.version_esquema,
+      modelo,
       started: nowIso(),
       ms: Math.max(1, Math.round(durationMs)),
-      summary: String(summary || '').slice(0, 1000),
+      summary: String(finalSummary || '').slice(0, 1000),
+      inp,
+      out,
+      tot,
+      usd,
+      crc,
     })
   } catch {
     // No interrumpir el motor autónomo si falla la bitácora
@@ -50,6 +89,8 @@ export async function runAutonomousFamilyDispatchSweep(actorId = null) {
   await logAutomaticExecution(
     'aviso_familia',
     adminId,
+    'Resume en una oración breve para bitácora interna el estado de notificaciones enviadas a familias sin datos personales.',
+    { notificaciones_despachadas: dispatched },
     dispatched > 0
       ? `Despacho automático completado: ${dispatched} notificación(es) entregada(s) a familias.`
       : 'Verificación automática de avisos familiares: sin notificaciones pendientes por despachar.',
@@ -96,6 +137,8 @@ export async function runAutonomousSafetyAndRoutesSweep(actorId = null) {
   await logAutomaticExecution(
     'incidente_guard',
     adminId,
+    'Resume en una oración breve el estado de vigilancia vial y alertas de rutas sin datos personales.',
+    { alertas_activas: alerts.length, detalle: alerts },
     alerts.length > 0
       ? `Barrido automático de rutas y seguridad vial: ${alerts.length} alerta(s) registrada(s) en MySQL (${alerts.join(', ')}).`
       : 'Barrido automático de rutas y seguridad vial: operación normal sin incidencias.',
@@ -119,6 +162,8 @@ export async function runAutonomousPrivacyAndRagSweep(actorId = null) {
   await logAutomaticExecution(
     'auditor_privacidad',
     adminId,
+    'Resume en una oración breve el cumplimiento de privacidad Ley 8968 y base RAG sin datos personales.',
+    { biometrias: privacy?.biometrias ?? 0, arco_abiertas: privacy?.arco_abiertas ?? 0, docs_rag: docs.length, fragmentos: totalChunks },
     `Auditoría automática Ley N.º 8968 y RAG: ${privacy?.biometrias ?? 0} biometría(s) consentida(s) sin fotos, ${privacy?.arco_abiertas ?? 0} solicitud(es) ARCO abierta(s), ${docs.length} documento(s) RAG (${totalChunks} fragmentos).`,
     Date.now() - started,
   )

@@ -217,7 +217,14 @@ export async function adminAnalytics() {
       JOIN rutas r ON r.id=m.ruta_id
       WHERE m.rol='assistant' AND m.tokens_total > 0
       ORDER BY m.id DESC LIMIT 15`),
-    select(`SELECT COUNT(*) AS total FROM ejecuciones_ia WHERE estado='ok'`),
+    select(`SELECT
+      COUNT(*) AS ejecuciones_total,
+      COALESCE(SUM(tokens_entrada), 0) AS tokens_entrada,
+      COALESCE(SUM(tokens_salida), 0) AS tokens_salida,
+      COALESCE(SUM(tokens_total), 0) AS tokens_total,
+      COALESCE(SUM(costo_usd), 0) AS costo_usd,
+      COALESCE(SUM(costo_crc), 0) AS costo_crc
+      FROM ejecuciones_ia WHERE estado='ok'`),
     getUsdToCrcRate(),
   ])
 
@@ -276,12 +283,12 @@ export async function adminAnalytics() {
       fuente_tc: exchange.source,
       sesiones_total: Number(iaTotales?.sesiones_total || 0),
       respuestas_ia: Number(iaTotales?.respuestas_ia || 0),
-      ejecuciones_autonomas: Number(ejecucionesAutonomas?.total || 0),
-      tokens_entrada: Number(iaTotales?.tokens_entrada || 0),
-      tokens_salida: Number(iaTotales?.tokens_salida || 0),
-      tokens_total: Number(iaTotales?.tokens_total || 0),
-      costo_usd: Number(Number(iaTotales?.costo_usd || 0).toFixed(6)),
-      costo_crc: Number(Number(iaTotales?.costo_crc || 0).toFixed(2)),
+      ejecuciones_autonomas: Number(ejecucionesAutonomas?.ejecuciones_total || 0),
+      tokens_entrada: Number(iaTotales?.tokens_entrada || 0) + Number(ejecucionesAutonomas?.tokens_entrada || 0),
+      tokens_salida: Number(iaTotales?.tokens_salida || 0) + Number(ejecucionesAutonomas?.tokens_salida || 0),
+      tokens_total: Number(iaTotales?.tokens_total || 0) + Number(ejecucionesAutonomas?.tokens_total || 0),
+      costo_usd: Number((Number(iaTotales?.costo_usd || 0) + Number(ejecucionesAutonomas?.costo_usd || 0)).toFixed(6)),
+      costo_crc: Number((Number(iaTotales?.costo_crc || 0) + Number(ejecucionesAutonomas?.costo_crc || 0)).toFixed(2)),
       porUsuario: iaPorUsuario.map(u => ({
         usuario_id: Number(u.usuario_id),
         nombre: u.nombre,
