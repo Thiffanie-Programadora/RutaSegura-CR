@@ -67,7 +67,7 @@ export function LegalPage({ type }) {
       </main>
       <footer className="public-footer">
         <span>RutaSegura CR · Protección de datos Ley N.º 8968</span>
-        <span>FWD Costa Rica</span>
+        <span>San José, Costa Rica · 2026</span>
       </footer>
     </div>
   )

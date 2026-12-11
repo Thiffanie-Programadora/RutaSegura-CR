@@ -21,7 +21,7 @@ export function Portal({ page, assignedRoles, role, user, token, onLogout }) {
             <Icon size={19} aria-hidden="true" /><span>{title}</span>
           </NavLink>)}</nav>
       </div>
-      <div className="sidebar-footer"><span>FWD Costa Rica</span></div>
+      <div className="sidebar-footer"><span>RutaSegura CR · 2026</span></div>
     </aside>
     {menu && <button className="menu-overlay" aria-label="Cerrar menú" onClick={() => setMenu(false)} />}
     <div className="workspace">

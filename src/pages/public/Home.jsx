@@ -530,7 +530,7 @@ export function Home({ portalPath }) {
             <Link to="/privacidad">Política de privacidad</Link>
             <Link to="/terminos">Términos y condiciones</Link>
           </div>
-          <span className="home-footer-copy">FWD Costa Rica · 2026</span>
+          <span className="home-footer-copy">RutaSegura CR · 2026</span>
         </div>
       </footer>
     </div>
