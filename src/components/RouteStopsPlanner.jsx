@@ -328,6 +328,14 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         const valid = saved.filter(s => s.latitud != null && s.longitud != null)
         if (valid.length > 0) {
           setStops(saved)
+          if (saved.length >= 2) {
+            const first = saved[0]
+            const last = saved[saved.length - 1]
+            setOriginText(String(first.nombre || '').replace(/^Inicio\s*·\s*/i, ''))
+            setDestText(String(last.nombre || '').replace(/^Destino\s*·\s*/i, ''))
+            setOriginCoord(first.latitud != null ? { lat: Number(first.latitud), lng: Number(first.longitud) } : null)
+            setDestCoord(last.latitud != null ? { lat: Number(last.latitud), lng: Number(last.longitud) } : null)
+          }
           setPlan(trayecto.length >= 2 ? {
             trayecto,
             distancia_km: res.distancia_km,
@@ -337,6 +345,10 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
           drawOverlay(trayecto, valid, true)
         } else {
           setStops([])
+          setOriginText('')
+          setDestText('')
+          setOriginCoord(null)
+          setDestCoord(null)
           setPlan(null)
           drawOverlay([], [], false)
         }
