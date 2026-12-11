@@ -36,15 +36,40 @@ function useFeed(path, token, refresh) {
   return state
 }
 
-function TrackingMap({ token, path }) {
+function TrackingMap({ token, path, tripId }) {
   const { data, error, checkedAt } = useFeed(path, token)
   const [follow, setFollow] = useState(true)
+  const [plan, setPlan] = useState({ trayecto: [], paradas: [] })
+
+  useEffect(() => {
+    if (!tripId) return
+    const controller = new AbortController()
+    api(`/operaciones/recorridos/${tripId}/trazado`, { token, signal: controller.signal })
+      .then(res => {
+        if (!controller.signal.aborted && res) {
+          setPlan({
+            trayecto: res.trayecto ?? [],
+            paradas: res.paradas ?? [],
+            distancia_km: res.distancia_km,
+            duracion_min: res.duracion_min,
+          })
+        }
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [tripId, token])
+
   const last = data?.at(-1)
   const stale = last && checkedAt - Date.parse(last.capturado_en) > 45_000
   return <>
-    <LiveMap points={data} follow={follow} />
+    <LiveMap points={data} plannedRoute={plan.trayecto} stops={plan.paradas} follow={follow} />
     <div className="tracking-details">
       <label><input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} /> Seguir la unidad</label>
+      {plan.paradas?.length > 0 && (
+        <span className="subtle">
+          {plan.paradas.length} paradas en ruta{plan.distancia_km ? ` · ${plan.distancia_km} km` : ''}
+        </span>
+      )}
       {error && <Notice error>{error}</Notice>}
       {last ? <p role="status" className="subtle">
         {stale ? 'Señal sin actualizar. Último punto ' : 'Última posición '}{formatDate.format(new Date(last.capturado_en))}
@@ -100,7 +125,7 @@ export function FamilyTracking({ token }) {
           {row.ruta} · {row.jornada === 'manana' ? 'Mañana' : 'Tarde'}
         </option>)}
       </select></label>
-      <TrackingMap key={trip.recorrido_id} token={token} path={'/operaciones/familia/recorridos/' + trip.recorrido_id + '/ubicaciones'} />
+      <TrackingMap key={trip.recorrido_id} token={token} tripId={trip.recorrido_id} path={'/operaciones/familia/recorridos/' + trip.recorrido_id + '/ubicaciones'} />
     </div>}
   </Panel>
 }
@@ -210,7 +235,7 @@ function DriverTracking({ token, trip, onClose }) {
     <div className="admin-form">
       {message && <Notice>{message}</Notice>}
       {error && <Notice error>{error}</Notice>}
-      <TrackingMap token={token} path={tripPath + '/ubicaciones'} />
+      <TrackingMap token={token} tripId={trip.id} path={tripPath + '/ubicaciones'} />
       <div className="admin-actions">
         <button type="button" className="button button-primary" onClick={sharing ? stop : share} disabled={closing}>
           {sharing ? 'Pausar ubicación' : 'Compartir ubicación'}

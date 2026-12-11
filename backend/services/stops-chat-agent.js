@@ -737,14 +737,24 @@ async function runLocalFallbackAgent(cleanText, ctx) {
   }
 
   // 2. Create or regenerate route from Origin to Destination
-  const routeFromTo = text.match(/(?:\b(?:de|desde)\s+)([^,\n]+?)(?:\s+(?:a|hasta|hacia)\s+)(.+)$/i)
-  const wantsCreateOrRegen = /\b(crea|créame|creame|traza|genera|regenera|recalcula|ruta|recorrido)\b/i.test(lower)
+  const cleanPlace = value => String(value || '')
+    .replace(/^(?:en\s+)?(?:el|la|los|las)\s+/i, '')
+    .replace(/\s+con\s+\d+\s+paradas?$/i, '')
+    .replace(/[.?!]+$/, '')
+    .trim()
+
+  const startEndMatch = text.match(
+    /(?:inicie|inicia|empiece|empieza|comience|comienza|salga|sale|parta|parte)\s+(?:en|desde|de)\s+(.+?)\s+(?:y\s+)?(?:termine|termina|finalice|finaliza|llegue|llega|acabe|hasta)\s+(?:en\s+|al\s+|a\s+|hasta\s+)?(.+)$/i,
+  )
+  const routeFromTo = text.match(/(?:\b(?:de|desde)\s+)([^,\n]+?)(?:\s+(?:al|a|hasta|hacia)\s+)(.+)$/i)
+  const wantsCreateOrRegen = /\b(crea|créame|creame|traza|genera|regenera|recalcula|ruta|recorrido|inicie|empiece|termine)\b/i.test(lower)
   const qtyMatch = lower.match(/(\d+)\s*paradas?/)
   const cantidad = qtyMatch ? Number(qtyMatch[1]) : undefined
 
-  if (routeFromTo && wantsCreateOrRegen) {
-    const origen = routeFromTo[1].replace(/\s+con\s+\d+\s+paradas?$/i, '').trim()
-    const destino = routeFromTo[2].replace(/\s+con\s+\d+\s+paradas?$/i, '').replace(/[.?!]+$/, '').trim()
+  const extracted = startEndMatch || (wantsCreateOrRegen ? routeFromTo : null)
+  if (extracted) {
+    const origen = cleanPlace(extracted[1])
+    const destino = cleanPlace(extracted[2])
     const res = await executeStopTool('regenerar_paradas', { origen, destino, ...(cantidad ? { cantidad } : {}) }, ctx)
     if (!res.ok) return res.error
     const list = (res.paradas ?? []).map(p => `${p.orden}. ${p.nombre}`).join('\n')

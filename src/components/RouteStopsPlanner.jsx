@@ -480,6 +480,13 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
     const valid = (paradas ?? []).filter(s => s.latitud != null && s.longitud != null)
     setStops(paradas ?? [])
     setDirtyStops(false)
+    if (paradas?.length >= 2) {
+      setOriginText(String(paradas[0].nombre || '').replace(/^Inicio\s*·\s*/i, ''))
+      setDestText(String(paradas[paradas.length - 1].nombre || '').replace(/^Destino\s*·\s*/i, ''))
+      if (paradas[0].latitud != null) setOriginCoord({ lat: Number(paradas[0].latitud), lng: Number(paradas[0].longitud) })
+      const last = paradas[paradas.length - 1]
+      if (last.latitud != null) setDestCoord({ lat: Number(last.latitud), lng: Number(last.longitud) })
+    }
     setPlan(prev => ({
       ...(prev ?? {}),
       trayecto: trayecto ?? [],

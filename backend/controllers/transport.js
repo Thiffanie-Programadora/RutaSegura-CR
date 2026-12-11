@@ -1,5 +1,5 @@
 import { HttpError } from '../middlewares/errors.js'
-import { buildRoadPolylineForStops, listRouteStops, planRouteWithStops, replaceRouteStopsBatch, suggestPlacesCR } from '../services/route-planner.js'
+import { buildRoadPolylineForStops, getTripPlannedRoute, listRouteStops, planRouteWithStops, replaceRouteStopsBatch, suggestPlacesCR } from '../services/route-planner.js'
 import { clearStopsChatSession, getStopsChatSession, sendStopsChatMessage } from '../services/stops-chat-agent.js'
 import {
   board,
@@ -231,6 +231,10 @@ export async function suggestRoutePlaces(req, res) {
 
 export async function getRouteStops(req, res) {
   res.json(await listRouteStops(req.user, req.resourceId))
+}
+
+export async function getTripRoutePlan(req, res) {
+  res.json(await getTripPlannedRoute(req.user, req.resourceId))
 }
 
 export async function traceStopsRoad(req, res) {

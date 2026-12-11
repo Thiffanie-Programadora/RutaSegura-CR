@@ -757,6 +757,36 @@ export async function listRouteStops(user, routeId) {
   }
 }
 
+export async function getTripPlannedRoute(user, tripId) {
+  const isAdmin = user.roles.includes('admin')
+  const [trip] = await select(`SELECT c.id, c.ruta_id, c.operador_id, r.nombre AS ruta
+    FROM recorridos c JOIN rutas r ON r.id=c.ruta_id
+    WHERE c.id=$tripId LIMIT 1`, { tripId })
+  if (!trip) throw new HttpError(404, 'recurso_no_encontrado', 'Recorrido no encontrado.')
+
+  let allowed = isAdmin || trip.operador_id === user.id
+  if (!allowed && user.roles.includes('encargado')) {
+    const [fam] = await select(`SELECT p.estudiante_id FROM pasajeros_recorrido p
+      JOIN estudiantes e ON e.id=p.estudiante_id
+      WHERE p.recorrido_id=$tripId AND e.encargado_id=$userId LIMIT 1`,
+    { tripId, userId: user.id })
+    allowed = Boolean(fam)
+  }
+  if (!allowed) throw new HttpError(403, 'acceso_denegado', 'No tienes permiso para ver este recorrido.')
+
+  const paradas = await select(`SELECT orden, nombre, latitud, longitud FROM paradas
+    WHERE ruta_id=$rutaId ORDER BY orden ASC LIMIT 200`, { rutaId: trip.ruta_id })
+  const road = await buildRoadPolylineForStops(paradas)
+  return {
+    ruta_id: trip.ruta_id,
+    ruta: trip.ruta,
+    paradas,
+    trayecto: road.trayecto,
+    distancia_km: road.distancia_km,
+    duracion_min: road.duracion_min,
+  }
+}
+
 export async function replaceRouteStopsBatch(user, routeId, paradas) {
   const isAdmin = user.roles.includes('admin')
   return authTransaction(async tx => {
