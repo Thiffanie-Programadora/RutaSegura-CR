@@ -1,4 +1,4 @@
-import { Activity, BookOpen, Building2, BusFront, CalendarDays, ClipboardCheck, CreditCard, Eye, FileCheck2, House, MapPin, Route, ScanLine, Settings, ShieldCheck, Sparkles, UserCheck, Users } from 'lucide-react'
+import { Activity, BarChart3, BookOpen, Building2, BusFront, CalendarDays, ClipboardCheck, CreditCard, Eye, FileCheck2, House, MapPin, Route, ScanLine, Settings, ShieldCheck, Sparkles, UserCheck, Users } from 'lucide-react'
 
 export const roles = {
   admin: { label: 'Administración', home: '/admin', icon: Activity },
@@ -9,6 +9,7 @@ export const roles = {
 
 export const pages = [
   ['/admin', 'Panel operativo', Activity, ['admin']],
+  ['/admin/analitica-ia', 'Analítica IA', BarChart3, ['admin']],
   ['/admin/supervision', 'Choferes y familias', Eye, ['admin']],
   ['/admin/usuarios', 'Usuarios y roles', Users, ['admin']],
   ['/admin/politicas', 'Políticas y términos', FileCheck2, ['admin']],

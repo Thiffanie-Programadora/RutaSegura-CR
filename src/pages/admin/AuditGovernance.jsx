@@ -108,6 +108,34 @@ export function AuditorDashboard({ token }) {
   )
 }
 
+export function AdminIaAnalytics({ token }) {
+  const [usage, setUsage] = useState(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api('/operaciones/admin/estadisticas', { token, signal: controller.signal })
+      .then(res => {
+        if (!controller.signal.aborted) {
+          setUsage(res?.estadisticas?.consumoIa ?? null)
+          setError('')
+        }
+      })
+      .catch(failure => {
+        if (failure.name !== 'AbortError') setError(failure.message)
+      })
+    return () => controller.abort()
+  }, [token])
+
+  return (
+    <div className="gov-layout">
+      {error && <Notice error>{error}</Notice>}
+      {!usage && !error && <Notice>Cargando analítica global de IA…</Notice>}
+      {usage && <AiTokenUsagePanel usage={usage} />}
+    </div>
+  )
+}
+
 export function AdminDashboard({ token }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
@@ -235,8 +263,6 @@ export function AdminDashboard({ token }) {
           />
 
           <ExpiryAgentPanel report={data.vencimientos} />
-
-          <AiTokenUsagePanel usage={data.estadisticas?.consumoIa} />
 
           <Panel title="Accesos directos de supervisión y control exclusivo">
             <p className="subtle">

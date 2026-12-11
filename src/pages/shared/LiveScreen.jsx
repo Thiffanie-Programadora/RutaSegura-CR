@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PolicyAdministration, UserAdministration } from '../admin/Administration'
 import { AdminSupervision } from '../admin/AdminSupervision'
-import { AdminDashboard, AuditorDashboard } from '../admin/AuditGovernance'
+import { AdminDashboard, AdminIaAnalytics, AuditorDashboard } from '../admin/AuditGovernance'
 import { CrudManager } from '../admin/CrudManager'
 import { BillingPanel, IntegrationsPanel } from '../operations/FinanceAndApis'
 import { AuthorizedContactsPanel, CustodyPanel, FamilyAbsencesPanel, MyUnitPanel } from '../operations/OperationsModules'
@@ -58,6 +58,7 @@ function FamilyHome({ token, user }) {
 
 export function LiveScreen({ path, token, user }) {
   if (path === '/admin') return <AdminDashboard token={token} />
+  if (path === '/admin/analitica-ia') return <AdminIaAnalytics token={token} />
   if (path === '/admin/supervision') return <AdminSupervision token={token} />
   if (path === '/auditor') return <AuditorDashboard token={token} />
   if (path === '/admin/transporte') return <TransportSetup token={token} />
