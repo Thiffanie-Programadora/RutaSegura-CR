@@ -2774,7 +2774,7 @@ tbody tr:nth-child(even) {
 }
 .chat-memory-summary summary::-webkit-details-marker { display: none; }
 .chat-memory-summary p { margin: .35rem 0 0; line-height: 1.42; color: #486581; }
-.chat-alert-pad { padding: .6rem .85rem 0; }
+.chat-alert-pad { padding: .6rem .85rem 0; overflow-wrap: anywhere; word-break: break-word; }
 
 .chat-feed {
   flex: 1;

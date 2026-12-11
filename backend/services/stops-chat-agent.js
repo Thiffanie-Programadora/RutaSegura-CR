@@ -706,6 +706,109 @@ export async function clearStopsChatSession(user, routeId) {
   return getStopsChatSession(user, routeId)
 }
 
+async function runLocalFallbackAgent(cleanText, ctx) {
+  const text = cleanText.trim()
+  const lower = text.toLowerCase()
+
+  // 1. Check pending deletion confirmation first
+  let pending
+  try {
+    pending = ctx.session.confirmacion_pendiente_json
+      ? JSON.parse(ctx.session.confirmacion_pendiente_json)
+      : null
+  } catch {
+    pending = null
+  }
+
+  if (ctx.hadPendingAtTurnStart && pending) {
+    if (/\b(no|cancel|cancela|mejor no|dejala|déjala)\b/i.test(lower)) {
+      await write(
+        'UPDATE chat_paradas_sesiones SET confirmacion_pendiente_json=NULL, actualizado_en=$stamp WHERE id=$id',
+        { stamp: nowIso(), id: ctx.session.id },
+      )
+      ctx.session.confirmacion_pendiente_json = null
+      return `Entendido, cancelé la eliminación. La parada #${pending.orden} («${pending.nombre}») se mantiene sin cambios.`
+    }
+    if (/\b(s[ií]|confirmo|confirmar|dale|ok|claro|borra|elimina|procede|adelante)\b/i.test(lower)) {
+      const res = await executeStopTool('eliminar_parada', { orden: pending.orden, confirmado: true }, ctx)
+      if (!res.ok) return res.error
+      return `Listo, eliminé la parada #${pending.orden} («${pending.nombre}»). Quedan ${res.paradas_restantes} paradas actualizadas en el mapa.`
+    }
+  }
+
+  // 2. Create or regenerate route from Origin to Destination
+  const routeFromTo = text.match(/(?:\b(?:de|desde)\s+)([^,\n]+?)(?:\s+(?:a|hasta|hacia)\s+)(.+)$/i)
+  const wantsCreateOrRegen = /\b(crea|créame|creame|traza|genera|regenera|recalcula|ruta|recorrido)\b/i.test(lower)
+  const qtyMatch = lower.match(/(\d+)\s*paradas?/)
+  const cantidad = qtyMatch ? Number(qtyMatch[1]) : undefined
+
+  if (routeFromTo && wantsCreateOrRegen) {
+    const origen = routeFromTo[1].replace(/\s+con\s+\d+\s+paradas?$/i, '').trim()
+    const destino = routeFromTo[2].replace(/\s+con\s+\d+\s+paradas?$/i, '').replace(/[.?!]+$/, '').trim()
+    const res = await executeStopTool('regenerar_paradas', { origen, destino, ...(cantidad ? { cantidad } : {}) }, ctx)
+    if (!res.ok) return res.error
+    const list = (res.paradas ?? []).map(p => `${p.orden}. ${p.nombre}`).join('\n')
+    return `Listo, tracé la ruta por carretera de ${origen} a ${destino} (${res.distancia_km} km · ~${res.duracion_min} min) y guardé ${res.paradas.length} paradas:\n${list}`
+  }
+
+  if (/\b(regenera|recalcula|vuelve a generar|rehace)\b/i.test(lower)) {
+    const res = await executeStopTool('regenerar_paradas', { ...(cantidad ? { cantidad } : {}) }, ctx)
+    if (!res.ok) return res.error
+    const list = (res.paradas ?? []).map(p => `${p.orden}. ${p.nombre}`).join('\n')
+    return `Regeneré automáticamente ${res.paradas.length} paradas (${res.distancia_km} km · ~${res.duracion_min} min) sobre la carretera real:\n${list}`
+  }
+
+  // 3. Delete stop (always requires confirmation first!)
+  if (/\b(elimina|borra|quita|remueve)\b/i.test(lower)) {
+    const numMatch = lower.match(/(?:parada\s*#?\s*|#\s*|la\s+)(\d+)/)
+    if (!numMatch) {
+      return 'Indícame el número de parada que deseas eliminar (por ejemplo: «Elimina la parada 3»).'
+    }
+    const orden = Number(numMatch[1])
+    const res = await executeStopTool('preparar_eliminacion_parada', { orden }, ctx)
+    if (!res.ok) return res.error
+    return `¿Confirmas que deseas eliminar la parada #${res.parada.orden} («${res.parada.nombre}»)? Responde «Sí» para confirmar o «No» para cancelar.`
+  }
+
+  // 4. Change / move / rename stop
+  if (/\b(cambia|modifica|edita|mueve|reubica|reemplaza|actualiza|renombra)\b/i.test(lower)) {
+    const match = text.match(/(?:parada\s*#?\s*|#\s*|la\s+)(\d+)\s*(?:a|al|por|hacia|en|para)\s+(.+)$/i)
+    if (!match) {
+      return 'Indícame qué número de parada cambiar y a qué lugar (por ejemplo: «Cambia la parada 2 al Parque Central de Desamparados»).'
+    }
+    const orden = Number(match[1])
+    const targetPlace = match[2].replace(/[.?!]+$/, '').trim()
+    const res = await executeStopTool('cambiar_parada', { orden, nuevo_lugar: targetPlace, nuevo_nombre: targetPlace }, ctx)
+    if (!res.ok) return res.error
+    return `Actualicé la parada #${orden} a «${res.parada.nombre}» y ya la ajusté en el mapa.`
+  }
+
+  // 5. Add stop
+  if (/\b(agrega|añade|anade|inserta|incluye|nueva parada|poner una parada|pon una parada)\b/i.test(lower)) {
+    const posMatch = text.match(/(?:posici[oó]n|orden|puesto)\s*#?\s*(\d+)/i)
+    const posicion = posMatch ? Number(posMatch[1]) : undefined
+    const cleanedPlace = text
+      .replace(/^.*?\b(?:parada)\b\s*(?:en|frente a|frente al|cerca de|cerca del|por)?\s*/i, '')
+      .replace(/\s*(?:en\s+)?(?:la\s+)?(?:posici[oó]n|orden|puesto)\s*#?\s*\d+.*$/i, '')
+      .replace(/[.?!]+$/, '')
+      .trim()
+    if (cleanedPlace.length < 2) {
+      return 'Indícame el lugar de Costa Rica donde deseas agregar la nueva parada (por ejemplo: «Agrega una parada frente al Mall Paseo Metrópoli»).'
+    }
+    const res = await executeStopTool('agregar_parada', { nombre: cleanedPlace, lugar: cleanedPlace, ...(posicion ? { posicion } : {}) }, ctx)
+    if (!res.ok) return res.error
+    return `Agregué la parada #${res.insertada.orden} («${res.insertada.nombre}») y actualicé el recorrido en el mapa.`
+  }
+
+  // 6. List stops (default helpful response)
+  const listed = await executeStopTool('listar_paradas', {}, ctx)
+  if (!listed.paradas?.length) {
+    return `La ruta «${ctx.route.nombre}» aún no tiene paradas. Puedes pedirme algo como «Créame una ruta de Alajuela a Desamparados» y las genero automáticamente.`
+  }
+  const lines = listed.paradas.map(p => `${p.orden}. ${p.nombre}`).join('\n')
+  return `Paradas actuales de «${ctx.route.nombre}» (${listed.total}):\n${lines}\n\nPuedes pedirme cambiar, agregar, eliminar o regenerar cualquier parada.`
+}
+
 export async function sendStopsChatMessage(user, routeId, userText) {
   const route = await assertRouteAccess(user, routeId)
   const session = await ensureSession(user.id, routeId)
@@ -775,40 +878,54 @@ Reglas obligatorias:
   let totalOut = 0
   let usedModel = getPricingConfig().model
   let finalReply = ''
+  let usedFallback = false
 
-  for (let round = 0; round < 4; round += 1) {
-    const completion = await callOpenAI(openAiMessages, STOP_TOOLS)
-    usedModel = completion.model
-    totalIn += completion.usage.prompt_tokens
-    totalOut += completion.usage.completion_tokens
+  try {
+    for (let round = 0; round < 4; round += 1) {
+      const completion = await callOpenAI(openAiMessages, STOP_TOOLS)
+      usedModel = completion.model
+      totalIn += completion.usage.prompt_tokens
+      totalOut += completion.usage.completion_tokens
 
-    const msg = completion.message
-    const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : []
+      const msg = completion.message
+      const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : []
 
-    if (toolCalls.length === 0) {
-      finalReply = String(msg.content || '').trim()
-      break
-    }
-
-    openAiMessages.push({
-      role: 'assistant',
-      content: msg.content ?? '',
-      tool_calls: toolCalls,
-    })
-
-    for (const tc of toolCalls) {
-      let parsedArgs
-      try {
-        parsedArgs = tc.function?.arguments ? JSON.parse(tc.function.arguments) : {}
-      } catch {
-        parsedArgs = {}
+      if (toolCalls.length === 0) {
+        finalReply = String(msg.content || '').trim()
+        break
       }
-      const toolResult = await executeStopTool(tc.function?.name, parsedArgs, ctx)
+
       openAiMessages.push({
-        role: 'tool',
-        tool_call_id: tc.id,
-        content: JSON.stringify(toolResult),
+        role: 'assistant',
+        content: msg.content ?? '',
+        tool_calls: toolCalls,
       })
+
+      for (const tc of toolCalls) {
+        let parsedArgs
+        try {
+          parsedArgs = tc.function?.arguments ? JSON.parse(tc.function.arguments) : {}
+        } catch {
+          parsedArgs = {}
+        }
+        const toolResult = await executeStopTool(tc.function?.name, parsedArgs, ctx)
+        openAiMessages.push({
+          role: 'tool',
+          tool_call_id: tc.id,
+          content: JSON.stringify(toolResult),
+        })
+      }
+    }
+  } catch (openAiFailure) {
+    // If OpenAI key is rejected/unavailable, execute the exact same real tools via local Spanish fallback agent
+    if (openAiFailure instanceof HttpError && [502, 503, 504].includes(openAiFailure.status)) {
+      usedFallback = true
+      usedModel = `${getPricingConfig().model} (respaldo local)`
+      finalReply = await runLocalFallbackAgent(cleanText, ctx)
+      totalIn = Math.max(12, Math.ceil((systemPrompt.length + cleanText.length) / 4))
+      totalOut = Math.max(8, Math.ceil(finalReply.length / 4))
+    } else {
+      throw openAiFailure
     }
   }
 
@@ -818,7 +935,10 @@ Reglas obligatorias:
       : 'No pude completar la respuesta. Intenta formular nuevamente tu solicitud sobre las paradas.'
   }
 
-  const msgCost = computeUsageCost(totalIn, totalOut, exchange.rate)
+  const rawCost = computeUsageCost(totalIn, totalOut, exchange.rate)
+  const msgCost = usedFallback
+    ? { ...rawCost, costo_usd: 0, costo_crc: 0 }
+    : rawCost
   const assistantStamp = nowIso()
 
   await authTransaction(async tx => {
