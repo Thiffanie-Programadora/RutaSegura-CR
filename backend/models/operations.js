@@ -142,6 +142,7 @@ export async function adminAnalytics() {
     iaPorUsuario,
     iaRecientes,
     [ejecucionesAutonomas],
+    iaPorAgente,
     exchange,
   ] = await Promise.all([
     select(`SELECT r.id, r.nombre, r.jornada, m.placa, m.capacidad_max,
@@ -225,6 +226,17 @@ export async function adminAnalytics() {
       COALESCE(SUM(costo_usd), 0) AS costo_usd,
       COALESCE(SUM(costo_crc), 0) AS costo_crc
       FROM ejecuciones_ia WHERE estado='ok'`),
+    select(`SELECT a.codigo, a.nombre,
+      COUNT(e.id) AS ejecuciones,
+      COALESCE(SUM(e.tokens_entrada), 0) AS tokens_entrada,
+      COALESCE(SUM(e.tokens_salida), 0) AS tokens_salida,
+      COALESCE(SUM(e.tokens_total), 0) AS tokens_total,
+      COALESCE(SUM(e.costo_usd), 0) AS costo_usd,
+      COALESCE(SUM(e.costo_crc), 0) AS costo_crc
+      FROM agentes_ia a
+      LEFT JOIN ejecuciones_ia e ON e.agente=a.codigo AND e.estado='ok'
+      GROUP BY a.codigo, a.nombre
+      ORDER BY tokens_total DESC, ejecuciones DESC, a.nombre ASC`),
     getUsdToCrcRate(),
   ])
 
@@ -289,6 +301,45 @@ export async function adminAnalytics() {
       tokens_total: Number(iaTotales?.tokens_total || 0) + Number(ejecucionesAutonomas?.tokens_total || 0),
       costo_usd: Number((Number(iaTotales?.costo_usd || 0) + Number(ejecucionesAutonomas?.costo_usd || 0)).toFixed(6)),
       costo_crc: Number((Number(iaTotales?.costo_crc || 0) + Number(ejecucionesAutonomas?.costo_crc || 0)).toFixed(2)),
+      chat_resumen: {
+        sesiones: Number(iaTotales?.sesiones_total || 0),
+        respuestas: Number(iaTotales?.respuestas_ia || 0),
+        tokens_entrada: Number(iaTotales?.tokens_entrada || 0),
+        tokens_salida: Number(iaTotales?.tokens_salida || 0),
+        tokens_total: Number(iaTotales?.tokens_total || 0),
+        costo_usd: Number(Number(iaTotales?.costo_usd || 0).toFixed(6)),
+        costo_crc: Number(Number(iaTotales?.costo_crc || 0).toFixed(2)),
+      },
+      agentes_resumen: {
+        ejecuciones: Number(ejecucionesAutonomas?.ejecuciones_total || 0),
+        tokens_entrada: Number(ejecucionesAutonomas?.tokens_entrada || 0),
+        tokens_salida: Number(ejecucionesAutonomas?.tokens_salida || 0),
+        tokens_total: Number(ejecucionesAutonomas?.tokens_total || 0),
+        costo_usd: Number(Number(ejecucionesAutonomas?.costo_usd || 0).toFixed(6)),
+        costo_crc: Number(Number(ejecucionesAutonomas?.costo_crc || 0).toFixed(2)),
+      },
+      porModulo: [
+        {
+          codigo: 'chat_paradas',
+          nombre: 'Chat Asistente de Paradas (gpt-4o)',
+          ejecuciones: Number(iaTotales?.respuestas_ia || 0),
+          tokens_entrada: Number(iaTotales?.tokens_entrada || 0),
+          tokens_salida: Number(iaTotales?.tokens_salida || 0),
+          tokens_total: Number(iaTotales?.tokens_total || 0),
+          costo_usd: Number(Number(iaTotales?.costo_usd || 0).toFixed(6)),
+          costo_crc: Number(Number(iaTotales?.costo_crc || 0).toFixed(2)),
+        },
+        ...(iaPorAgente ?? []).map(a => ({
+          codigo: a.codigo,
+          nombre: a.nombre,
+          ejecuciones: Number(a.ejecuciones || 0),
+          tokens_entrada: Number(a.tokens_entrada || 0),
+          tokens_salida: Number(a.tokens_salida || 0),
+          tokens_total: Number(a.tokens_total || 0),
+          costo_usd: Number(Number(a.costo_usd || 0).toFixed(6)),
+          costo_crc: Number(Number(a.costo_crc || 0).toFixed(2)),
+        })),
+      ],
       porUsuario: iaPorUsuario.map(u => ({
         usuario_id: Number(u.usuario_id),
         nombre: u.nombre,

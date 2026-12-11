@@ -86,9 +86,9 @@ export function AiTokenUsagePanel({ usage }) {
       <div className="ai-token-head">
         <div>
           <span className="ai-token-eyebrow">
-            <Sparkles size={13} aria-hidden="true" /> CONSUMO GLOBAL DE API DE IA
+            <Sparkles size={13} aria-hidden="true" /> CONSUMO Y GASTO GENERAL DE IA DEL SISTEMA
           </span>
-          <h2>Tokens y costos acumulados del sistema</h2>
+          <h2>Resumen general de tokens y colones (Chat + Agentes autónomos)</h2>
         </div>
         <div className="ai-token-badges">
           <Status tone="navy">
@@ -102,22 +102,22 @@ export function AiTokenUsagePanel({ usage }) {
 
       <div className="ai-token-kpis">
         <div className="ai-token-kpi">
-          <span>Tokens de entrada</span>
+          <span>Consumo general · Entrada</span>
           <strong>{intFormat.format(usage.tokens_entrada)}</strong>
-          <small>Prompts y contexto enviado</small>
+          <small>Chat + Agentes del sistema</small>
         </div>
         <div className="ai-token-kpi">
-          <span>Tokens de salida</span>
+          <span>Consumo general · Salida</span>
           <strong>{intFormat.format(usage.tokens_salida)}</strong>
-          <small>Respuestas generadas</small>
+          <small>Respuestas y resúmenes</small>
         </div>
         <div className="ai-token-kpi">
-          <span>Total de tokens</span>
+          <span>Total general de tokens</span>
           <strong>{intFormat.format(usage.tokens_total)}</strong>
-          <small>{usage.respuestas_ia} respuestas chat · {usage.ejecuciones_autonomas} ejecuciones auto</small>
+          <small>{usage.respuestas_ia} chat · {usage.ejecuciones_autonomas} ejecuciones IA</small>
         </div>
         <div className="ai-token-kpi ai-token-kpi-cost">
-          <span>Costo total acumulado</span>
+          <span>Gasto general en colones</span>
           <strong>{crcFormat.format(usage.costo_crc)}</strong>
           <small>USD ${Number(usage.costo_usd || 0).toFixed(6)}</small>
         </div>
@@ -254,6 +254,25 @@ export function AiTokenUsagePanel({ usage }) {
               <p className="subtle">Aún no hay consultas recientes.</p>
             )}
           </article>
+        </div>
+      )}
+
+      {usage.porModulo?.length > 0 && (
+        <div className="top-gap">
+          <h3>Consumo y gasto general por módulo / agente IA</h3>
+          <Table
+            headers={['Módulo / Agente IA', 'Ejecuciones', 'Entrada', 'Salida', 'Total tokens', 'USD', 'Gasto (CRC)']}
+            rows={usage.porModulo.map(m => [
+              m.codigo,
+              m.nombre,
+              intFormat.format(m.ejecuciones),
+              intFormat.format(m.tokens_entrada),
+              intFormat.format(m.tokens_salida),
+              <strong>{intFormat.format(m.tokens_total)}</strong>,
+              `$${Number(m.costo_usd || 0).toFixed(5)}`,
+              <strong>{crcFormat.format(m.costo_crc)}</strong>,
+            ])}
+          />
         </div>
       )}
 
