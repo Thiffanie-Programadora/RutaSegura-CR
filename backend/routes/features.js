@@ -106,6 +106,10 @@ featureRouter.post('/admin/fuentes-ia', auth, admin,
   }),
   adminController.createRagSource)
 featureRouter.delete('/admin/fuentes-ia/:id', auth, admin, numericId, aiController.removeRagDocument)
+featureRouter.get('/admin/rag/drive-estado', auth, admin, aiController.getDriveStatus)
+featureRouter.post('/admin/rag/sincronizar-drive', auth, admin,
+  body({ folder_id: optional(string(8, 120)) }),
+  aiController.syncDriveRag)
 
 // Base de conocimiento RAG y agentes de IA
 featureRouter.get('/rag/documentos', auth, aiController.getRagDocuments)

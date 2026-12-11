@@ -4,6 +4,7 @@ import {
   ChevronDown,
   FilePlus2,
   FileText,
+  FolderSync,
   Plus,
   Trash2,
   Upload,
@@ -42,6 +43,8 @@ export function RagKnowledgeBase({ token, user }) {
   const [filter, setFilter] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [docBusy, setDocBusy] = useState(false)
+  const [driveBusy, setDriveBusy] = useState(false)
+  const [driveStatus, setDriveStatus] = useState(null)
   const [docFeedback, setDocFeedback] = useState(null)
 
   const [newTitle, setNewTitle] = useState('')
@@ -67,6 +70,33 @@ export function RagKnowledgeBase({ token, user }) {
     const timer = setInterval(() => reload(v => v + 1), 60_000)
     return () => clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    if (!isAdmin) return undefined
+    const controller = new AbortController()
+    api('/admin/rag/drive-estado', { token, signal: controller.signal })
+      .then(res => {
+        if (!controller.signal.aborted) setDriveStatus(res)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [token, isAdmin])
+
+  async function syncGoogleDrive() {
+    setDriveBusy(true)
+    setDocFeedback(null)
+    try {
+      const res = await api('/admin/rag/sincronizar-drive', { token, method: 'POST', body: {} })
+      setDocFeedback({
+        message: `Google Drive sincronizado: ${res.sincronizados} documento(s) indexados de ${res.total_archivos} archivo(s) encontrados.`,
+      })
+      reload(v => v + 1)
+    } catch (failure) {
+      setDocFeedback({ error: true, message: failure.message })
+    } finally {
+      setDriveBusy(false)
+    }
+  }
 
   async function handleFileUpload(event) {
     const file = event.target.files?.[0]
@@ -159,13 +189,25 @@ export function RagKnowledgeBase({ token, user }) {
           </div>
         </div>
         {isAdmin && (
-          <button
-            type="button"
-            className={showAdd ? 'button button-light button-sm' : 'button button-primary button-sm'}
-            onClick={() => { setShowAdd(v => !v); setDocFeedback(null) }}
-          >
-            {showAdd ? <><X size={15} aria-hidden="true" /> Cerrar</> : <><Plus size={15} aria-hidden="true" /> Agregar documento</>}
-          </button>
+          <div className="admin-actions">
+            <button
+              type="button"
+              className="button button-light button-sm"
+              disabled={driveBusy}
+              onClick={syncGoogleDrive}
+              title={driveStatus?.configured ? 'Sincronizar carpeta de Google Drive' : 'Configura Google Drive en backend/.env'}
+            >
+              <FolderSync size={15} aria-hidden="true" />
+              {driveBusy ? 'Sincronizando Drive…' : 'Sincronizar Drive'}
+            </button>
+            <button
+              type="button"
+              className={showAdd ? 'button button-light button-sm' : 'button button-primary button-sm'}
+              onClick={() => { setShowAdd(v => !v); setDocFeedback(null) }}
+            >
+              {showAdd ? <><X size={15} aria-hidden="true" /> Cerrar</> : <><Plus size={15} aria-hidden="true" /> Agregar documento</>}
+            </button>
+          </div>
         )}
       </section>
 
