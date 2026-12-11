@@ -1,5 +1,27 @@
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { ChevronDown, Coins, Cpu, Sparkles } from 'lucide-react'
 import { Panel, Status, Table } from './ui'
+
+const BRAND = {
+  navy: '#102841',
+  teal: '#0c6b6e',
+  emerald: '#1b9b88',
+  gold: '#c7ad6e',
+  blue: '#2f6b9a',
+}
 
 const intFormat = new Intl.NumberFormat('es-CR')
 const crcFormat = new Intl.NumberFormat('es-CR', {
@@ -16,6 +38,29 @@ const formatDateTime = new Intl.DateTimeFormat('es-CR', {
 
 export function AiTokenUsagePanel({ usage }) {
   if (!usage) return null
+
+  const splitData = [
+    { name: 'Entrada', value: usage.tokens_entrada || 0, color: BRAND.navy },
+    { name: 'Salida', value: usage.tokens_salida || 0, color: BRAND.teal },
+  ].filter(item => item.value > 0)
+
+  const userChartData = (usage.porUsuario ?? []).map(u => ({
+    nombre: u.nombre.split(' ').slice(0, 2).join(' '),
+    entrada: u.tokens_entrada,
+    salida: u.tokens_salida,
+    total: u.tokens_total,
+    crc: u.costo_crc,
+  }))
+
+  const trendData = [...(usage.recientes ?? [])]
+    .reverse()
+    .map((m, idx) => ({
+      consulta: `#${idx + 1}`,
+      tokens: m.tokens_total,
+      entrada: m.tokens_entrada,
+      salida: m.tokens_salida,
+      crc: m.costo_crc,
+    }))
 
   return (
     <Panel className="ai-token-panel">
@@ -58,6 +103,106 @@ export function AiTokenUsagePanel({ usage }) {
           <small>USD ${Number(usage.costo_usd || 0).toFixed(6)}</small>
         </div>
       </div>
+
+      {(splitData.length > 0 || userChartData.length > 0 || trendData.length > 0) && (
+        <div className="ai-token-charts-grid">
+          <article className="ai-token-chart-card">
+            <div className="ai-chart-head">
+              <h3>Distribución Entrada vs. Salida</h3>
+              <span>{intFormat.format(usage.tokens_total)} tokens</span>
+            </div>
+            {splitData.length > 0 ? (
+              <div className="ai-chart-box">
+                <ResponsiveContainer width="100%" height={220}>
+                  <PieChart>
+                    <Pie
+                      data={splitData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={52}
+                      outerRadius={78}
+                      paddingAngle={3}
+                    >
+                      {splitData.map(entry => <Cell key={entry.name} fill={entry.color} />)}
+                    </Pie>
+                    <Tooltip formatter={val => `${intFormat.format(val)} tokens`} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="ai-chart-legend">
+                  {splitData.map(item => (
+                    <span key={item.name}>
+                      <i style={{ background: item.color }} aria-hidden="true" />
+                      {item.name}: <strong>{intFormat.format(item.value)}</strong>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="subtle">Sin tokens registrados todavía.</p>
+            )}
+          </article>
+
+          <article className="ai-token-chart-card">
+            <div className="ai-chart-head">
+              <h3>Tokens por usuario</h3>
+              <span>Entrada y salida</span>
+            </div>
+            {userChartData.length > 0 ? (
+              <div className="ai-chart-box">
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={userChartData} margin={{ top: 10, right: 12, left: -12, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e4edf5" />
+                    <XAxis dataKey="nombre" tick={{ fontSize: 11, fill: '#486581' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#486581' }} />
+                    <Tooltip formatter={val => `${intFormat.format(val)} tokens`} />
+                    <Bar dataKey="entrada" name="Entrada" fill={BRAND.navy} radius={[5, 5, 0, 0]} />
+                    <Bar dataKey="salida" name="Salida" fill={BRAND.teal} radius={[5, 5, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <p className="subtle">Sin usuarios con consumo aún.</p>
+            )}
+          </article>
+
+          <article className="ai-token-chart-card ai-token-chart-wide">
+            <div className="ai-chart-head">
+              <h3>Consumo por consulta reciente</h3>
+              <span>Últimas {trendData.length} consultas</span>
+            </div>
+            {trendData.length > 0 ? (
+              <div className="ai-chart-box">
+                <ResponsiveContainer width="100%" height={220}>
+                  <AreaChart data={trendData} margin={{ top: 10, right: 16, left: -10, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="aiTokensFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor={BRAND.teal} stopOpacity={0.32} />
+                        <stop offset="95%" stopColor={BRAND.teal} stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e4edf5" />
+                    <XAxis dataKey="consulta" tick={{ fontSize: 11, fill: '#486581' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#486581' }} />
+                    <Tooltip formatter={(val, name) => name === 'Costo CRC' ? crcFormat.format(val) : `${intFormat.format(val)} tokens`} />
+                    <Area
+                      type="monotone"
+                      dataKey="tokens"
+                      name="Total tokens"
+                      stroke={BRAND.teal}
+                      strokeWidth={2.5}
+                      fill="url(#aiTokensFill)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <p className="subtle">Aún no hay consultas recientes.</p>
+            )}
+          </article>
+        </div>
+      )}
 
       {usage.porUsuario?.length > 0 ? (
         <div className="top-gap">
