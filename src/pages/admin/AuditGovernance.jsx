@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Activity, BusFront, CalendarDays, FileCheck2, Route, ShieldCheck, Users } from 'lucide-react'
+import { AiTokenUsagePanel } from '../../components/AiTokenUsagePanel'
 import { ExpiryAgentPanel } from '../../components/ExpiryAgentPanel'
 import { OperationalCharts } from '../../components/OperationalCharts'
 import { Metrics, Notice, Panel, Status, Table } from '../../components/ui'
@@ -234,6 +235,8 @@ export function AdminDashboard({ token }) {
           />
 
           <ExpiryAgentPanel report={data.vencimientos} />
+
+          <AiTokenUsagePanel usage={data.estadisticas?.consumoIa} />
 
           <Panel title="Accesos directos de supervisión y control exclusivo">
             <p className="subtle">

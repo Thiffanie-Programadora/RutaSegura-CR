@@ -2903,6 +2903,28 @@ tbody tr:nth-child(even) {
 @media (max-width: 760px) {
   .rp-route-controls-grid { grid-template-columns: 1fr; }
 }
+
+.ai-token-panel { display: grid; gap: .85rem; }
+.ai-token-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.ai-token-eyebrow { display: inline-flex; align-items: center; gap: .32rem; font-size: .72rem; font-weight: 800; letter-spacing: .04em; color: var(--teal); }
+.ai-token-head h2 { margin: .15rem 0 0; font-size: 1.08rem; color: var(--navy); }
+.ai-token-badges { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+.ai-token-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+.ai-token-kpi {
+  background: #f7fafd;
+  border: 1px solid #dfeaf3;
+  border-radius: 12px;
+  padding: .75rem .9rem;
+  display: grid;
+  gap: .16rem;
+}
+.ai-token-kpi span { font-size: .74rem; font-weight: 700; color: var(--muted); }
+.ai-token-kpi strong { font-size: 1.28rem; font-weight: 800; color: var(--navy); font-variant-numeric: tabular-nums; }
+.ai-token-kpi small { font-size: .71rem; color: #627d98; }
+.ai-token-kpi-cost { background: #eef8f8; border-color: #bfe4e4; }
+.ai-token-kpi-cost strong { color: #0b5d66; }
+@media (max-width: 900px) { .ai-token-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .ai-token-kpis { grid-template-columns: 1fr; } }
 .rp-map-hud {
   position: absolute;
   top: 12px;

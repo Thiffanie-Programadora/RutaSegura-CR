@@ -1,4 +1,5 @@
 import { select } from './auth.js'
+import { getUsdToCrcRate } from '../services/stops-chat-agent.js'
 
 const adminQueries = {
   flota: `SELECT m.id, m.placa, m.capacidad_max, m.chofer_id, u.nombre AS chofer FROM microbuses m
@@ -129,7 +130,20 @@ export async function adminOverview() {
 }
 
 export async function adminAnalytics() {
-  const [ocupacionRutas, actividadDiaria, metodosAbordaje, mensualidades, usuariosPorRol, [biometria], [totales]] = await Promise.all([
+  const [
+    ocupacionRutas,
+    actividadDiaria,
+    metodosAbordaje,
+    mensualidades,
+    usuariosPorRol,
+    [biometria],
+    [totales],
+    [iaTotales],
+    iaPorUsuario,
+    iaRecientes,
+    [ejecucionesAutonomas],
+    exchange,
+  ] = await Promise.all([
     select(`SELECT r.id, r.nombre, r.jornada, m.placa, m.capacidad_max,
       (SELECT COUNT(*) FROM asignaciones a JOIN estudiantes e ON e.id=a.estudiante_id
         WHERE a.ruta_id=r.id AND e.anonimizado_en IS NULL) AS asignados
@@ -176,6 +190,35 @@ export async function adminAnalytics() {
       (SELECT COUNT(*) FROM abordajes WHERE resultado='confirmado') AS abordajes_confirmados,
       (SELECT COUNT(*) FROM ausencias WHERE cancelado_en IS NULL) AS ausencias_activas,
       (SELECT COUNT(*) FROM notificaciones WHERE estado='enviada') AS notificaciones_enviadas`),
+    select(`SELECT
+      COUNT(*) AS sesiones_total,
+      COALESCE(SUM(tokens_entrada_acum), 0) AS tokens_entrada,
+      COALESCE(SUM(tokens_salida_acum), 0) AS tokens_salida,
+      COALESCE(SUM(tokens_total_acum), 0) AS tokens_total,
+      COALESCE(SUM(costo_usd_acum), 0) AS costo_usd,
+      COALESCE(SUM(costo_crc_acum), 0) AS costo_crc,
+      (SELECT COUNT(*) FROM chat_paradas_mensajes WHERE rol='assistant') AS respuestas_ia
+      FROM chat_paradas_sesiones`),
+    select(`SELECT u.id AS usuario_id, u.nombre, u.correo,
+      COUNT(s.id) AS sesiones,
+      COALESCE(SUM(s.tokens_entrada_acum), 0) AS tokens_entrada,
+      COALESCE(SUM(s.tokens_salida_acum), 0) AS tokens_salida,
+      COALESCE(SUM(s.tokens_total_acum), 0) AS tokens_total,
+      COALESCE(SUM(s.costo_usd_acum), 0) AS costo_usd,
+      COALESCE(SUM(s.costo_crc_acum), 0) AS costo_crc
+      FROM chat_paradas_sesiones s
+      JOIN usuarios u ON u.id=s.usuario_id
+      GROUP BY u.id, u.nombre, u.correo
+      ORDER BY tokens_total DESC LIMIT 20`),
+    select(`SELECT m.id, u.nombre AS usuario, r.nombre AS ruta, m.modelo,
+      m.tokens_entrada, m.tokens_salida, m.tokens_total, m.costo_usd, m.costo_crc, m.creado_en
+      FROM chat_paradas_mensajes m
+      JOIN usuarios u ON u.id=m.usuario_id
+      JOIN rutas r ON r.id=m.ruta_id
+      WHERE m.rol='assistant' AND m.tokens_total > 0
+      ORDER BY m.id DESC LIMIT 15`),
+    select(`SELECT COUNT(*) AS total FROM ejecuciones_ia WHERE estado='ok'`),
+    getUsdToCrcRate(),
   ])
 
   return {
@@ -226,6 +269,42 @@ export async function adminAnalytics() {
       abordajesConfirmados: Number(totales?.abordajes_confirmados || 0),
       ausenciasActivas: Number(totales?.ausencias_activas || 0),
       notificacionesEnviadas: Number(totales?.notificaciones_enviadas || 0),
+    },
+    consumoIa: {
+      modelo: (process.env.OPENAI_VISION_MODEL || 'gpt-4o').trim(),
+      tipo_cambio_crc: exchange.rate,
+      fuente_tc: exchange.source,
+      sesiones_total: Number(iaTotales?.sesiones_total || 0),
+      respuestas_ia: Number(iaTotales?.respuestas_ia || 0),
+      ejecuciones_autonomas: Number(ejecucionesAutonomas?.total || 0),
+      tokens_entrada: Number(iaTotales?.tokens_entrada || 0),
+      tokens_salida: Number(iaTotales?.tokens_salida || 0),
+      tokens_total: Number(iaTotales?.tokens_total || 0),
+      costo_usd: Number(Number(iaTotales?.costo_usd || 0).toFixed(6)),
+      costo_crc: Number(Number(iaTotales?.costo_crc || 0).toFixed(2)),
+      porUsuario: iaPorUsuario.map(u => ({
+        usuario_id: Number(u.usuario_id),
+        nombre: u.nombre,
+        correo: u.correo,
+        sesiones: Number(u.sesiones || 0),
+        tokens_entrada: Number(u.tokens_entrada || 0),
+        tokens_salida: Number(u.tokens_salida || 0),
+        tokens_total: Number(u.tokens_total || 0),
+        costo_usd: Number(Number(u.costo_usd || 0).toFixed(6)),
+        costo_crc: Number(Number(u.costo_crc || 0).toFixed(2)),
+      })),
+      recientes: iaRecientes.map(m => ({
+        id: Number(m.id),
+        usuario: m.usuario,
+        ruta: m.ruta,
+        modelo: m.modelo || '—',
+        tokens_entrada: Number(m.tokens_entrada || 0),
+        tokens_salida: Number(m.tokens_salida || 0),
+        tokens_total: Number(m.tokens_total || 0),
+        costo_usd: Number(Number(m.costo_usd || 0).toFixed(6)),
+        costo_crc: Number(Number(m.costo_crc || 0).toFixed(2)),
+        creado_en: m.creado_en,
+      })),
     },
   }
 }
