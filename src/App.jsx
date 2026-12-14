@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { Notice } from './components/ui'
+import { SpeechProvider } from './components/ReadAloud'
+import { ThemeProvider } from './components/ThemeToggle'
 import { Portal } from './layouts/Portal'
 import { AuthPage } from './pages/public/AuthPage'
 import { Home } from './pages/public/Home'
@@ -8,6 +10,7 @@ import { LegalPage } from './pages/public/LegalPage'
 import { homeFor, pages, roles } from './routes/portal-config'
 import { api } from './services/api'
 import './styles/App.css'
+import './styles/theme.css'
 
 function Application() {
   const navigate = useNavigate()
@@ -76,11 +79,14 @@ function Application() {
     <Route path="/privacidad" element={<LegalPage key="privacidad" type="privacidad" />} />
     <Route path="/terminos" element={<LegalPage key="terminos" type="terminos" />} />
     <Route path="/ia/rag" element={<Navigate to="/familia/documentos" replace />} />
+    <Route path="/ia/rutaguia" element={status === 'checking'
+      ? <main className="centered"><Notice error={Boolean(session.error)}>{session.error || 'Verificando sesión…'}</Notice></main>
+      : <Navigate to={user && homeFor(user.roles) ? `${roles[homeFor(user.roles)].home}?chat=ruti` : '/login'} replace />} />
     {pages.map(page => <Route key={page.path} path={page.path} element={portal(page)} />)}
     <Route path="*" element={<main className="centered"><h1>Página no encontrada</h1><Link to="/">Volver al inicio</Link></main>} />
   </Routes>
 }
 
 export default function App() {
-  return <BrowserRouter><Application /></BrowserRouter>
+  return <ThemeProvider><BrowserRouter><SpeechProvider><Application /></SpeechProvider></BrowserRouter></ThemeProvider>
 }

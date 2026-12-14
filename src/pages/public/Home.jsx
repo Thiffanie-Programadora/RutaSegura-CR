@@ -17,6 +17,8 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Brand } from '../../components/ui'
+import { ThemeToggle } from '../../components/ThemeToggle'
+import { CursorReadButton } from '../../components/ReadAloud'
 import '../../styles/Home.css'
 
 const pillars = [
@@ -186,6 +188,8 @@ export function Home({ portalPath }) {
             <a className="home-nav-link" href="#preguntas">Preguntas</a>
           </nav>
           <div className="home-header-actions">
+            <CursorReadButton compact />
+            <ThemeToggle />
             {portalPath ? (
               <Link className="button button-primary" to={entry}>
                 {entryLabel}

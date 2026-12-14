@@ -4,6 +4,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../../services/api'
 import { LiveMap } from '../../components/LiveMap'
 import { Brand, Notice } from '../../components/ui'
+import { ThemeToggle } from '../../components/ThemeToggle'
+import { CursorReadButton } from '../../components/ReadAloud'
 
 function Password({ newPassword = false, label = 'Contraseña' }) {
   const [visible, setVisible] = useState(false)
@@ -190,7 +192,9 @@ export function AuthPage({ mode, onLogin }) {
 
   return (
     <div className="auth-page">
-      <header className="public-header"><Brand /></header>
+      <header className="public-header"><Brand /><div className="public-accessibility">
+        <CursorReadButton compact /><ThemeToggle />
+      </div></header>
       <main className="auth-main">
         <section className="auth-story" aria-label="Transporte estudiantil">
           <div className="story-content">

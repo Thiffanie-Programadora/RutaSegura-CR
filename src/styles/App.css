@@ -6470,5 +6470,302 @@ tbody tr:nth-child(even) {
 }
 
 .tracking-map-line-gps {
-  border-top: 3px dashed #d97706;
+  width: 0.45rem;
+  height: 0.45rem;
+  border: 0;
+  border-radius: 50%;
+  background: #d97706;
+}
+
+.student-trip-status h3 {
+  margin: 0 0 0.65rem;
+}
+
+.student-trip-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.student-trip-stages li {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.75rem;
+  border: 1px solid #d5e2ec;
+  border-radius: 0.65rem;
+}
+
+.family-route-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+
+.family-route-heading h3 {
+  margin: 0;
+}
+
+.family-route-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.family-route-options button {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.75rem;
+  border: 1px solid #d5e2ec;
+  border-radius: 0.65rem;
+  background: #fff;
+  color: #18354f;
+  text-align: left;
+  cursor: pointer;
+}
+
+.family-route-options button[aria-pressed="true"] {
+  border-color: #008391;
+  background: #edf8f8;
+}
+
+.family-route-options button:hover,
+.family-route-options button:focus-visible {
+  border-color: #008391;
+}
+
+.ruti-widget {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 4;
+  display: grid;
+  justify-items: end;
+  gap: 0.65rem;
+}
+
+.ruti-launcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 52px;
+  padding: 0.4rem 0.85rem 0.4rem 0.4rem;
+  border: 1px solid #226c79;
+  border-radius: 999px;
+  background: #12344d;
+  color: #fff;
+  font-weight: 800;
+  box-shadow: 0 6px 22px #102a4338;
+  cursor: pointer;
+}
+
+.ruti-launcher:hover {
+  background: #145566;
+}
+
+.ruti-launcher:focus-visible,
+.ruti-close:focus-visible {
+  outline: 2px solid #d2a85b;
+  outline-offset: 3px;
+}
+
+.ruti-avatar {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #fff;
+  object-fit: cover;
+}
+
+.ruti-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(24rem, calc(100vw - 2rem));
+  max-height: min(37rem, calc(100dvh - 6rem));
+  overflow: hidden;
+  border: 1px solid #cbdde8;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 14px 40px #102a4338;
+}
+
+.ruti-panel[hidden] {
+  display: none;
+}
+
+.ruti-header {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 0.8rem;
+  background: #12344d;
+  color: #fff;
+}
+
+.ruti-header h2,
+.ruti-header p {
+  margin: 0;
+  color: inherit;
+}
+
+.ruti-header h2 { font-size: 1.05rem; }
+.ruti-header p { font-size: 0.75rem; color: #dcebf1; }
+
+.ruti-close {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-left: auto;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.ruti-close:hover {
+  background: #ffffff25;
+}
+
+.route-guide-context {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.65rem;
+  color: var(--navy);
+  font-size: 0.8rem;
+}
+
+.route-guide-messages {
+  display: grid;
+  align-content: start;
+  flex: 1 1 14rem;
+  gap: 0.55rem;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.65rem;
+  background: #f8fbfd;
+}
+
+.route-guide-prompts {
+  padding: 0.55rem 0.65rem;
+  border-top: 1px solid #e0eaf3;
+}
+
+.public-accessibility {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.read-aloud-control {
+  display: inline-grid;
+  justify-items: start;
+  gap: 0.35rem;
+}
+
+.button.read-aloud-button {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 0.65rem;
+}
+
+.read-aloud-feedback {
+  color: var(--muted);
+  font-size: 0.84rem;
+  max-width: 25rem;
+}
+
+.ruti-voice-preference {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.ruti-voice-preference label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 32px;
+  font-size: 0.8rem;
+}
+
+.ruti-panel .read-aloud-button {
+  justify-self: start;
+}
+
+.cursor-read-control {
+  position: relative;
+}
+
+.cursor-read-control .read-aloud-feedback {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  width: min(15rem, 55vw);
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.65rem;
+  background: #12364b;
+  color: #fff;
+  pointer-events: none;
+}
+
+.cursor-reading-highlight {
+  position: fixed;
+  z-index: 2147483647;
+  pointer-events: none;
+  border-radius: 0.45rem;
+}
+
+.cursor-reading-highlight::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 2px solid #38dcc6;
+  box-shadow: 0 0 0 1px #12445d, 0 0 12px #38dcc677;
+}
+
+@media (max-width: 550px) {
+  .public-accessibility .button.read-aloud-button,
+  .home-header-actions .button.read-aloud-button {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0.35rem;
+  }
+
+  .public-accessibility .read-aloud-button span,
+  .home-header-actions .read-aloud-button span {
+    display: none;
+  }
+}
+
+.ruti-welcome {
+  width: fit-content;
+}
+
+.ruti-panel > .notice {
+  margin: 0.4rem 0.65rem;
+}
+
+@media (max-width: 900px) {
+  .ruti-widget-above-nav {
+    bottom: calc(4.25rem + env(safe-area-inset-bottom));
+  }
+
+  .ruti-widget-above-nav .ruti-panel {
+    max-height: min(34rem, calc(100dvh - 9.5rem));
+  }
 }

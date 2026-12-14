@@ -2,6 +2,8 @@ import { ArrowLeft, FileText, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { PolicyDocument } from '../../components/PolicyList'
 import { Brand, Notice, Panel, Status } from '../../components/ui'
+import { ThemeToggle } from '../../components/ThemeToggle'
+import { CursorReadButton } from '../../components/ReadAloud'
 import { usePolicies } from '../../hooks/usePolicies'
 
 export function LegalPage({ type }) {
@@ -13,6 +15,7 @@ export function LegalPage({ type }) {
     <div className="auth-page">
       <header className="public-header">
         <Brand />
+        <div className="public-accessibility"><CursorReadButton compact /><ThemeToggle /></div>
       </header>
       <main className="legal-main">
         <div className="legal-container">
