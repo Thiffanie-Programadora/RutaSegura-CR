@@ -56,13 +56,18 @@ function RecoveryFlow({ onSuccess }) {
 
   async function confirmReset(event) {
     event.preventDefault()
+    const { token, clave } = Object.fromEntries(new FormData(event.currentTarget))
+    const recoveryCode = String(token).trim().toLowerCase()
+    if (!/^[a-f0-9]{64}$/.test(recoveryCode)) {
+      setError('Pega el código de 64 letras y números que recibiste en Gmail en la primera casilla.')
+      return
+    }
     setBusy(true)
     setError('')
-    const { token, clave } = Object.fromEntries(new FormData(event.currentTarget))
     try {
       await api('/auth/restablecer', {
         method: 'POST',
-        body: { token: String(token).trim(), clave },
+        body: { token: recoveryCode, clave },
       })
       onSuccess()
     } catch (failure) {
@@ -110,13 +115,13 @@ function RecoveryFlow({ onSuccess }) {
             <input
               name="token"
               required
-              minLength={64}
               maxLength={64}
               autoComplete="one-time-code"
               placeholder="Pega aquí el código de 64 caracteres"
               disabled={busy}
             />
           </label>
+          <p className="subtle">Copia el código del mensaje más reciente de RutaSegura en Gmail.</p>
           <Password newPassword label="Nueva contraseña" />
           <button className="button button-primary full" disabled={busy}>
             {busy ? 'Actualizando…' : 'Guardar nueva contraseña'}

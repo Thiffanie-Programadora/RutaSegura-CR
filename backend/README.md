@@ -137,3 +137,15 @@ Con el motor en marcha, ejecuta el siguiente comando desde otra terminal. Recorr
 ```powershell
 npm.cmd --prefix backend run test:ia:real
 ```
+## Cargar documentos de la Base RAG en Google Drive
+
+Habilita la API de Google Drive en tu proyecto de Google Cloud y configura `GOOGLE_DRIVE_FOLDER_ID` con el ID de la carpeta. El backend usa esa carpeta para subir e indexar documentos. Configura una de estas opciones en `backend/.env`.
+
+- **Unidad compartida de Google Workspace.** Crea una carpeta dentro de la unidad compartida, concede a la cuenta de servicio el rol **Colaborador** o superior y establece `GOOGLE_SERVICE_ACCOUNT_JSON` con el JSON o la ruta a la clave (relativa al directorio de ejecución del backend si corresponde). Usa el ID de la carpeta de la unidad compartida. Google limita la creación mediante cuentas de servicio a unidades compartidas porque esas cuentas carecen de cuota de almacenamiento propia. [Documentación de unidades compartidas](https://developers.google.com/workspace/drive/api/guides/about-shareddrives)
+- **Mi unidad.** Crea un cliente OAuth web y configura su pantalla de consentimiento en Google Cloud. Autoriza con una cuenta de Google que pueda editar la carpeta. Solicita acceso sin conexión (`access_type=offline`) y el alcance `https://www.googleapis.com/auth/drive` para listar, leer y reemplazar documentos que ya están en la carpeta. Guarda el ID del cliente, su secreto y el token de actualización en `GOOGLE_DRIVE_OAUTH_CLIENT_ID`, `GOOGLE_DRIVE_OAUTH_CLIENT_SECRET` y `GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN`. Puedes obtener el token en [OAuth Playground](https://developers.google.com/oauthplayground/) usando tus propias credenciales de cliente y registrando `https://developers.google.com/oauthplayground` como URI de redirección autorizada. [Guía de OAuth para servidores web](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+Una vez que las tres variables OAuth estén configuradas, el backend las usa para la carga y la sincronización. Guarda las credenciales únicamente en el backend. La clave de API sigue disponible para sincronizar archivos públicos.
+
+Para **Mis documentos** en el Portal familiar, crea otra carpeta de Drive con acceso general **Restringido** y guarda su ID en `GOOGLE_DRIVE_FAMILY_FOLDER_ID`. Da acceso solamente a la credencial del backend según el tipo de unidad descrito arriba y reinicia el backend. Las familias pueden subir hasta 10 archivos por estudiante y de hasta 1 MiB cada uno. Se aceptan PDF y archivos `.md` o `.txt` en UTF-8. La carga rechaza duplicados por nombre o contenido. El chofer descarga desde **Documentos de familias**, según las asignaciones vigentes. Los archivos familiares quedan fuera del índice RAG general.
+
+El agente de documentos comprueba el formato, tamaño y estructura básica antes de la carga. La revisión aprobada se vincula al contenido del archivo guardado en Drive. Las familias pueden pulsar **Revisar archivo** en sus documentos pendientes. La autenticidad y la vigencia requieren revisión humana.

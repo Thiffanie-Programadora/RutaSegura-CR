@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
-import { Router } from 'express'
+import { raw, Router } from 'express'
 import * as adminController from '../controllers/admin.js'
 import * as aiController from '../controllers/ai.js'
 import * as governanceController from '../controllers/governance.js'
@@ -10,11 +10,13 @@ import { HttpError } from '../middlewares/errors.js'
 import { body, choice, date, email, integer, numericId, optional, password, string } from '../middlewares/input.js'
 import { limitAgentCalls, limitAuthAttempts, limitSensitiveAttempts } from '../middlewares/rate-limit.js'
 import { validateAgent } from '../services/agents.js'
+import { maxDriveUploadBytes } from '../services/rag.js'
 
 export const featureRouter = Router()
 const auth = authenticate
 const admin = allowRoles('admin')
 const driver = allowRoles('chofer', 'admin')
+const assignedDriver = allowRoles('chofer')
 const family = allowRoles('encargado')
 const familyOrAdmin = allowRoles('encargado', 'admin')
 const audit = allowRoles('auditor', 'admin')
@@ -107,9 +109,20 @@ featureRouter.post('/admin/fuentes-ia', auth, admin,
   adminController.createRagSource)
 featureRouter.delete('/admin/fuentes-ia/:id', auth, admin, numericId, aiController.removeRagDocument)
 featureRouter.get('/admin/rag/drive-estado', auth, admin, aiController.getDriveStatus)
+featureRouter.post('/admin/rag/subir-drive', auth, admin,
+  raw({ type: 'application/octet-stream', limit: maxDriveUploadBytes, inflate: false }),
+  aiController.uploadDriveRag)
 featureRouter.post('/admin/rag/sincronizar-drive', auth, admin,
   body({ folder_id: optional(string(8, 120)) }),
   aiController.syncDriveRag)
+featureRouter.get('/familia/documentos', auth, family, aiController.getFamilyDocuments(false))
+featureRouter.get('/familia/documentos/:id', auth, family, aiController.downloadFamilyDocument(false))
+featureRouter.post('/familia/documentos/:id/revisar', auth, family, aiController.reviewFamilyDocument)
+featureRouter.post('/familia/documentos', auth, family,
+  raw({ type: 'application/octet-stream', limit: maxDriveUploadBytes, inflate: false }),
+  aiController.uploadFamilyDocument)
+featureRouter.get('/chofer/documentos', auth, assignedDriver, aiController.getFamilyDocuments(true))
+featureRouter.get('/chofer/documentos/:id', auth, assignedDriver, aiController.downloadFamilyDocument(true))
 
 // Base de conocimiento RAG y agentes de IA
 featureRouter.get('/rag/documentos', auth, aiController.getRagDocuments)

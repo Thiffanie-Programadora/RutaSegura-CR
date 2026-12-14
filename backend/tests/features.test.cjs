@@ -72,6 +72,186 @@ test('valida entradas, permisos, restricciones SQL y altas administrativas', asy
   expect((await call('/admin/usuarios/1/roles', 'PUT', { roles: ['chofer'] }, tokens[1])).status).toBe(409)
 })
 
+test('sube POLITICAS.md como administrador, confirma duplicados e indexa por separado', async () => {
+  const folderId = 'carpeta-prueba'
+  const driveId = 'archivo-prueba'
+  const webViewLink = `https://drive.google.com/file/d/${driveId}/view`
+  const content = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../docs/POLITICAS.md'))
+  const env = {
+    GOOGLE_DRIVE_FOLDER_ID: folderId,
+    GOOGLE_DRIVE_OAUTH_CLIENT_ID: 'client',
+    GOOGLE_DRIVE_OAUTH_CLIENT_SECRET: 'secret',
+    GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN: 'refresh',
+  }
+  const originalEnv = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]))
+  Object.assign(process.env, env)
+
+  let uploaded = false
+  const writes = []
+  const fetchReal = global.fetch
+  const mockFetch = jest.spyOn(global, 'fetch').mockImplementation(async (input, options) => {
+    const remote = new URL(input)
+    if (remote.hostname === '127.0.0.1') return fetchReal(input, options)
+    if (remote.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: 'prueba' })
+    if (remote.pathname === `/drive/v3/files/${folderId}`) {
+      return Response.json({ mimeType: 'application/vnd.google-apps.folder', capabilities: { canAddChildren: true } })
+    }
+    if (remote.pathname.startsWith('/upload/drive/v3/files')) {
+      writes.push({ method: options.method, path: remote.pathname, body: options.body })
+      uploaded = true
+      return Response.json({ id: driveId, name: 'POLITICAS.md', webViewLink })
+    }
+    if (remote.pathname === '/drive/v3/files') {
+      return Response.json({ files: uploaded ? [{
+        id: driveId, name: 'POLITICAS.md', mimeType: 'text/markdown', webViewLink,
+        capabilities: { canModifyContent: true },
+      }] : [] })
+    }
+    if (remote.pathname === `/drive/v3/files/${driveId}`) return new Response(content)
+    throw new Error('Solicitud de prueba inesperada')
+  })
+  function upload(token, body = content, query = 'nombre=POLITICAS.md') {
+    return fetch(url + '/admin/rag/subir-drive?' + query, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', ...(token && { Authorization: 'Bearer ' + token }) },
+      body,
+    })
+  }
+
+  try {
+    expect((await upload()).status).toBe(401)
+    expect((await upload(tokens[3])).status).toBe(403)
+    expect((await upload(tokens[1], content, 'nombre=POLITICAS.pdf')).status).toBe(400)
+    expect((await upload(tokens[1], Buffer.from([0xff]))).status).toBe(400)
+    expect((await upload(tokens[1], Buffer.alloc(1024 * 1024 + 1))).status).toBe(413)
+    expect(writes).toHaveLength(0)
+    const created = await upload(tokens[1])
+    expect(created.status).toBe(201)
+    expect(await created.json()).toMatchObject({ archivo: { id: driveId, name: 'POLITICAS.md', webViewLink } })
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/upload/drive/v3/files' })
+    expect(writes[0].body.includes(content)).toBe(true)
+
+    const duplicate = await upload(tokens[1])
+    expect(duplicate.status).toBe(409)
+    expect(await duplicate.json()).toEqual({ conflicto: { id: driveId } })
+    expect(writes).toHaveLength(1)
+    expect((await upload(tokens[1], content, 'nombre=POLITICAS.md&reemplazar=archivo-ajeno')).status).toBe(409)
+    expect((await upload(tokens[1], content, `nombre=POLITICAS.md&reemplazar=${driveId}`)).status).toBe(200)
+    expect(writes[1]).toMatchObject({ method: 'PATCH', path: `/upload/drive/v3/files/${driveId}` })
+
+    const before = await call('/rag/documentos', 'GET', undefined, tokens[1])
+    expect(before.value.documentos.some(doc => doc.fuente_url === webViewLink)).toBe(false)
+    const sync = await call('/admin/rag/sincronizar-drive', 'POST', {}, tokens[1])
+    expect(sync.status).toBe(200)
+    expect(sync.value.documentos).toEqual([expect.objectContaining({ drive_id: driveId, titulo: 'POLITICAS' })])
+    const after = await call('/rag/documentos', 'GET', undefined, tokens[1])
+    expect(after.value.documentos).toContainEqual(expect.objectContaining({ fuente_url: webViewLink, titulo: 'POLITICAS' }))
+  } finally {
+    mockFetch.mockRestore()
+    for (const [key, value] of Object.entries(originalEnv)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
+test('la familia carga documentos privados y solo el chofer asignado tiene acceso', async () => {
+  const folder = 'carpeta-familias'
+  const body = 'Documento de ejemplo para el chofer.'
+  const { createHash } = require('node:crypto')
+  const sha256 = createHash('sha256').update(body).digest('hex')
+  const md5Checksum = createHash('md5').update(body).digest('hex')
+  const file = {
+    id: 'documento-familia', name: 'Nota.txt', parents: [folder], md5Checksum,
+    appProperties: { familia: '3', estudiante: '1', sha256, revisionTecnica: md5Checksum },
+  }
+  const other = { ...file, id: 'documento-ajeno', appProperties: { familia: '99', estudiante: '9' } }
+  const env = {
+    GOOGLE_DRIVE_FAMILY_FOLDER_ID: folder,
+    GOOGLE_DRIVE_OAUTH_CLIENT_ID: 'client',
+    GOOGLE_DRIVE_OAUTH_CLIENT_SECRET: 'secret',
+    GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN: 'refresh',
+  }
+  const previousEnv = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]))
+  Object.assign(process.env, env)
+  let uploaded = false
+  let filled = false
+  const fetchReal = global.fetch
+  const mockFetch = jest.spyOn(global, 'fetch').mockImplementation(async (input, options) => {
+    const remote = new URL(input)
+    if (remote.hostname === '127.0.0.1') return fetchReal(input, options)
+    if (remote.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: 'prueba' })
+    if (remote.pathname === `/drive/v3/files/${folder}`) {
+      return Response.json({ mimeType: 'application/vnd.google-apps.folder', capabilities: { canAddChildren: true } })
+    }
+    if (remote.pathname === '/upload/drive/v3/files') {
+      expect(options.body.toString()).toContain(JSON.stringify(file.appProperties))
+      uploaded = true
+      return Response.json(file)
+    }
+    if (remote.pathname === '/drive/v3/files') {
+      expect(remote.searchParams.get('q')).toContain("value='3'")
+      return Response.json({ files: filled
+        ? Array.from({ length: 10 }, (_, i) => ({ ...file, name: `Nota ${i}.txt` }))
+        : uploaded ? [file] : [] })
+    }
+    if (remote.pathname === `/drive/v3/files/${file.id}`) {
+      if (options?.method === 'PATCH') {
+        Object.assign(file.appProperties, JSON.parse(options.body).appProperties)
+      }
+      return remote.searchParams.get('alt') === 'media' ? new Response(body) : Response.json(file)
+    }
+    if (remote.pathname === `/drive/v3/files/${other.id}`) return Response.json(other)
+    throw new Error('Solicitud de prueba inesperada')
+  })
+  const upload = (token, name = 'Nota.txt', student = '1', content = body) => fetch(
+    url + `/familia/documentos?nombre=${encodeURIComponent(name)}&estudiante=${student}`, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/octet-stream' }, body: content,
+  })
+
+  try {
+    expect((await upload(tokens[2])).status).toBe(403)
+    expect((await upload(tokens[1])).status).toBe(403)
+    expect((await upload(tokens[3], 'Nota.txt', '99999')).status).toBe(404)
+    const invalidPdf = await upload(tokens[3], 'Nota.pdf', '1', '%PDF-1.7\nArchivo truncado')
+    expect(invalidPdf.status).toBe(400)
+    expect((await invalidPdf.json()).codigo).toBe('documento_pdf_invalido')
+    const created = await upload(tokens[3])
+    expect(created.status).toBe(201)
+    expect((await created.json()).archivo.revision).toBe('validado')
+    const duplicate = await upload(tokens[3], 'Otro nombre.txt')
+    expect(duplicate.status).toBe(409)
+    expect((await duplicate.json()).codigo).toBe('documento_duplicado')
+    expect((await upload(tokens[3], 'Nota.txt', '1', 'Otro contenido con el mismo nombre.')).status).toBe(409)
+    expect((await call('/familia/documentos', 'GET', undefined, tokens[3])).value.documentos).toHaveLength(1)
+    expect((await call('/chofer/documentos', 'GET', undefined, tokens[2])).value.documentos).toHaveLength(1)
+    expect((await call('/chofer/documentos', 'GET', undefined, tokens[4])).status).toBe(403)
+    expect((await call(`/familia/documentos/${other.id}`, 'GET', undefined, tokens[3])).status).toBe(404)
+    expect((await call(`/chofer/documentos/${other.id}`, 'GET', undefined, tokens[2])).status).toBe(404)
+    expect((await call(`/familia/documentos/${file.id}/revisar`, 'POST', undefined, tokens[2])).status).toBe(403)
+    expect((await call(`/familia/documentos/${other.id}/revisar`, 'POST', undefined, tokens[3])).status).toBe(404)
+    delete file.appProperties.revisionTecnica
+    const beforeReview = await call('/familia/documentos', 'GET', undefined, tokens[3])
+    expect(beforeReview.value.documentos[0].revision).toBe('pendiente')
+    const reviewed = await call(`/familia/documentos/${file.id}/revisar`, 'POST', undefined, tokens[3])
+    expect(reviewed.value.revision).toBe('validado')
+    const download = await fetch(url + '/chofer/documentos/' + file.id, { headers: { Authorization: 'Bearer ' + tokens[2] } })
+    expect(download.status).toBe(200)
+    expect(await download.text()).toBe(body)
+    filled = true
+    const full = await upload(tokens[3], 'Nuevo.txt', '1', 'Documento nuevo para verificar el límite.')
+    expect(full.status).toBe(409)
+    expect((await full.json()).codigo).toBe('limite_documentos')
+    expect((await call('/admin/rag/sincronizar-drive', 'POST', { folder_id: folder }, tokens[1])).status).toBe(400)
+  } finally {
+    mockFetch.mockRestore()
+    for (const [key, value] of Object.entries(previousEnv)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})
+
 test('administra roles y publica politicas desde los endpoints del panel', async () => {
   const target = '/admin/usuarios/2/roles'
   expect((await call(target, 'PUT', { roles: ['chofer', 'auditor'] }, tokens[3])).status).toBe(403)

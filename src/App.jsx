@@ -75,6 +75,7 @@ function Application() {
     <Route path="/recuperar" element={<AuthPage key="recover" mode="recover" />} />
     <Route path="/privacidad" element={<LegalPage key="privacidad" type="privacidad" />} />
     <Route path="/terminos" element={<LegalPage key="terminos" type="terminos" />} />
+    <Route path="/ia/rag" element={<Navigate to="/familia/documentos" replace />} />
     {pages.map(page => <Route key={page.path} path={page.path} element={portal(page)} />)}
     <Route path="*" element={<main className="centered"><h1>Página no encontrada</h1><Link to="/">Volver al inicio</Link></main>} />
   </Routes>

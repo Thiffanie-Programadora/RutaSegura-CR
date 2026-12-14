@@ -26,13 +26,14 @@ export const pages = [
   ['/chofer/gestion', 'Mis rutas y alumnos', Route, ['chofer']],
   ['/chofer/mensualidades', 'Mis mensualidades', CreditCard, ['chofer']],
   ['/chofer/mi-unidad', 'Mi unidad', ClipboardCheck, ['chofer', 'admin']],
+  ['/chofer/documentos', 'Documentos de familias', BookOpen, ['chofer']],
   ['/familia', 'Mi familia', House, ['encargado']],
   ['/familia/autorizados', 'Personas autorizadas', UserCheck, ['encargado', 'admin']],
   ['/familia/ausencias', 'Ausencias', CalendarDays, ['encargado']],
   ['/familia/pagos', 'Mis pagos', CreditCard, ['encargado']],
+  ['/familia/documentos', 'Mis documentos', BookOpen, ['encargado']],
   ['/auditor', 'Auditoría y gobernanza', FileCheck2, ['auditor']],
   ['/ia/asistentes', 'Agentes IA', Sparkles, Object.keys(roles)],
-  ['/ia/rag', 'Base RAG', BookOpen, Object.keys(roles)],
   ['/cuenta/gobernanza', 'Mi cuenta', ShieldCheck, Object.keys(roles)],
 ].map(([path, title, Icon, allowed]) => ({ path, title, Icon, allowed }))
 

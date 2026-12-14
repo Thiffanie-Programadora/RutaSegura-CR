@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
   ChevronDown,
@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react'
 import { Notice, Panel, Status } from '../../components/ui'
-import { api } from '../../services/api'
+import { api, uploadDriveFile } from '../../services/api'
 
 function splitIntoChunks(rawText) {
   const blocks = String(rawText ?? '')
@@ -34,8 +34,8 @@ function splitIntoChunks(rawText) {
   return chunks.slice(0, 20)
 }
 
-export function RagKnowledgeBase({ token, user }) {
-  const isAdmin = user?.roles?.includes('admin')
+export function RagKnowledgeBase({ token, user, familyView = false }) {
+  const isAdmin = !familyView && user?.roles?.includes('admin')
   const [docs, setDocs] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [refresh, reload] = useState(0)
@@ -45,6 +45,9 @@ export function RagKnowledgeBase({ token, user }) {
   const [docBusy, setDocBusy] = useState(false)
   const [driveBusy, setDriveBusy] = useState(false)
   const [driveStatus, setDriveStatus] = useState(null)
+  const driveInput = useRef(null)
+  const [uploadProgress, setUploadProgress] = useState(null)
+  const [driveUpload, setDriveUpload] = useState(null)
   const [docFeedback, setDocFeedback] = useState(null)
 
   const [newTitle, setNewTitle] = useState('')
@@ -90,11 +93,40 @@ export function RagKnowledgeBase({ token, user }) {
       setDocFeedback({
         message: `Google Drive sincronizado: ${res.sincronizados} documento(s) indexados de ${res.total_archivos} archivo(s) encontrados.`,
       })
+      setDriveUpload(current => current && {
+        ...current,
+        indexed: res.documentos?.some(doc => doc.drive_id === current.id) ?? false,
+      })
       reload(v => v + 1)
     } catch (failure) {
       setDocFeedback({ error: true, message: failure.message })
     } finally {
       setDriveBusy(false)
+    }
+  }
+
+  async function uploadGoogleDrive(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setDocFeedback(null)
+    if (!/\.(md|txt)$/i.test(file.name) || !file.size || file.size > 1024 * 1024) {
+      setDocFeedback({ error: true, message: 'Selecciona un archivo .md o .txt con contenido y de hasta 1 MiB.' })
+      return
+    }
+    setUploadProgress(0)
+    try {
+      let result = await uploadDriveFile(file, { token, onProgress: setUploadProgress })
+      if (result.conflicto) {
+        if (!window.confirm(`Ya existe «${file.name}» en Google Drive. ¿Quieres reemplazar su contenido?`)) return
+        setUploadProgress(0)
+        result = await uploadDriveFile(file, { token, replaceId: result.conflicto.id, onProgress: setUploadProgress })
+      }
+      setDriveUpload({ ...result.archivo, indexed: false })
+    } catch (failure) {
+      setDocFeedback({ error: true, message: failure.message })
+    } finally {
+      setUploadProgress(null)
     }
   }
 
@@ -173,7 +205,7 @@ export function RagKnowledgeBase({ token, user }) {
 
   return (
     <div className="gov-layout">
-      <section className="rag-status-strip" aria-label="Estado de la Base de Conocimiento RAG">
+      {!familyView && <section className="rag-status-strip" aria-label="Estado de la Base de Conocimiento RAG">
         <div className="rag-status-left">
           <span className="auto-agent-icon"><BookOpen size={18} aria-hidden="true" /></span>
           <div>
@@ -193,13 +225,30 @@ export function RagKnowledgeBase({ token, user }) {
             <button
               type="button"
               className="button button-light button-sm"
-              disabled={driveBusy}
+              disabled={driveBusy || uploadProgress !== null}
               onClick={syncGoogleDrive}
               title={driveStatus?.configured ? 'Sincronizar carpeta de Google Drive' : 'Configura Google Drive en backend/.env'}
             >
               <FolderSync size={15} aria-hidden="true" />
               {driveBusy ? 'Sincronizando Drive…' : 'Sincronizar Drive'}
             </button>
+            <button
+              type="button"
+              className="button button-light button-sm"
+              disabled={driveBusy || uploadProgress !== null}
+              onClick={() => driveInput.current?.click()}
+            >
+              <Upload size={15} aria-hidden="true" />
+              Subir a Drive
+            </button>
+            <input
+              ref={driveInput}
+              type="file"
+              accept=".md,.txt"
+              aria-label="Seleccionar documento para Google Drive"
+              hidden
+              onChange={uploadGoogleDrive}
+            />
             <button
               type="button"
               className={showAdd ? 'button button-light button-sm' : 'button button-primary button-sm'}
@@ -209,9 +258,26 @@ export function RagKnowledgeBase({ token, user }) {
             </button>
           </div>
         )}
-      </section>
+      </section>}
 
       {docFeedback && <Notice error={docFeedback.error}>{docFeedback.message}</Notice>}
+      {isAdmin && uploadProgress !== null && (
+        <Notice>
+          <span role="status">
+            {uploadProgress === 100 ? 'Guardando en Google Drive…' : `Enviando archivo… ${uploadProgress} %`}
+          </span>
+        </Notice>
+      )}
+      {isAdmin && driveUpload && (
+        <Notice>
+          <span role="status">
+            «{driveUpload.name}» {driveUpload.indexed ? 'indexado en la Base RAG.' : 'subido a Drive. Pulsa «Sincronizar Drive» para indexarlo.'}
+          </span>
+          {driveUpload.webViewLink?.startsWith('https://drive.google.com/') && (
+            <> <a href={driveUpload.webViewLink} target="_blank" rel="noreferrer">Abrir en Drive</a></>
+          )}
+        </Notice>
+      )}
 
       {isAdmin && showAdd && (
         <Panel title="Agregar documento oficial a la Base RAG">
@@ -282,11 +348,11 @@ export function RagKnowledgeBase({ token, user }) {
         </Panel>
       )}
 
-      <Panel title="Documentos oficiales indexados">
+      <Panel title={familyView ? 'Documentos publicados' : 'Documentos oficiales indexados'}>
         <div className="rag-library-head">
           <div className="auto-agent-pills">
             <span className="auto-stat-pill"><small>Documentos</small><strong>{docs?.length ?? 0}</strong></span>
-            <span className="auto-stat-pill"><small>Fragmentos</small><strong>{totalChunks}</strong></span>
+            {!familyView && <span className="auto-stat-pill"><small>Fragmentos</small><strong>{totalChunks}</strong></span>}
           </div>
           <input
             type="search"
@@ -294,7 +360,7 @@ export function RagKnowledgeBase({ token, user }) {
             value={filter}
             onChange={event => setFilter(event.target.value)}
             placeholder="Filtrar documentos…"
-            aria-label="Filtrar documentos de la Base RAG"
+            aria-label={familyView ? 'Filtrar mis documentos' : 'Filtrar documentos de la Base RAG'}
           />
         </div>
 
@@ -317,7 +383,7 @@ export function RagKnowledgeBase({ token, user }) {
                     </div>
                   </div>
                   <div className="rag-doc-actions">
-                    <Status tone="navy">{doc.total_fragmentos} frag.</Status>
+                    {!familyView && <Status tone="navy">{doc.total_fragmentos} frag.</Status>}
                     {isAdmin && (
                       <button
                         type="button"
@@ -335,6 +401,11 @@ export function RagKnowledgeBase({ token, user }) {
                   </div>
                 </summary>
                 <div className="rag-doc-chunks">
+                  {familyView && /^https:\/\/(drive|docs)\.google\.com\//.test(doc.fuente_url ?? '') && (
+                    <a className="button button-light button-sm" href={doc.fuente_url} target="_blank" rel="noreferrer">
+                      Abrir documento en Drive
+                    </a>
+                  )}
                   {(doc.fragmentos ?? []).map(f => (
                     <div key={f.orden} className="rag-chunk-row">
                       <strong>#{f.orden} · {f.localizador || `Sección ${f.orden}`}</strong>

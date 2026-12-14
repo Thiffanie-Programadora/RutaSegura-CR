@@ -11,6 +11,7 @@ import { TransportSetup } from '../operations/TransportSetup'
 import { AccountGovernance } from './AccountGovernance'
 import { AiAgents } from './AiAgents'
 import { RagKnowledgeBase } from './RagKnowledgeBase'
+import { FamilyDocuments } from './FamilyDocuments'
 import { api } from '../../services/api'
 import { Notice, Panel, Table } from '../../components/ui'
 
@@ -69,6 +70,11 @@ export function LiveScreen({ path, token, user }) {
   if (path === '/familia/pagos') return <BillingPanel token={token} />
   if (path === '/familia/autorizados') return <AuthorizedContactsPanel token={token} user={user} />
   if (path === '/familia/ausencias') return <FamilyAbsencesPanel token={token} />
+  if (path === '/familia/documentos') return <>
+    <FamilyDocuments token={token} />
+    <RagKnowledgeBase token={token} user={user} familyView />
+  </>
+  if (path === '/chofer/documentos') return <FamilyDocuments token={token} driverView />
   if (path === '/cuenta/gobernanza') return <AccountGovernance token={token} user={user} />
   if (path === '/chofer/en-ruta') return <DriverTrips token={token} />
   if (path === '/chofer/abordaje') return <DriverBoarding token={token} />
@@ -77,7 +83,6 @@ export function LiveScreen({ path, token, user }) {
   if (path === '/chofer/mensualidades') return <BillingPanel token={token} driver />
   if (path === '/chofer/mi-unidad') return <MyUnitPanel token={token} />
   if (path === '/ia/operacion' || path === '/ia/asistentes') return <AiAgents token={token} />
-  if (path === '/ia/rag') return <RagKnowledgeBase token={token} user={user} />
   if (path === '/familia') return <FamilyHome token={token} user={user} />
   if (crudPaths.has(path)) return <CrudManager key={path} path={path} token={token} />
   return <Panel title="Sección no encontrada"><p className="subtle">Esta ruta no está disponible.</p></Panel>

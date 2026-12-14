@@ -2,10 +2,15 @@ import { listAgentExecutions, listAgents, runAgent } from '../services/agents.js
 import { getAutonomousAgentsFeed } from '../services/autonomous-agents.js'
 import {
   deleteRagDocument,
+  downloadFamilyDriveDocument,
   getGoogleDriveStatus,
   listRagDocuments,
+  listFamilyDriveDocuments,
   queryRagKnowledge,
+  reviewFamilyDriveDocument,
   syncRagFromGoogleDrive,
+  uploadRagDocumentToDrive,
+  uploadStudentDocument,
 } from '../services/rag.js'
 
 export async function getAgents(req, res) {
@@ -43,4 +48,41 @@ export function getDriveStatus(_req, res) {
 
 export async function syncDriveRag(req, res) {
   res.json(await syncRagFromGoogleDrive(req.user.id, req.input ?? {}))
+}
+
+export async function uploadDriveRag(req, res) {
+  const result = await uploadRagDocumentToDrive({
+    nombre: req.query.nombre,
+    reemplazar: req.query.reemplazar,
+    contenido: req.body,
+  })
+  if (result.conflicto) return res.status(409).json(result)
+  res.status(result.reemplazado ? 200 : 201).json(result)
+}
+
+export async function uploadFamilyDocument(req, res) {
+  const result = await uploadStudentDocument(req.user, {
+    nombre: req.query.nombre,
+    estudiante: req.query.estudiante,
+    reemplazar: req.query.reemplazar,
+    contenido: req.body,
+  })
+  res.status(201).json(result)
+}
+
+export async function reviewFamilyDocument(req, res) {
+  res.json(await reviewFamilyDriveDocument(req.user, req.params.id))
+}
+
+export function getFamilyDocuments(driverView) {
+  return async function (req, res) {
+    res.json(await listFamilyDriveDocuments(req.user, driverView))
+  }
+}
+
+export function downloadFamilyDocument(driverView) {
+  return async function (req, res) {
+    const file = await downloadFamilyDriveDocument(req.user, driverView, req.params.id)
+    res.attachment(file.nombre).type('application/octet-stream').send(file.contenido)
+  }
 }
