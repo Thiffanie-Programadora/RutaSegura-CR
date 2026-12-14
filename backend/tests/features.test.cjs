@@ -268,6 +268,29 @@ test('administra roles y publica politicas desde los endpoints del panel', async
   expect((await call('/admin/politicas', 'POST', policy, tokens[1])).status).toBe(409)
 })
 
+test('el mapa programado solo muestra la parada del estudiante a su familia y chofer asignado', async () => {
+  const familyMap = '/operaciones/familia/estudiantes/1/mapa?ruta_id=1'
+  const driverMap = '/operaciones/chofer/estudiantes/1/mapa?ruta_id=1'
+  await conn.query('UPDATE paradas SET latitud=9.93,longitud=-84.08 WHERE ruta_id=1 AND orden=1')
+  await conn.query("INSERT INTO usuario_rol VALUES (4,'encargado'),(4,'chofer')")
+  try {
+    const family = await call(familyMap, 'GET', undefined, tokens[3])
+    const driver = await call(driverMap, 'GET', undefined, tokens[2])
+    expect(family.status).toBe(200)
+    expect(family.value).toMatchObject({
+      parada_programada: 1,
+      paradas: [{ orden: 1, nombre: 'Parada del estudiante', latitud: 9.93, longitud: -84.08 }],
+    })
+    expect(driver).toEqual(family)
+    expect((await call(familyMap, 'GET', undefined, tokens[4])).status).toBe(404)
+    expect((await call(driverMap, 'GET', undefined, tokens[4])).status).toBe(404)
+    expect((await call('/operaciones/familia/estudiantes/1/mapa?ruta_id=999', 'GET', undefined, tokens[3])).status).toBe(404)
+  } finally {
+    await conn.query('UPDATE paradas SET latitud=NULL,longitud=NULL WHERE ruta_id=1 AND orden=1')
+    await conn.query("DELETE FROM usuario_rol WHERE usuario_id=4 AND rol IN ('encargado','chofer')")
+  }
+})
+
 test('abordaje, ausencias, custodia y workflow de avisos respetan pertenencia e idempotencia', async () => {
   const fecha = new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10)
   const absence = { rutaId: 2, estudianteId: 2, fecha }
@@ -290,7 +313,14 @@ test('abordaje, ausencias, custodia y workflow de avisos respetan pertenencia e 
   expect((await call(trip + '/ubicacion', 'POST', location, tokens[3])).status).toBe(403)
   expect((await call(trip + '/ubicacion', 'POST', location, tokens[2])).status).toBe(204)
   const view = await call('/operaciones/familia/recorridos', 'GET', undefined, tokens[3])
+  expect(view.value[0]).toMatchObject({ estudiante_id: 1, ruta_id: 2, orden_parada: 2 })
   expect(view.value[0].latitud).toBe(9.93)
+  const familyPlan = await call('/operaciones/recorridos/' + start.value.id + '/trazado', 'GET', undefined, tokens[3])
+  expect(familyPlan.value.paradas).toEqual([expect.objectContaining({ orden: 2, nombre: 'Parada del estudiante' })])
+  const selectedPlan = '/operaciones/recorridos/' + start.value.id + '/trazado?estudiante_id='
+  expect((await call(selectedPlan + '1', 'GET', undefined, tokens[3])).value.parada_programada).toBe(2)
+  expect((await call(selectedPlan + '2', 'GET', undefined, tokens[3])).status).toBe(403)
+  expect((await call('/operaciones/rutas/2/paradas/lote', 'PUT', { paradas: [{ orden: 2, nombre: 'Cambio' }] }, tokens[3])).status).toBe(403)
   expect((await call(familyTrail, 'GET', undefined, tokens[3])).value[0].latitud).toBe(9.93)
   expect((await call(familyTrail, 'GET', undefined, tokens[4])).status).toBe(403)
   await conn.query("INSERT INTO usuario_rol VALUES (4,'encargado')")

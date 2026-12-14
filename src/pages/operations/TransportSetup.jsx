@@ -3,6 +3,7 @@ import { Pencil, Trash2, X } from 'lucide-react'
 import { RouteStopsPlanner } from '../../components/RouteStopsPlanner'
 import { Notice, Panel, Table } from '../../components/ui'
 import { api } from '../../services/api'
+import { DriverStudentRoute } from './Tracking'
 
 const sources = {
   accounts: '/admin/usuarios',
@@ -153,6 +154,7 @@ export function TransportSetup({ token, driver = false }) {
   const [editingRoute, setEditingRoute] = useState(null)
   const [editingStop, setEditingStop] = useState(null)
   const [editingAssign, setEditingAssign] = useState(null)
+  const [viewingAssignment, setViewingAssignment] = useState(null)
   const [modalError, setModalError] = useState('')
   const [modalBusy, setModalBusy] = useState(false)
   const [refresh, reload] = useState(0)
@@ -316,6 +318,7 @@ export function TransportSetup({ token, driver = false }) {
     shifts: [choice('manana', 'Mañana'), choice('tarde', 'Tarde')],
   }
   const activeForms = driver ? driverForms : adminForms
+  const selectedAssignment = driver && data?.assignments.find(a => `${a.ruta_id}:${a.estudiante_id}` === viewingAssignment)
 
   return <div className="gov-layout">
     {state.error && <Notice error>{state.error}</Notice>}
@@ -411,6 +414,13 @@ export function TransportSetup({ token, driver = false }) {
                   <button
                     type="button"
                     className="button button-light button-sm"
+                    onClick={() => setViewingAssignment(`${a.ruta_id}:${a.estudiante_id}`)}
+                  >
+                    Ver en mapa
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-light button-sm"
                     onClick={() => { setModalError(''); setEditingAssign(a) }}
                   >
                     <Pencil size={14} aria-hidden="true" /> Editar
@@ -445,6 +455,7 @@ export function TransportSetup({ token, driver = false }) {
         )}
       </Panel>
     )}
+    {selectedAssignment && <DriverStudentRoute key={viewingAssignment} token={token} assignment={selectedAssignment} />}
     {options && activeForms.map(spec => <SetupForm key={spec.title} spec={spec} options={options}
       token={token} onSave={() => reload(value => value + 1)} />)}
 

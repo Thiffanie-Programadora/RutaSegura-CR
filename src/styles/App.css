@@ -6457,3 +6457,18 @@ tbody tr:nth-child(even) {
   border-radius: 12px;
   border: 1px dashed #d5e2ec;
 }
+.tracking-map-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.tracking-map-line {
+  display: inline-block;
+  width: 1.25rem;
+  border-top: 3px solid #008391;
+}
+
+.tracking-map-line-gps {
+  border-top: 3px dashed #d97706;
+}

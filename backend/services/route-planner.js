@@ -757,20 +757,22 @@ export async function listRouteStops(user, routeId) {
   }
 }
 
-export async function getTripPlannedRoute(user, tripId) {
+export async function getTripPlannedRoute(user, tripId, studentId = null) {
   const isAdmin = user.roles.includes('admin')
-  const [trip] = await select(`SELECT c.id, c.ruta_id, c.operador_id, r.nombre AS ruta
+  const [trip] = await select(`SELECT c.id, c.ruta_id, c.operador_id, c.inicio_en, c.cierre_en, r.nombre AS ruta
     FROM recorridos c JOIN rutas r ON r.id=c.ruta_id
     WHERE c.id=$tripId LIMIT 1`, { tripId })
   if (!trip) throw new HttpError(404, 'recurso_no_encontrado', 'Recorrido no encontrado.')
 
   let allowed = isAdmin || trip.operador_id === user.id
-  if (!allowed && user.roles.includes('encargado')) {
-    const [fam] = await select(`SELECT p.estudiante_id FROM pasajeros_recorrido p
+  let familyStops
+  if (!allowed && trip.inicio_en && !trip.cierre_en && user.roles.includes('encargado')) {
+    familyStops = await select(`SELECT DISTINCT p.orden_programado FROM pasajeros_recorrido p
       JOIN estudiantes e ON e.id=p.estudiante_id
-      WHERE p.recorrido_id=$tripId AND e.encargado_id=$userId LIMIT 1`,
-    { tripId, userId: user.id })
-    allowed = Boolean(fam)
+      WHERE p.recorrido_id=$tripId AND e.encargado_id=$userId AND e.anonimizado_en IS NULL
+        AND ($studentId IS NULL OR p.estudiante_id=$studentId)`,
+    { tripId, userId: user.id, studentId })
+    allowed = familyStops.length > 0
   }
   if (!allowed) throw new HttpError(403, 'acceso_denegado', 'No tienes permiso para ver este recorrido.')
 
@@ -780,10 +782,39 @@ export async function getTripPlannedRoute(user, tripId) {
   return {
     ruta_id: trip.ruta_id,
     ruta: trip.ruta,
-    paradas,
+    ...(familyStops?.length === 1 && { parada_programada: familyStops[0].orden_programado }),
+    paradas: familyStops
+      ? paradas.filter(stop => familyStops.some(row => Number(row.orden_programado) === Number(stop.orden)))
+        .map(stop => ({ ...stop, nombre: 'Parada del estudiante' }))
+      : paradas,
     trayecto: road.trayecto,
     distancia_km: road.distancia_km,
     duracion_min: road.duracion_min,
+  }
+}
+
+export async function getStudentRouteMap(user, studentId, routeId, family) {
+  const [assignment] = await select(`SELECT a.orden_parada, r.nombre AS ruta
+    FROM asignaciones a JOIN estudiantes e ON e.id=a.estudiante_id
+    JOIN rutas r ON r.id=a.ruta_id JOIN microbuses m ON m.id=r.microbus_id
+    WHERE a.estudiante_id=$studentId AND a.ruta_id=$routeId AND e.anonimizado_en IS NULL
+      AND (($family=1 AND e.encargado_id=$userId) OR ($family=0 AND m.chofer_id=$userId))
+    LIMIT 1`, { studentId, routeId, family: Number(family), userId: user.id })
+  if (!assignment) throw new HttpError(404, 'ruta_estudiante_no_encontrada', 'No hay una ruta con esa asignación para tu cuenta.')
+  const stops = await select(`SELECT orden,nombre,latitud,longitud FROM paradas
+    WHERE ruta_id=$routeId ORDER BY orden LIMIT 200`, { routeId })
+  const road = await buildRoadPolylineForStops(stops)
+  const selectedStop = stops.find(stop => Number(stop.orden) === Number(assignment.orden_parada))
+  const coordinates = stops.filter(stop => stop.latitud != null && stop.longitud != null)
+    .map(stop => [stop.latitud, stop.longitud])
+  const aproximado = road.trayecto.length === 0 && coordinates.length >= 2
+  return {
+    ...road,
+    trayecto: aproximado ? coordinates : road.trayecto,
+    aproximado,
+    ruta: assignment.ruta,
+    paradas: selectedStop ? [{ ...selectedStop, nombre: 'Parada del estudiante' }] : [],
+    parada_programada: assignment.orden_parada,
   }
 }
 

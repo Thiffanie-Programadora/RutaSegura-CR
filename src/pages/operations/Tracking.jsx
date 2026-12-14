@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { BellRing, CheckCircle2 } from 'lucide-react'
 import { BiometricBoarding } from '../../components/BiometricBoarding'
 import { LiveMap } from '../../components/LiveMap'
@@ -14,6 +14,7 @@ const formatDate = new Intl.DateTimeFormat('es-CR', { dateStyle: 'short', timeSt
 function useFeed(path, token, refresh) {
   const [state, setState] = useState({})
   useEffect(() => {
+    if (!path) return
     const controller = new AbortController()
     let timer
     async function poll() {
@@ -36,15 +37,17 @@ function useFeed(path, token, refresh) {
   return state
 }
 
-function TrackingMap({ token, path, tripId }) {
+function TrackingMap({ token, path, tripId, planPath }) {
   const { data, error, checkedAt } = useFeed(path, token)
   const [follow, setFollow] = useState(true)
   const [plan, setPlan] = useState({ trayecto: [], paradas: [] })
+  const [planError, setPlanError] = useState('')
+  const routePath = planPath || (tripId ? `/operaciones/recorridos/${tripId}/trazado` : '')
 
   useEffect(() => {
-    if (!tripId) return
+    if (!routePath) return
     const controller = new AbortController()
-    api(`/operaciones/recorridos/${tripId}/trazado`, { token, signal: controller.signal })
+    api(routePath, { token, signal: controller.signal })
       .then(res => {
         if (!controller.signal.aborted && res) {
           setPlan({
@@ -52,28 +55,44 @@ function TrackingMap({ token, path, tripId }) {
             paradas: res.paradas ?? [],
             distancia_km: res.distancia_km,
             duracion_min: res.duracion_min,
+            parada_programada: res.parada_programada,
+            aproximado: res.aproximado,
           })
         }
       })
-      .catch(() => {})
+      .catch(failure => {
+        if (!controller.signal.aborted) setPlanError(failure.message)
+      })
     return () => controller.abort()
-  }, [tripId, token])
+  }, [routePath, token])
 
   const last = data?.at(-1)
   const stale = last && checkedAt - Date.parse(last.capturado_en) > 45_000
   return <>
-    <LiveMap points={data} plannedRoute={plan.trayecto} stops={plan.paradas} follow={follow} />
+    <LiveMap points={path ? data : undefined} plannedRoute={plan.trayecto} stops={plan.paradas} follow={follow} approximate={plan.aproximado} />
     <div className="tracking-details">
-      <label><input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} /> Seguir la unidad</label>
-      {plan.paradas?.length > 0 && (
+      {plan.trayecto.length > 1 && <span className="tracking-map-key">
+        <i className="tracking-map-line" aria-hidden="true" /> {plan.aproximado ? 'Ruta programada aproximada' : 'Ruta programada'}
+      </span>}
+      {data?.length > 1 && <span className="tracking-map-key">
+        <i className="tracking-map-line tracking-map-line-gps" aria-hidden="true" /> Trayecto GPS registrado
+      </span>}
+      {path && <label><input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} /> Seguir la unidad</label>}
+      {plan.parada_programada != null && <span className="subtle">
+        Parada asignada #{plan.parada_programada}{plan.paradas.some(stop => stop.latitud != null && stop.longitud != null) ? '' : ' · Sin coordenadas'}
+      </span>}
+      {plan.parada_programada == null && plan.paradas?.length > 0 && (
         <span className="subtle">
           {plan.paradas.length} paradas en ruta{plan.distancia_km ? ` · ${plan.distancia_km} km` : ''}
         </span>
       )}
+      {planError && <Notice error>{planError}</Notice>}
       {error && <Notice error>{error}</Notice>}
       {last ? <p role="status" className="subtle">
         {stale ? 'Señal sin actualizar. Último punto ' : 'Última posición '}{formatDate.format(new Date(last.capturado_en))}
-      </p> : !error && <p role="status" className="subtle">Esperando la ubicación de la unidad.</p>}
+      </p> : !error && <p role="status" className="subtle">
+        {path ? 'Esperando la ubicación de la unidad.' : 'Ruta programada. La ubicación en vivo aparece durante un recorrido activo.'}
+      </p>}
     </div>
   </>
 }
@@ -85,11 +104,19 @@ const arrivalMessages = {
 
 export function FamilyTracking({ token }) {
   const { data, error } = useFeed('/operaciones/familia/recorridos', token)
+  const assignments = useFeed('/operaciones/familia/asignaciones', token)
   const notifications = useFeed('/cuenta/notificaciones', token)
   const [selection, setSelection] = useState('')
   const notifiedIds = useRef(new Set())
-  const trips = [...new Map((data ?? []).map(row => [row.recorrido_id, row])).values()]
-  const trip = trips.find(item => String(item.recorrido_id) === selection) ?? trips[0]
+  const keyOf = row => `${row.estudiante_id}:${row.ruta_id}`
+  const activeKeys = new Set((data ?? []).map(keyOf))
+  const planned = assignments.data?.registros ?? []
+  const options = new Map(planned.map(row => [keyOf(row), row]))
+  for (const trip of data ?? []) {
+    if (!options.has(keyOf(trip))) options.set(keyOf(trip), { ...trip, nombre: trip.estudiante })
+  }
+  const selected = options.get(selection) ?? options.get(activeKeys.values().next().value) ?? options.values().next().value
+  const trip = selected && data?.find(row => keyOf(row) === keyOf(selected))
   const recentArrivals = (notifications.data ?? []).filter(item => {
     if (!arrivalMessages[item.tipo]) return false
     const ageMs = (notifications.checkedAt ?? 0) - Date.parse(item.enviado_en || item.creado_en)
@@ -105,7 +132,7 @@ export function FamilyTracking({ token }) {
     }
   }, [recentArrivals])
 
-  return <Panel title="Seguimiento del transporte">
+  return <Panel title="Ruta por estudiante">
     {recentArrivals.length > 0 && (
       <div className="arrival-banner" role="alert">
         <BellRing size={20} aria-hidden="true" />
@@ -117,20 +144,43 @@ export function FamilyTracking({ token }) {
       </div>
     )}
     {error && <Notice error>{error}</Notice>}
-    {!data && !error && <Notice>Cargando recorridos…</Notice>}
-    {data?.length === 0 && <p className="subtle">No hay recorridos activos vinculados a tu cuenta.</p>}
-    {trip && <div className="admin-form">
-      <label>Recorrido<select value={trip.recorrido_id} onChange={event => setSelection(event.target.value)}>
-        {trips.map(row => <option key={row.recorrido_id} value={row.recorrido_id}>
-          {row.ruta} · {row.jornada === 'manana' ? 'Mañana' : 'Tarde'}
+    {assignments.error && <Notice error>{assignments.error}</Notice>}
+    {!assignments.data && !assignments.error && !selected && <Notice>Cargando rutas asignadas…</Notice>}
+    {assignments.data && !selected && <p className="subtle">Todavía no hay rutas asignadas a tus estudiantes.</p>}
+    {selected && <div className="admin-form">
+      <label>Estudiante y ruta<select value={keyOf(selected)} onChange={event => setSelection(event.target.value)}>
+        {[...options.values()].map(row => <option key={keyOf(row)} value={keyOf(row)}>
+          {row.nombre} · {row.ruta} · {row.jornada === 'manana' ? 'Mañana' : 'Tarde'}{activeKeys.has(keyOf(row)) ? ' · En recorrido' : ''}
         </option>)}
       </select></label>
-      <TrackingMap key={trip.recorrido_id} token={token} tripId={trip.recorrido_id} path={'/operaciones/familia/recorridos/' + trip.recorrido_id + '/ubicaciones'} />
+      <TrackingMap
+        key={`${keyOf(selected)}:${trip?.recorrido_id ?? ''}`}
+        token={token}
+        tripId={trip?.recorrido_id}
+        planPath={trip
+          ? `/operaciones/recorridos/${trip.recorrido_id}/trazado?estudiante_id=${selected.estudiante_id}`
+          : `/operaciones/familia/estudiantes/${selected.estudiante_id}/mapa?ruta_id=${selected.ruta_id}`}
+        path={trip && `/operaciones/familia/recorridos/${trip.recorrido_id}/ubicaciones`}
+      />
     </div>}
   </Panel>
 }
 
-function DriverTracking({ token, trip, onClose }) {
+export function DriverStudentRoute({ token, assignment }) {
+  const { data, error } = useFeed(driverTripsPath, token)
+  const trip = data?.find(row => Number(row.ruta_id) === Number(assignment.ruta_id) && row.inicio_en && !row.cierre_en)
+  return <Panel title={`Ruta de ${assignment.estudiante}`}>
+    {error && <Notice error>{error}</Notice>}
+    <TrackingMap
+      key={trip?.id ?? 'programada'}
+      token={token}
+      planPath={`/operaciones/chofer/estudiantes/${assignment.estudiante_id}/mapa?ruta_id=${assignment.ruta_id}`}
+      path={trip && `${driverTripsPath}/${trip.id}/ubicaciones`}
+    />
+  </Panel>
+}
+
+function DriverTracking({ token, trip, onClose, shareOnStart, onAutoShare }) {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [sharing, setSharing] = useState(false)
@@ -143,6 +193,16 @@ function DriverTracking({ token, trip, onClose }) {
   const passengers = useFeed(tripPath + '/pasajeros', token, manifestRefresh)
 
   useEffect(() => () => stopCurrent.current?.(), [])
+
+  const beginSharing = useEffectEvent(() => {
+    share()
+    onAutoShare()
+  })
+  useEffect(() => {
+    if (!shareOnStart) return
+    const timer = setTimeout(() => beginSharing(), 0)
+    return () => clearTimeout(timer)
+  }, [shareOnStart])
 
   async function notifyArrival(student, motivo) {
     const key = student.estudiante_id + ':' + motivo
@@ -176,6 +236,7 @@ function DriverTracking({ token, trip, onClose }) {
   }
 
   function share() {
+    if (stopCurrent.current) return
     if (!window.isSecureContext || !navigator.geolocation) {
       setError('Para compartir GPS, abre RutaSegura por HTTPS en el dispositivo de la unidad.')
       return
@@ -187,7 +248,7 @@ function DriverTracking({ token, trip, onClose }) {
     let sending = false
     let lastSent = 0
     const watcher = navigator.geolocation.watchPosition(async position => {
-      if (sending || document.hidden || Date.now() - lastSent < interval || controller.signal.aborted) return
+      if (sending || Date.now() - lastSent < interval || controller.signal.aborted) return
       sending = true
       try {
         await api(tripPath + '/ubicacion', {
@@ -304,6 +365,7 @@ export function DriverTrips({ token }) {
   const [pending, setPending] = useState(false)
   const [operationError, setOperationError] = useState('')
   const [selection, setSelection] = useState('')
+  const [newlyStartedTrip, setNewlyStartedTrip] = useState('')
   const trips = data?.filter(row => row.inicio_en && !row.cierre_en) ?? []
   const trip = trips.find(row => String(row.id) === selection) ?? trips[0]
 
@@ -315,6 +377,7 @@ export function DriverTrips({ token }) {
     try {
       const result = await api(driverTripsPath, { token, method: 'POST', body: { rutaId } })
       setSelection(String(result.id))
+      setNewlyStartedTrip(String(result.id))
       reload(value => value + 1)
     } catch (error) {
       setOperationError(error.message)
@@ -330,14 +393,21 @@ export function DriverTrips({ token }) {
       {trips.length > 1 && <label>Recorrido activo<select value={trip.id} onChange={event => setSelection(event.target.value)}>
         {trips.map(row => <option key={row.id} value={row.id}>{row.nombre} · {row.placa}</option>)}
       </select></label>}
-      <DriverTracking key={trip.id} token={token} trip={trip} onClose={() => reload(value => value + 1)} />
+      <DriverTracking
+        key={trip.id}
+        token={token}
+        trip={trip}
+        shareOnStart={newlyStartedTrip === String(trip.id)}
+        onAutoShare={() => setNewlyStartedTrip('')}
+        onClose={() => reload(value => value + 1)}
+      />
     </>}
     {data && !trip && <Panel title="Iniciar recorrido">
       {routes.data?.length ? <form className="admin-form" onSubmit={start}>
         <label>Ruta<select name="rutaId" required>
           {routes.data.map(row => <option key={row.id} value={row.id}>{row.nombre} · {row.placa}</option>)}
         </select></label>
-        <div className="admin-actions"><button className="button button-primary" disabled={pending}>{pending ? 'Iniciando…' : 'Iniciar recorrido'}</button></div>
+        <div className="admin-actions"><button className="button button-primary" disabled={pending}>{pending ? 'Iniciando…' : 'Iniciar recorrido y compartir ubicación'}</button></div>
       </form> : routes.data && <p className="subtle">Tu cuenta todavía no tiene rutas asignadas.</p>}
     </Panel>}
   </>

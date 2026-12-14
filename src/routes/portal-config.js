@@ -28,6 +28,7 @@ export const pages = [
   ['/chofer/mi-unidad', 'Mi unidad', ClipboardCheck, ['chofer', 'admin']],
   ['/chofer/documentos', 'Documentos de familias', BookOpen, ['chofer']],
   ['/familia', 'Mi familia', House, ['encargado']],
+  ['/familia/estudiantes', 'Estudiantes', MapPin, ['encargado']],
   ['/familia/autorizados', 'Personas autorizadas', UserCheck, ['encargado', 'admin']],
   ['/familia/ausencias', 'Ausencias', CalendarDays, ['encargado']],
   ['/familia/pagos', 'Mis pagos', CreditCard, ['encargado']],

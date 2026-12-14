@@ -70,6 +70,7 @@ export function LiveScreen({ path, token, user }) {
   if (path === '/familia/pagos') return <BillingPanel token={token} />
   if (path === '/familia/autorizados') return <AuthorizedContactsPanel token={token} user={user} />
   if (path === '/familia/ausencias') return <FamilyAbsencesPanel token={token} />
+  if (path === '/familia/estudiantes') return <FamilyTracking token={token} />
   if (path === '/familia/documentos') return <>
     <FamilyDocuments token={token} />
     <RagKnowledgeBase token={token} user={user} familyView />

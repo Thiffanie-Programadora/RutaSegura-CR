@@ -43,7 +43,8 @@ export function tripLocations(user, trip, family = false) {
     if (family) {
       const [access] = await select(`SELECT c.id FROM recorridos c JOIN pasajeros_recorrido p ON p.recorrido_id=c.id
         JOIN estudiantes e ON e.id=p.estudiante_id
-        WHERE c.id=$trip AND c.inicio_en IS NOT NULL AND c.cierre_en IS NULL AND e.encargado_id=$owner LIMIT 1`,
+        WHERE c.id=$trip AND c.inicio_en IS NOT NULL AND c.cierre_en IS NULL
+          AND e.encargado_id=$owner AND e.anonimizado_en IS NULL LIMIT 1`,
       { trip, owner: user.id }, tx)
       if (!access) throw missing()
     } else {
@@ -56,7 +57,7 @@ export function tripLocations(user, trip, family = false) {
 }
 
 export function driverTrips(user) {
-  return select(`SELECT c.id,c.fecha,c.inicio_en,c.cierre_en,r.nombre,m.placa FROM recorridos c
+  return select(`SELECT c.id,c.ruta_id,c.fecha,c.inicio_en,c.cierre_en,r.nombre,m.placa FROM recorridos c
     JOIN rutas r ON r.id=c.ruta_id JOIN microbuses m ON m.id=c.microbus_id
     WHERE (c.operador_id=$id OR $admin=1) ORDER BY c.fecha DESC,c.id DESC LIMIT 100`, { id: user.id, admin: isAdmin(user) })
 }
@@ -155,12 +156,12 @@ export function sendArrivalAlert(user, trip, { estudianteId, motivo }) {
 }
 
 export function familyTrips(user) {
-  return select(`SELECT p.recorrido_id,p.estudiante_id,e.nombre AS estudiante,r.nombre AS ruta,r.jornada,c.fecha,
+  return select(`SELECT p.recorrido_id,p.estudiante_id,p.orden_programado AS orden_parada,c.ruta_id,e.nombre AS estudiante,r.nombre AS ruta,r.jornada,c.fecha,
     l.latitud,l.longitud,l.capturado_en FROM pasajeros_recorrido p
     JOIN estudiantes e ON e.id=p.estudiante_id JOIN recorridos c ON c.id=p.recorrido_id
     JOIN rutas r ON r.id=c.ruta_id LEFT JOIN ubicaciones_recorrido l
       ON l.recorrido_id=c.id AND l.capturado_en=(SELECT max(capturado_en) FROM ubicaciones_recorrido WHERE recorrido_id=c.id)
-    WHERE e.encargado_id=$id AND c.inicio_en IS NOT NULL AND c.cierre_en IS NULL
+    WHERE e.encargado_id=$id AND e.anonimizado_en IS NULL AND c.inicio_en IS NOT NULL AND c.cierre_en IS NULL
     ORDER BY p.recorrido_id LIMIT 100`, { id: user.id })
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CalendarOff, CheckCircle2, KeyRound, Pencil, PlusCircle, ShieldCheck, Trash2, UserCheck, X, XCircle } from 'lucide-react'
 import { Notice, Panel, Status, Table } from '../../components/ui'
 import { api } from '../../services/api'
+import { FamilyTracking } from './Tracking'
 
 const shift = value => (value === 'manana' ? 'Mañana' : 'Tarde')
 const formatDateTime = new Intl.DateTimeFormat('es-CR', {
@@ -205,6 +206,7 @@ export function CustodyPanel({ token, user }) {
   return (
     <div className="gov-layout">
       {isFamily && <FamilyCustody token={token} />}
+      {isFamily && <FamilyTracking token={token} />}
       {isDriver && <DriverCustody token={token} />}
     </div>
   )

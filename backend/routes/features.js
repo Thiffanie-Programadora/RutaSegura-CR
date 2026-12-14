@@ -188,6 +188,8 @@ featureRouter.post('/operaciones/rutas/planificar', auth, driver,
   transportController.planRouteStops)
 featureRouter.get('/operaciones/rutas/:id/paradas', auth, driver, numericId, transportController.getRouteStops)
 featureRouter.get('/operaciones/recorridos/:id/trazado', auth, numericId, transportController.getTripRoutePlan)
+featureRouter.get('/operaciones/familia/estudiantes/:id/mapa', auth, family, numericId, transportController.getStudentMap(true))
+featureRouter.get('/operaciones/chofer/estudiantes/:id/mapa', auth, assignedDriver, numericId, transportController.getStudentMap(false))
 const roadTraceList = value => Array.isArray(value) && value.length >= 2 && value.length <= 15 && value.every(item =>
   item && typeof item === 'object' && geo(90)(item.latitud) && geo(180)(item.longitud)
 )

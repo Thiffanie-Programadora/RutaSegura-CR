@@ -19,7 +19,7 @@ function stopPinIcon(order, total) {
   })
 }
 
-export function LiveMap({ points = [], plannedRoute = [], stops = [], overview = false, follow = true }) {
+export function LiveMap({ points = [], plannedRoute = [], stops = [], overview = false, follow = true, approximate = false }) {
   const container = useRef(null)
   const layers = useRef(null)
   const fittedRoute = useRef(false)
@@ -48,6 +48,7 @@ export function LiveMap({ points = [], plannedRoute = [], stops = [], overview =
     const lineCoords = Array.isArray(plannedRoute) && plannedRoute.length >= 2 ? plannedRoute : []
     current.plannedHalo.setLatLngs(lineCoords)
     current.plannedLine.setLatLngs(lineCoords)
+    current.plannedLine.setStyle({ dashArray: approximate ? '8 8' : undefined })
 
     const validStops = (stops ?? []).filter(s => s.latitud != null && s.longitud != null)
     const bounds = [...lineCoords]
@@ -56,14 +57,17 @@ export function LiveMap({ points = [], plannedRoute = [], stops = [], overview =
       const latlng = [Number(stop.latitud), Number(stop.longitud)]
       bounds.push(latlng)
       const pin = marker(latlng, { icon: stopPinIcon(stop.orden, total) }).addTo(current.stopLayer)
-      pin.bindTooltip(`#${stop.orden} · ${stop.nombre}`, { direction: 'top', offset: [0, -10] })
+      const label = document.createElement('span')
+      label.textContent = `#${stop.orden} · ${stop.nombre}`
+      pin.bindTooltip(label, { direction: 'top', offset: [0, -10] })
     }
 
-    if (!fittedRoute.current && bounds.length >= 2 && !current.unit) {
+    if (!fittedRoute.current && bounds.length && !current.unit) {
       fittedRoute.current = true
-      current.instance.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 })
+      if (bounds.length === 1) current.instance.setView(bounds[0], 15)
+      else current.instance.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 })
     }
-  }, [plannedRoute, stops, overview])
+  }, [plannedRoute, stops, overview, approximate])
 
   // Draw live GPS trail and bus unit dot
   useEffect(() => {

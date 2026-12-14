@@ -1,5 +1,5 @@
 import { HttpError } from '../middlewares/errors.js'
-import { buildRoadPolylineForStops, getTripPlannedRoute, listRouteStops, planRouteWithStops, replaceRouteStopsBatch, suggestPlacesCR } from '../services/route-planner.js'
+import { buildRoadPolylineForStops, getStudentRouteMap, getTripPlannedRoute, listRouteStops, planRouteWithStops, replaceRouteStopsBatch, suggestPlacesCR } from '../services/route-planner.js'
 import { clearStopsChatSession, getStopsChatSession, sendStopsChatMessage } from '../services/stops-chat-agent.js'
 import {
   board,
@@ -234,7 +234,21 @@ export async function getRouteStops(req, res) {
 }
 
 export async function getTripRoutePlan(req, res) {
-  res.json(await getTripPlannedRoute(req.user, req.resourceId))
+  const { estudiante_id: studentId } = req.query
+  if (studentId !== undefined && (typeof studentId !== 'string' || !/^[1-9]\d*$/.test(studentId) || !Number.isSafeInteger(Number(studentId)))) {
+    throw new HttpError(400, 'estudiante_invalido', 'Selecciona un estudiante válido para el recorrido.')
+  }
+  res.json(await getTripPlannedRoute(req.user, req.resourceId, studentId === undefined ? null : Number(studentId)))
+}
+
+export function getStudentMap(family) {
+  return async (req, res) => {
+    const { ruta_id: routeId } = req.query
+    if (typeof routeId !== 'string' || !/^[1-9]\d*$/.test(routeId) || !Number.isSafeInteger(Number(routeId))) {
+      throw new HttpError(400, 'ruta_invalida', 'Selecciona una ruta válida para el estudiante.')
+    }
+    res.json(await getStudentRouteMap(req.user, req.resourceId, Number(routeId), family))
+  }
 }
 
 export async function traceStopsRoad(req, res) {
