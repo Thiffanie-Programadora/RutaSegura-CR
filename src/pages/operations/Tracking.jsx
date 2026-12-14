@@ -56,7 +56,7 @@ function TrackingMap({ token, path, tripId, planPath }) {
             distancia_km: res.distancia_km,
             duracion_min: res.duracion_min,
             parada_programada: res.parada_programada,
-            aproximado: res.aproximado,
+            rutaDisponible: (res.trayecto?.length ?? 0) >= 2,
           })
         }
       })
@@ -69,13 +69,13 @@ function TrackingMap({ token, path, tripId, planPath }) {
   const last = data?.at(-1)
   const stale = last && checkedAt - Date.parse(last.capturado_en) > 45_000
   return <>
-    <LiveMap points={path ? data : undefined} plannedRoute={plan.trayecto} stops={plan.paradas} follow={follow} approximate={plan.aproximado} />
+    <LiveMap points={path ? data : undefined} plannedRoute={plan.trayecto} stops={plan.paradas} follow={follow} />
     <div className="tracking-details">
       {plan.trayecto.length > 1 && <span className="tracking-map-key">
-        <i className="tracking-map-line" aria-hidden="true" /> {plan.aproximado ? 'Ruta programada aproximada' : 'Ruta programada'}
+        <i className="tracking-map-line" aria-hidden="true" /> Ruta programada por carretera
       </span>}
       {data?.length > 1 && <span className="tracking-map-key">
-        <i className="tracking-map-line tracking-map-line-gps" aria-hidden="true" /> Trayecto GPS registrado
+        <i className="tracking-map-line tracking-map-line-gps" aria-hidden="true" /> Puntos GPS registrados
       </span>}
       {path && <label><input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} /> Seguir la unidad</label>}
       {plan.parada_programada != null && <span className="subtle">
@@ -87,6 +87,7 @@ function TrackingMap({ token, path, tripId, planPath }) {
         </span>
       )}
       {planError && <Notice error>{planError}</Notice>}
+      {!planError && plan.rutaDisponible === false && <span className="subtle">No hay un trazado por carretera disponible para esta ruta.</span>}
       {error && <Notice error>{error}</Notice>}
       {last ? <p role="status" className="subtle">
         {stale ? 'Señal sin actualizar. Último punto ' : 'Última posición '}{formatDate.format(new Date(last.capturado_en))}
@@ -100,6 +101,40 @@ function TrackingMap({ token, path, tripId, planPath }) {
 const arrivalMessages = {
   llegada_recoger: '¡La microbús está llegando! Sal a entregar a tu estudiante en la parada.',
   llegada_entregar: '¡La microbús está llegando de regreso! Sal a recoger a tu estudiante.',
+}
+
+const familyStudentStages = [
+  { etapa: 'casa', titulo: 'Abordó' },
+  { etapa: 'centro_educativo', titulo: 'En la escuela' },
+  { etapa: 'entrega_regreso', titulo: 'Entregado en casa' },
+]
+
+function FamilyStudentStatus({ token, studentId }) {
+  const { data, error } = useFeed(`/operaciones/familia/estudiantes/${studentId}/estado`, token)
+  const events = data?.eventos ?? []
+  const latest = events[0]
+
+  return <section className="student-trip-status" aria-label="Estado del estudiante hoy">
+    <h3>Estado del estudiante hoy</h3>
+    {error && <Notice error>{error}</Notice>}
+    {!data && !error && <p className="subtle">Consultando estado…</p>}
+    {data && <ol className="student-trip-stages">
+      {familyStudentStages.map(({ etapa, titulo }) => {
+        const event = events.find(row => row.etapa === etapa)
+        const confirmed = event?.resultado === 'confirmado'
+        const returning = !event && etapa === 'entrega_regreso' && latest?.etapa === 'regreso' ? latest : null
+        const statusEvent = event ?? returning
+        const missed = statusEvent?.resultado === 'no_abordo'
+        return <li key={etapa}>
+          <strong>{titulo}</strong>
+          <Status tone={confirmed ? 'teal' : missed ? 'gold' : 'navy'}>
+            {confirmed ? 'Confirmado' : missed ? 'No abordó' : returning ? 'En regreso' : 'Pendiente'}
+          </Status>
+          {statusEvent && <time className="subtle" dateTime={statusEvent.ocurrido_en}>{formatDate.format(new Date(statusEvent.ocurrido_en))}</time>}
+        </li>
+      })}
+    </ol>}
+  </section>
 }
 
 export function FamilyTracking({ token }) {
@@ -148,11 +183,24 @@ export function FamilyTracking({ token }) {
     {!assignments.data && !assignments.error && !selected && <Notice>Cargando rutas asignadas…</Notice>}
     {assignments.data && !selected && <p className="subtle">Todavía no hay rutas asignadas a tus estudiantes.</p>}
     {selected && <div className="admin-form">
-      <label>Estudiante y ruta<select value={keyOf(selected)} onChange={event => setSelection(event.target.value)}>
-        {[...options.values()].map(row => <option key={keyOf(row)} value={keyOf(row)}>
-          {row.nombre} · {row.ruta} · {row.jornada === 'manana' ? 'Mañana' : 'Tarde'}{activeKeys.has(keyOf(row)) ? ' · En recorrido' : ''}
-        </option>)}
-      </select></label>
+      <section aria-label="Rutas asignadas, solo consulta">
+        <div className="family-route-heading">
+          <h3>Rutas asignadas</h3>
+          <Status tone="navy">Solo consulta</Status>
+        </div>
+        <ul className="family-route-options">
+          {[...options.entries()].map(([key, row]) => (
+            <li key={key}>
+              <button type="button" aria-pressed={key === keyOf(selected)} onClick={() => setSelection(key)}>
+                <strong>{row.ruta}</strong>
+                <span>{row.nombre} · {row.jornada === 'manana' ? 'Mañana' : 'Tarde'}</span>
+                <span>Parada #{row.orden_parada}{activeKeys.has(key) ? ' · En recorrido' : ''}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <FamilyStudentStatus key={selected.estudiante_id} token={token} studentId={selected.estudiante_id} />
       <TrackingMap
         key={`${keyOf(selected)}:${trip?.recorrido_id ?? ''}`}
         token={token}

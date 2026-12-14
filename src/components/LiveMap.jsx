@@ -19,7 +19,7 @@ function stopPinIcon(order, total) {
   })
 }
 
-export function LiveMap({ points = [], plannedRoute = [], stops = [], overview = false, follow = true, approximate = false }) {
+export function LiveMap({ points = [], plannedRoute = [], stops = [], overview = false, follow = true }) {
   const container = useRef(null)
   const layers = useRef(null)
   const fittedRoute = useRef(false)
@@ -34,8 +34,8 @@ export function LiveMap({ points = [], plannedRoute = [], stops = [], overview =
     const plannedHalo = polyline([], { color: '#0b253c', weight: 8, opacity: 0.2 }).addTo(instance)
     const plannedLine = polyline([], { color: '#008391', weight: 5, opacity: 0.9 }).addTo(instance)
     const stopLayer = layerGroup().addTo(instance)
-    const route = polyline([], { color: '#d97706', weight: 4, dashArray: '6 6' }).addTo(instance)
-    layers.current = { instance, plannedHalo, plannedLine, stopLayer, route, unit: null }
+    const gpsLayer = layerGroup().addTo(instance)
+    layers.current = { instance, plannedHalo, plannedLine, stopLayer, gpsLayer, unit: null }
     fittedRoute.current = false
     return () => { instance.remove(); layers.current = null }
   }, [overview])
@@ -48,7 +48,6 @@ export function LiveMap({ points = [], plannedRoute = [], stops = [], overview =
     const lineCoords = Array.isArray(plannedRoute) && plannedRoute.length >= 2 ? plannedRoute : []
     current.plannedHalo.setLatLngs(lineCoords)
     current.plannedLine.setLatLngs(lineCoords)
-    current.plannedLine.setStyle({ dashArray: approximate ? '8 8' : undefined })
 
     const validStops = (stops ?? []).filter(s => s.latitud != null && s.longitud != null)
     const bounds = [...lineCoords]
@@ -67,15 +66,20 @@ export function LiveMap({ points = [], plannedRoute = [], stops = [], overview =
       if (bounds.length === 1) current.instance.setView(bounds[0], 15)
       else current.instance.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 })
     }
-  }, [plannedRoute, stops, overview, approximate])
+  }, [plannedRoute, stops, overview])
 
-  // Draw live GPS trail and bus unit dot
+  // Show GPS observations without interpolating a road between them.
   useEffect(() => {
     const current = layers.current
     if (!current || overview) return
-    const path = points.map(point => [point.latitud, point.longitud])
-    current.route.setLatLngs(path)
-    const position = path.at(-1)
+    const positions = points.map(point => [point.latitud, point.longitud])
+    current.gpsLayer.clearLayers()
+    const position = positions.pop()
+    for (const previous of positions) {
+      circleMarker(previous, {
+        radius: 3, stroke: false, fillColor: '#d97706', fillOpacity: 0.8, interactive: false,
+      }).addTo(current.gpsLayer)
+    }
     if (!position) {
       current.unit?.remove()
       current.unit = null

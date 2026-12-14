@@ -805,13 +805,8 @@ export async function getStudentRouteMap(user, studentId, routeId, family) {
     WHERE ruta_id=$routeId ORDER BY orden LIMIT 200`, { routeId })
   const road = await buildRoadPolylineForStops(stops)
   const selectedStop = stops.find(stop => Number(stop.orden) === Number(assignment.orden_parada))
-  const coordinates = stops.filter(stop => stop.latitud != null && stop.longitud != null)
-    .map(stop => [stop.latitud, stop.longitud])
-  const aproximado = road.trayecto.length === 0 && coordinates.length >= 2
   return {
     ...road,
-    trayecto: aproximado ? coordinates : road.trayecto,
-    aproximado,
     ruta: assignment.ruta,
     paradas: selectedStop ? [{ ...selectedStop, nombre: 'Parada del estudiante' }] : [],
     parada_programada: assignment.orden_parada,

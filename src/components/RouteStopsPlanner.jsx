@@ -192,15 +192,21 @@ export function RouteStopsPlanner({ token, routes = [], onStopsSaved }) {
         const updated = stopsRef.current.map(item =>
           item.orden === stop.orden ? { ...item, latitud: nextLat, longitud: nextLng } : item,
         )
+        const routeId = activeRouteRef.current
+        stopsRef.current = updated
+        planCoordsRef.current = []
+        halo.setLatLngs([])
+        line.setLatLngs([])
         setStops(updated)
         setDirtyStops(true)
+        setPlan(prev => prev && { ...prev, trayecto: [], distancia_km: null, duracion_min: null })
         const waypoints = updated
           .filter(s => s.latitud != null && s.longitud != null)
           .map(s => ({ latitud: Number(s.latitud), longitud: Number(s.longitud) }))
         if (waypoints.length >= 2) {
           api('/operaciones/rutas/trayecto', { token, method: 'POST', body: { paradas: waypoints } })
             .then(road => {
-              if (!road?.trayecto?.length) return
+              if (activeRouteRef.current !== routeId || stopsRef.current !== updated || !road?.trayecto?.length) return
               planCoordsRef.current = road.trayecto
               halo.setLatLngs(road.trayecto)
               line.setLatLngs(road.trayecto)

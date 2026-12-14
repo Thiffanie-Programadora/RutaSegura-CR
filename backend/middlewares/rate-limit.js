@@ -29,3 +29,4 @@ function rateLimit(perKeyLimit, globalLimit, key) {
 export const limitAuthAttempts = rateLimit(10, 60, request => request.ip)
 export const limitSensitiveAttempts = rateLimit(10, 60, request => request.user?.id ?? request.ip)
 export const limitAgentCalls = rateLimit(15, 90, request => request.user.id)
+export const limitInternalChat = rateLimit(15, 120, request => request.user.id)

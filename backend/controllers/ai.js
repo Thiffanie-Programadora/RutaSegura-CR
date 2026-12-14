@@ -1,5 +1,6 @@
 import { listAgentExecutions, listAgents, runAgent } from '../services/agents.js'
 import { getAutonomousAgentsFeed } from '../services/autonomous-agents.js'
+import { askInternalChat } from '../services/internal-chat.js'
 import {
   deleteRagDocument,
   downloadFamilyDriveDocument,
@@ -27,6 +28,10 @@ export async function getAgentHistory(req, res) {
 
 export async function executeAgent(req, res) {
   res.json(await runAgent(req.params.codigo, req.user, req.input))
+}
+
+export async function askRouteGuide(req, res) {
+  res.json(await askInternalChat(req.user, req.input))
 }
 
 export async function getRagDocuments(_req, res) {

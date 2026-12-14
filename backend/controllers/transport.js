@@ -25,6 +25,7 @@ import {
   driverUpdateRoute,
   driverUpdateStudent,
   driverWorkspace,
+  familyStudentStatus,
   familyTrips,
   getStudentBiometrics,
   issuePin,
@@ -187,6 +188,10 @@ export async function getFamilyTripLocations(req, res) {
 
 export async function getFamilyActiveTrips(req, res) {
   res.json(await familyTrips(req.user))
+}
+
+export async function getFamilyStudentStatus(req, res) {
+  res.json(await familyStudentStatus(req.user, req.resourceId))
 }
 
 export async function createFamilyCustodyPin(req, res) {

@@ -8,7 +8,7 @@ import * as transportController from '../controllers/transport.js'
 import { allowRoles, authenticate } from '../middlewares/auth.js'
 import { HttpError } from '../middlewares/errors.js'
 import { body, choice, date, email, integer, numericId, optional, password, string } from '../middlewares/input.js'
-import { limitAgentCalls, limitAuthAttempts, limitSensitiveAttempts } from '../middlewares/rate-limit.js'
+import { limitAgentCalls, limitAuthAttempts, limitInternalChat, limitSensitiveAttempts } from '../middlewares/rate-limit.js'
 import { validateAgent } from '../services/agents.js'
 import { maxDriveUploadBytes } from '../services/rag.js'
 
@@ -130,6 +130,13 @@ featureRouter.post('/rag/consultar', auth, limitAgentCalls, body({ pregunta: str
 featureRouter.get('/ia', auth, aiController.getAgents)
 featureRouter.get('/ia/autonomos', auth, aiController.getAutonomousAgents)
 featureRouter.get('/ia/historial', auth, aiController.getAgentHistory)
+featureRouter.post('/ia/rutaguia', auth, allowRoles('admin', 'chofer', 'encargado'), limitInternalChat,
+  body({
+    perfil: choice('admin', 'chofer', 'encargado'),
+    pregunta: string(2, 400),
+    estudiante_id: optional(id),
+    tema_previo: optional(choice('pagos', 'contactos', 'estado', 'rutas', 'transporte', 'estudiantes')),
+  }), aiController.askRouteGuide)
 featureRouter.post('/ia/:codigo', auth, limitAgentCalls, validateAgent, aiController.executeAgent)
 featureRouter.get('/integraciones/tipo-cambio', auth, integrationsController.getExchangeRate)
 featureRouter.post('/integraciones/tipo-cambio', auth, admin, integrationsController.syncExchangeRate)
@@ -189,6 +196,7 @@ featureRouter.post('/operaciones/rutas/planificar', auth, driver,
 featureRouter.get('/operaciones/rutas/:id/paradas', auth, driver, numericId, transportController.getRouteStops)
 featureRouter.get('/operaciones/recorridos/:id/trazado', auth, numericId, transportController.getTripRoutePlan)
 featureRouter.get('/operaciones/familia/estudiantes/:id/mapa', auth, family, numericId, transportController.getStudentMap(true))
+featureRouter.get('/operaciones/familia/estudiantes/:id/estado', auth, family, numericId, transportController.getFamilyStudentStatus)
 featureRouter.get('/operaciones/chofer/estudiantes/:id/mapa', auth, assignedDriver, numericId, transportController.getStudentMap(false))
 const roadTraceList = value => Array.isArray(value) && value.length >= 2 && value.length <= 15 && value.every(item =>
   item && typeof item === 'object' && geo(90)(item.latitud) && geo(180)(item.longitud)

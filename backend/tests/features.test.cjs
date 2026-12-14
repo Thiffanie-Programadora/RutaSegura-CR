@@ -272,7 +272,11 @@ test('el mapa programado solo muestra la parada del estudiante a su familia y ch
   const familyMap = '/operaciones/familia/estudiantes/1/mapa?ruta_id=1'
   const driverMap = '/operaciones/chofer/estudiantes/1/mapa?ruta_id=1'
   await conn.query('UPDATE paradas SET latitud=9.93,longitud=-84.08 WHERE ruta_id=1 AND orden=1')
+  await conn.query('UPDATE paradas SET latitud=9.94,longitud=-84.09 WHERE ruta_id=1 AND orden=2')
   await conn.query("INSERT INTO usuario_rol VALUES (4,'encargado'),(4,'chofer')")
+  const fetchReal = global.fetch
+  const routingUnavailable = jest.spyOn(global, 'fetch').mockImplementation(async (input, options) =>
+    new URL(input).hostname === '127.0.0.1' ? fetchReal(input, options) : new Response(null, { status: 503 }))
   try {
     const family = await call(familyMap, 'GET', undefined, tokens[3])
     const driver = await call(driverMap, 'GET', undefined, tokens[2])
@@ -280,13 +284,55 @@ test('el mapa programado solo muestra la parada del estudiante a su familia y ch
     expect(family.value).toMatchObject({
       parada_programada: 1,
       paradas: [{ orden: 1, nombre: 'Parada del estudiante', latitud: 9.93, longitud: -84.08 }],
+      trayecto: [],
     })
     expect(driver).toEqual(family)
     expect((await call(familyMap, 'GET', undefined, tokens[4])).status).toBe(404)
     expect((await call(driverMap, 'GET', undefined, tokens[4])).status).toBe(404)
     expect((await call('/operaciones/familia/estudiantes/1/mapa?ruta_id=999', 'GET', undefined, tokens[3])).status).toBe(404)
   } finally {
-    await conn.query('UPDATE paradas SET latitud=NULL,longitud=NULL WHERE ruta_id=1 AND orden=1')
+    routingUnavailable.mockRestore()
+    await conn.query('UPDATE paradas SET latitud=NULL,longitud=NULL WHERE ruta_id=1')
+    await conn.query("DELETE FROM usuario_rol WHERE usuario_id=4 AND rol IN ('encargado','chofer')")
+  }
+})
+
+test('RutaGuía consulta datos reales con el alcance del perfil familiar, chofer y administración', async () => {
+  const chat = (token, perfil, pregunta, filters = {}) =>
+    call('/ia/rutaguia', 'POST', { perfil, pregunta, ...filters }, token)
+  const date = new Date().toISOString()
+  const [contact] = await conn.query(`INSERT INTO contactos_autorizados
+    (encargado_id,estudiante_id,nombre,parentesco,telefono,creado_en,actualizado_en)
+    VALUES (3,1,'Contacto de prueba','Familiar','8000-1234',?,?)`, [date, date])
+  await conn.query("INSERT INTO usuario_rol VALUES (4,'encargado'),(4,'chofer')")
+  try {
+    expect((await chat(undefined, 'encargado', 'Mis mensualidades')).status).toBe(401)
+    expect((await chat(tokens[3], 'admin', 'Teléfonos autorizados')).status).toBe(403)
+    const family = await chat(tokens[3], 'encargado', '¿Cuándo vence la mensualidad de Estudiante Demo A?')
+    expect(family.status).toBe(200)
+    expect(family.value).toMatchObject({ tema: 'pagos', estudiante_id: 1 })
+    expect(family.value.respuesta).toContain('2026-12-10')
+    expect(family.value.respuesta).not.toContain('Estudiante Demo B')
+    const noPeriod = await chat(tokens[3], 'encargado', 'Mensualidades de 2099-01', { estudiante_id: 1 })
+    expect(noPeriod.value.respuesta).toContain('último período registrado es 2026-12')
+    const noCharges = await chat(tokens[3], 'encargado', 'Mensualidades', { estudiante_id: 2 })
+    expect(noCharges.value.respuesta).toContain('No hay mensualidades registradas para el estudiante seleccionado')
+    const noPaid = await chat(tokens[3], 'encargado', 'Mensualidades pagadas de 2026-12', { estudiante_id: 1 })
+    expect(noPaid.value.respuesta).toContain('Mensualidades pagadas: 0 en 2026-12')
+    const balance = await chat(tokens[3], 'encargado', '¿Cuánto debo?', { estudiante_id: 1 })
+    expect(balance.value.respuesta).toContain('Saldo pendiente:')
+    const outsider = await chat(tokens[4], 'encargado', '¿Cuándo vence la mensualidad?', { estudiante_id: 1 })
+    expect(outsider.status).toBe(404)
+    expect((await chat(tokens[4], 'chofer', 'Ruta asignada', { estudiante_id: 1 })).status).toBe(404)
+    const driver = await chat(tokens[2], 'chofer', 'Hora de salida', { estudiante_id: 1 })
+    expect(driver.value.respuesta).toContain('Ruta de la mañana')
+    expect(driver.value.respuesta).toContain('última salida registrada')
+    expect((await chat(tokens[2], 'chofer', 'Mensualidad', { estudiante_id: 1 })).value.respuesta).toContain('2026-12-10')
+    expect((await chat(tokens[2], 'chofer', 'Teléfono', { estudiante_id: 1 })).value.respuesta).not.toContain('8000-1234')
+    expect((await chat(tokens[1], 'admin', 'Teléfono', { estudiante_id: 1 })).value.respuesta).toContain('8000-1234')
+    expect((await chat(tokens[1], 'admin', 'Datos del chofer')).value.respuesta).toContain('DEMO-01')
+  } finally {
+    await conn.query('DELETE FROM contactos_autorizados WHERE id=?', [contact.insertId])
     await conn.query("DELETE FROM usuario_rol WHERE usuario_id=4 AND rol IN ('encargado','chofer')")
   }
 })
@@ -307,6 +353,7 @@ test('abordaje, ausencias, custodia y workflow de avisos respetan pertenencia e 
   const trip = trips + '/' + start.value.id
   const location = { latitud: 9.93, longitud: -84.08 }
   const familyTrail = '/operaciones/familia/recorridos/' + start.value.id + '/ubicaciones'
+  const familyStatus = '/operaciones/familia/estudiantes/1/estado'
   expect((await call(trip + '/pasajeros', 'GET', undefined, tokens[2])).value.map(x => x.estudiante_id)).toEqual([1])
   expect(await call(familyTrail, 'GET', undefined, tokens[3])).toEqual({ status: 200, value: [] })
   expect((await call(trip + '/ubicacion', 'POST', { ...location, latitud: 91 }, tokens[2])).status).toBe(400)
@@ -325,6 +372,7 @@ test('abordaje, ausencias, custodia y workflow de avisos respetan pertenencia e 
   expect((await call(familyTrail, 'GET', undefined, tokens[4])).status).toBe(403)
   await conn.query("INSERT INTO usuario_rol VALUES (4,'encargado')")
   expect((await call(familyTrail, 'GET', undefined, tokens[4])).status).toBe(404)
+  expect((await call(familyStatus, 'GET', undefined, tokens[4])).status).toBe(404)
   await conn.query("DELETE FROM usuario_rol WHERE usuario_id=4 AND rol='encargado'")
   expect((await call(trip + '/ubicacion', 'POST', { latitud: 9.94, longitud: -84.08 }, tokens[2])).status).toBe(204)
   const trail = await call(familyTrail, 'GET', undefined, tokens[3])
@@ -340,12 +388,19 @@ test('abordaje, ausencias, custodia y workflow de avisos respetan pertenencia e 
   const [[pinRow]] = await conn.query('SELECT intentos_fallidos FROM custodia_pines')
   expect(pinRow.intentos_fallidos).toBe(1)
   expect((await call(trip + '/custodia', 'POST', { estudianteId: 1, pin: pin.value.pin }, tokens[2])).status).toBe(204)
+  expect((await call(trip + '/custodia', 'POST', { estudianteId: 1, pin: pin.value.pin }, tokens[3])).status).toBe(403)
   expect((await call(trip + '/custodia', 'POST', { estudianteId: 1, pin: pin.value.pin }, tokens[2])).status).toBe(403)
   expect((await call('/automatizacion/abordajes', 'POST', {}, tokens[2])).status).toBe(401)
   expect((await call('/automatizacion/abordajes', 'POST', {}, secret)).value.publicadas).toBe(2)
   expect((await call('/automatizacion/abordajes', 'POST', {}, secret)).value.publicadas).toBe(0)
   expect((await call('/cuenta/notificaciones', 'GET', undefined, tokens[3])).value).toHaveLength(2)
   expect((await call(trip + '/cierre', 'POST', {}, tokens[2])).status).toBe(204)
+  const delivered = await call(familyStatus, 'GET', undefined, tokens[3])
+  expect(delivered.status).toBe(200)
+  expect(delivered.value.eventos).toEqual(expect.arrayContaining([
+    expect.objectContaining({ etapa: 'entrega_regreso', resultado: 'confirmado' }),
+    expect.objectContaining({ etapa: 'regreso', resultado: 'confirmado' }),
+  ]))
   expect((await call(trip + '/ubicacion', 'POST', location, tokens[2])).status).toBe(409)
   expect((await call(familyTrail, 'GET', undefined, tokens[3])).status).toBe(404)
   const next = await call(trips, 'POST', { rutaId: 2 }, tokens[2])
@@ -357,6 +412,17 @@ test('abordaje, ausencias, custodia y workflow de avisos respetan pertenencia e 
   const manifest = await call(nextTrip + '/pasajeros', 'GET', undefined, tokens[2])
   expect(manifest.value).toEqual([expect.objectContaining({ estudiante_id: 1, etapas: null, etapas_no_abordo: 'regreso' })])
   expect((await call(nextTrip + '/cierre', 'POST', {}, tokens[2])).status).toBe(204)
+  const morning = await call(trips, 'POST', { rutaId: 1 }, tokens[2])
+  expect(morning.status).toBe(201)
+  const morningTrip = trips + '/' + morning.value.id
+  expect((await call(morningTrip + '/abordajes', 'POST', { ...boarding, etapa: 'casa' }, tokens[3])).status).toBe(403)
+  for (const etapa of ['casa', 'centro_educativo']) {
+    expect((await call(morningTrip + '/abordajes', 'POST', { ...boarding, etapa }, tokens[2])).status).toBe(204)
+  }
+  expect((await call(morningTrip + '/cierre', 'POST', {}, tokens[2])).status).toBe(204)
+  const day = await call(familyStatus, 'GET', undefined, tokens[3])
+  expect(day.value.eventos).toEqual(expect.arrayContaining(['casa', 'centro_educativo', 'entrega_regreso'].map(etapa =>
+    expect.objectContaining({ etapa, resultado: 'confirmado' }))))
 })
 
 test('los once agentes registran ejecuciones, el consultor interno es solo admin y el RAG cita fuentes sin transferir PII', async () => {

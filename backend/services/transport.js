@@ -165,6 +165,19 @@ export function familyTrips(user) {
     ORDER BY p.recorrido_id LIMIT 100`, { id: user.id })
 }
 
+export async function familyStudentStatus(user, studentId) {
+  const [student] = await select(`SELECT id FROM estudiantes
+    WHERE id=$studentId AND encargado_id=$owner AND anonimizado_en IS NULL`, { studentId, owner: user.id })
+  if (!student) throw missing()
+  const fecha = dateCR()
+  const eventos = await select(`SELECT a.etapa,a.resultado,a.ocurrido_en
+    FROM abordajes a JOIN recorridos c ON c.id=a.recorrido_id
+    JOIN estudiantes e ON e.id=a.estudiante_id
+    WHERE a.estudiante_id=$studentId AND e.encargado_id=$owner AND e.anonimizado_en IS NULL AND c.fecha=$fecha
+    ORDER BY a.ocurrido_en DESC,a.id DESC LIMIT 100`, { studentId, owner: user.id, fecha })
+  return { fecha, eventos }
+}
+
 export function saveAbsence(user, { rutaId, estudianteId, fecha }, cancel = false) {
   return authTransaction(async tx => {
     const key = { rutaId, estudianteId, fecha }
