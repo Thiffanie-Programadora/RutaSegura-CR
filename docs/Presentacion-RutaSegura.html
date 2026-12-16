@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RutaSegura CR | Presentación final</title>
+<style>
+  :root{font-family:"Segoe UI",Arial,sans-serif;color:#152f46;background:#0e2133}
+  *{box-sizing:border-box}
+  body{margin:0}
+  main{display:grid;min-height:100svh;place-items:center;padding:20px 20px 68px}
+  .slide{width:min(100%,1280px);min-height:min(51vw,720px);padding:clamp(24px,5vw,72px);border-radius:24px;background:#f7f8f3;display:flex;flex-direction:column;justify-content:center;gap:clamp(12px,2vw,27px);overflow:hidden}
+  .slide[hidden]{display:none}
+  .dark{background:radial-gradient(ellipse at 95% 0,#20565e,transparent 60%),#112d43;color:#f3fafb}
+  .cover{display:grid;grid-template-columns:1.05fr .85fr;align-items:center;column-gap:5%}
+  .cover img{width:100%;max-height:480px;object-fit:cover;object-position:center 55%;height:40vw;border-radius:18px;border:1px solid #e4bf77}
+  .mark{display:block;width:88px;border-radius:12px;margin-bottom:22px}
+  .cover .mark{width:88px;height:auto;object-fit:contain}
+  h1,h2,p{margin:0}
+  h1{font-size:clamp(39px,7.4vw,96px);line-height:.97;letter-spacing:-.065em}
+  h2{font-size:clamp(28px,5vw,67px);line-height:1.02;letter-spacing:-.045em;max-width:19ch}
+  p{font-size:clamp(16px,2.2vw,29px);line-height:1.43}
+  .lead{max-width:48ch}
+  .eyebrow{color:#006c73;font-size:clamp(12px,1.3vw,17px);font-weight:750;letter-spacing:.1em;text-transform:uppercase}
+  .dark .eyebrow,.accent{color:#86e1d4}
+  .cover p{margin-top:18px}
+  .cover .author{font-size:clamp(14px,1.5vw,20px);color:#cadddf}
+  .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,2vw,24px)}
+  .cards.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  article{padding:clamp(14px,2.2vw,30px);border:1px solid #b6d2ce;border-radius:16px;background:#fff}
+  .dark article{border-color:#6ab2ad65;background:#ffffff0b}
+  article h3{margin:0 0 10px;color:#006c73;font-size:clamp(16px,2vw,27px)}
+  .dark article h3{color:#8de4d8}
+  article p{font-size:clamp(14px,1.65vw,23px)}
+  .demo{align-self:flex-start;color:#142c3f;background:#f5d48e;border-radius:10px;padding:12px 20px;text-decoration:none;font-weight:750}
+  a:focus-visible,button:focus-visible{outline:3px solid #83e1d5;outline-offset:4px}
+  footer{position:fixed;inset:auto 0 0;display:flex;align-items:center;justify-content:center;gap:14px;background:#0e2133;color:#d6e5ed;padding:10px}
+  button{font:inherit;color:inherit;background:#203e55;border:1px solid #6b8d9a;border-radius:8px;padding:6px 12px;cursor:pointer}
+  button:disabled{opacity:.5}
+  @media(max-width:650px){.cover,.cards,.cards.two{grid-template-columns:1fr}.cover img{height:42vw}.cover .mark{height:auto} .slide{gap:17px}}
+  @page{size:13.333in 7.5in;margin:0}
+  @media print{
+    *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+    body,main{display:block;background:#fff;margin:0;padding:0}
+    .slide,.slide[hidden]{display:flex;width:13.32in;height:7.48in;min-height:0;border-radius:0;padding:.65in;break-after:page}
+    .slide:last-child{break-after:auto}
+    .cover,.cover[hidden]{display:grid}
+    .cover img{height:4.8in}
+    .cover .mark{height:auto}
+    footer{display:none}
+  }
+</style>
+<main>
+  <section class="slide dark cover">
+    <div>
+      <img class="mark" src="../public/rutasegura-logo.png" alt="Logotipo de RutaSegura CR">
+      <h1>RutaSegura <span class="accent">CR</span></h1>
+      <p>Transporte escolar de casa a la escuela</p>
+      <p class="author">Tifanny Bejarano Mora · Proyecto final FWD</p>
+    </div>
+    <img src="../public/portada-transporte.jpg" alt="Escena ilustrativa de estudiantes acercándose a un microbús escolar">
+  </section>
+  <section class="slide">
+    <p class="eyebrow">El problema</p>
+    <h2>¿Ya pasó la buseta?</h2>
+    <p class="lead">En un viaje escolar, la familia y el chofer necesitan la misma información en momentos distintos.</p>
+    <div class="cards">
+      <article><h3>La familia</h3><p>Busca saber si la unidad viene, si su hija abordó y cuándo vuelve.</p></article>
+      <article><h3>El chofer</h3><p>Coordina paradas, avisos y entregas mientras lleva el recorrido.</p></article>
+      <article><h3>El costo</h3><p>Mensajes repetidos, confirmaciones dispersas y tiempo buscando registros.</p></article>
+    </div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">La solución</p>
+    <h2>Un registro compartido del viaje escolar</h2>
+    <p class="lead">RutaSegura CR conecta a familias, choferes y administración para seguir la ruta y confirmar cada etapa.</p>
+    <div class="cards">
+      <article><h3>Administración</h3><p>Asigna al estudiante a una ruta y una parada.</p></article>
+      <article><h3>Chofer</h3><p>Inicia el recorrido y registra el abordaje.</p></article>
+      <article><h3>Familia</h3><p>Consulta el estado y genera el PIN de entrega.</p></article>
+    </div>
+  </section>
+  <section class="slide dark">
+    <p class="eyebrow">Demostración</p>
+    <h2>El viaje de Sofía</h2>
+    <p class="lead">Caso ilustrativo con una estudiante ficticia.</p>
+    <div class="cards">
+      <article><h3>Recogida</h3><p>Ruta asignada, recorrido activo y abordaje registrado.</p></article>
+      <article><h3>En la escuela</h3><p>El chofer registra la llegada. La familia consulta el estado.</p></article>
+      <article><h3>De regreso</h3><p>La familia genera un PIN y el chofer confirma la entrega.</p></article>
+    </div>
+    <a class="demo" href="http://localhost:5173/" target="_blank" rel="noopener">Abrir RutaSegura CR</a>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">Asistentes del proyecto</p>
+    <h2>Una respuesta en el portal familiar</h2>
+    <div class="cards two">
+      <article><h3>Ruti</h3><p>«¿Qué estado tiene el estudiante hoy?» Consulta el registro disponible para esa familia.</p></article>
+      <article><h3>IA con documentos</h3><p>La Base RAG recupera fuentes para responder preguntas sobre las políticas del servicio.</p></article>
+    </div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">Beneficio para el cliente</p>
+    <h2>De buscar mensajes a consultar el viaje</h2>
+    <div class="cards two">
+      <article><h3>Antes</h3><p>Preguntar por el estado, buscar mensajes y confirmar la entrega por separado.</p></article>
+      <article><h3>Con RutaSegura CR</h3><p>Consultar el estado en el portal y dejar constancia de la entrega con PIN.</p></article>
+    </div>
+    <p class="lead">En un piloto se pueden medir las consultas repetidas y el tiempo de confirmación.</p>
+  </section>
+  <section class="slide dark">
+    <p class="eyebrow">Cierre</p>
+    <h2>Cada etapa del viaje escolar, visible para quien la necesita.</h2>
+    <p class="lead">Siguiente paso. Pilotear una ruta y medir qué mejora para las familias y el chofer.</p>
+    <p>Tifanny Bejarano Mora</p>
+  </section>
+</main>
+<footer aria-label="Controles de presentación">
+  <button id="previous" type="button" aria-label="Diapositiva anterior">←</button>
+  <span id="count" aria-live="polite"></span>
+  <button id="next" type="button" aria-label="Diapositiva siguiente">→</button>
+  <button id="fullscreen" type="button">Pantalla completa</button>
+</footer>
+<script>
+  const slides = [...document.querySelectorAll('.slide')]
+  const previous = document.querySelector('#previous')
+  const next = document.querySelector('#next')
+  let index = 0
+  function show(position) {
+    index = Math.max(0, Math.min(slides.length - 1, position))
+    slides.forEach((slide, number) => slide.hidden = number !== index)
+    document.querySelector('#count').textContent = `${index + 1} / ${slides.length}`
+    previous.disabled = index === 0
+    next.disabled = index === slides.length - 1
+    window.scrollTo(0, 0)
+  }
+  previous.onclick = () => show(index - 1)
+  next.onclick = () => show(index + 1)
+  document.querySelector('#fullscreen').onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen()
+    else document.documentElement.requestFullscreen()
+  }
+  document.addEventListener('keydown', event => {
+    if (event.target.closest('button, a') && event.key === ' ') return
+    if (['ArrowRight', 'PageDown', ' '].includes(event.key)) {
+      event.preventDefault()
+      show(index + 1)
+    }
+    if (['ArrowLeft', 'PageUp'].includes(event.key)) {
+      event.preventDefault()
+      show(index - 1)
+    }
+  })
+  show(0)
+</script>
+</html>
