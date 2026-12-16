@@ -1,3 +1,4 @@
+import { LanguageSelector } from '../components/LanguageSelector'
 import { useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { LogOut, Menu, X } from 'lucide-react'
@@ -33,7 +34,7 @@ export function Portal({ page, assignedRoles, role, user, token, onLogout }) {
         <button type="button" className="icon-button mobile-menu" aria-expanded={menu} aria-controls="portal-menu"
           aria-label={menu ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
         <div className="workspace-name"><Brand to={portalHome} compact /></div>
-        <ThemeToggle />
+        <ThemeToggle /><LanguageSelector />
         <span className="account-name">{user.nombre}</span><button className="exit-link" onClick={onLogout}><LogOut size={17} /> Salir</button>
       </header>
       <main className="workspace-main">

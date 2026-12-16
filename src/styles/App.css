@@ -6580,11 +6580,38 @@ tbody tr:nth-child(even) {
 }
 
 .ruti-avatar {
+  position: relative;
   display: block;
+  width: 2.5rem;
+  aspect-ratio: 1;
   flex-shrink: 0;
+  overflow: hidden;
   border-radius: 50%;
-  background: #fff;
-  object-fit: cover;
+  background: #e7f4f6;
+  box-shadow: 0 0 0 1px #d7b970;
+}
+
+.ruti-avatar img {
+  position: absolute;
+  width: 234%;
+  height: auto;
+  max-width: none;
+  left: -67%;
+  top: -26%;
+}
+
+.ruti-header .ruti-avatar {
+  width: 3rem;
+}
+
+.chat-bubble .ruti-message-author {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ruti-message-author .ruti-avatar {
+  width: 1.6rem;
 }
 
 .ruti-panel {
@@ -6767,5 +6794,54 @@ tbody tr:nth-child(even) {
 
   .ruti-widget-above-nav .ruti-panel {
     max-height: min(34rem, calc(100dvh - 9.5rem));
+  }
+}
+
+.language-content {
+  display: contents;
+}
+
+.language-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+}
+
+.language-picker select {
+  padding: 0.15rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.language-picker option {
+  color: #142d42;
+  background: #fff;
+}
+
+.language-feedback {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  width: min(14rem, 65vw);
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.5rem;
+  background: #12364b;
+  color: #fff;
+  font-size: 0.8rem;
+  white-space: normal;
+}
+
+@media (max-width: 550px) {
+  .language-picker > svg {
+    display: none;
   }
 }

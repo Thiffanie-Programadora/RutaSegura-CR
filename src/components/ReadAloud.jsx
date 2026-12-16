@@ -70,7 +70,10 @@ export function SpeechProvider({ children }) {
       previous?.cancel()
       setState({ id, group, pathname, message })
     }
-    const voice = localSpanishVoice(synthesis)
+    const english = document.documentElement.lang === 'en'
+    const voice = english
+      ? synthesis?.getVoices().find(item => item.localService && /^en(?:[-_]|$)/i.test(item.lang))
+      : localSpanishVoice(synthesis)
     const description = String(text ?? '').replace(/₡\s*([\d.,\u00a0\u202f ]*\d)/gu, (_, amount) =>
       amount.replace(/[\u00a0\u202f ]/g, '') + ' colones').trim()
     const lines = description.split(/\n+/).flatMap(line => line.trim().match(/.{1,180}(?:\s|$)|\S+/gu) ?? [])
@@ -79,6 +82,10 @@ export function SpeechProvider({ children }) {
       return
     }
     if (!voice) {
+      if (english) {
+        fail('Enable an English voice on your device to listen to this page.')
+        return
+      }
       if (!window.AudioContext || !window.Worker) {
         fail('La lectura integrada requiere un navegador con reproducción de audio. Abre RutaSegura en Chrome o Edge.')
         return
@@ -184,7 +191,7 @@ export function SpeechProvider({ children }) {
 
   function toggleCursor() {
     stop()
-    if (!cursorEnabled && !localSpanishVoice(synthesis) && window.AudioContext) {
+    if (!cursorEnabled && document.documentElement.lang !== 'en' && !localSpanishVoice(synthesis) && window.AudioContext) {
       try {
         const context = audioContext.current ??= new window.AudioContext()
         void context.resume().catch(() => {})

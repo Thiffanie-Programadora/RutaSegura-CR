@@ -113,13 +113,16 @@ function Conversation({ profile, token, open, automatic }) {
     </label>}
     <div className="route-guide-messages" role="log" aria-label="Conversación con Ruti">
       {messages.length === 0 && <div className="chat-bubble chat-bubble-assistant ruti-welcome">
+        <strong className="ruti-message-author"><RutiAvatar />Ruti</strong>
         <p>{welcome}</p>
         <ReadAloudButton id="ruti-saludo" group="ruti" label="Escuchar saludo" getText={() => welcome} compact />
       </div>}
       {messages.map((message, index) => (
         <div className={`chat-bubble-row chat-row-${message.from}`} key={message.id}>
           <div className={`chat-bubble chat-bubble-${message.from}`}>
-            <strong>{message.from === 'user' ? 'Tú' : 'Ruti'}</strong>
+            {message.from === 'assistant'
+              ? <strong className="ruti-message-author"><RutiAvatar />Ruti</strong>
+              : <strong>Tú</strong>}
             <p>{message.text}</p>
             {message.from === 'assistant' && <ReadAloudButton id={message.id} group="ruti"
               label={`Escuchar respuesta ${Math.ceil(index / 2)} de Ruti`} getText={() => message.text} compact />}
@@ -151,6 +154,12 @@ function Conversation({ profile, token, open, automatic }) {
       </button>
     </form>
   </>
+}
+
+function RutiAvatar() {
+  return <span className="ruti-avatar" aria-hidden="true">
+    <img src={`${import.meta.env.BASE_URL}ruti-profile.jpeg`} alt="" width="2336" height="1752" />
+  </span>
 }
 
 export function RouteGuideChat({ user, token, portalRole, initialOpen, aboveNavigation = false }) {
@@ -196,7 +205,7 @@ export function RouteGuideChat({ user, token, portalRole, initialOpen, aboveNavi
         }
       }}>
       <header className="ruti-header">
-        <img src="/rutasegura-logo.png" className="ruti-avatar" alt="Logo de RutaSegura CR" width="42" height="42" />
+        <RutiAvatar />
         <div>
           <h2 id="ruti-chat-title">Ruti</h2>
           <p>Asistente de RutaSegura CR</p>
@@ -221,7 +230,7 @@ export function RouteGuideChat({ user, token, portalRole, initialOpen, aboveNavi
     </section>
     <button ref={launcher} type="button" className="ruti-launcher" aria-expanded={open} aria-controls="ruti-chat"
       aria-label={open ? 'Cerrar chat de Ruti' : 'Abrir chat de Ruti'} onClick={open ? close : () => setOpen(true)}>
-      <img src="/rutasegura-logo.png" className="ruti-avatar" alt="" width="38" height="38" />
+      <RutiAvatar />
       <span>Ruti</span>
       {open ? <X size={18} aria-hidden="true" /> : <MessageCircle size={18} aria-hidden="true" />}
     </button>

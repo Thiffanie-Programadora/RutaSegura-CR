@@ -1,3 +1,4 @@
+import { LanguageSelector } from '../../components/LanguageSelector'
 import { ArrowLeft, FileText, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { PolicyDocument } from '../../components/PolicyList'
@@ -15,7 +16,7 @@ export function LegalPage({ type }) {
     <div className="auth-page">
       <header className="public-header">
         <Brand />
-        <div className="public-accessibility"><CursorReadButton compact /><ThemeToggle /></div>
+        <div className="public-accessibility"><CursorReadButton compact /><ThemeToggle /><LanguageSelector /></div>
       </header>
       <main className="legal-main">
         <div className="legal-container">

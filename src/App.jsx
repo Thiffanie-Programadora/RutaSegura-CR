@@ -1,3 +1,4 @@
+import { LanguageProvider } from './components/LanguageSelector'
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { Notice } from './components/ui'
@@ -88,5 +89,5 @@ function Application() {
 }
 
 export default function App() {
-  return <ThemeProvider><BrowserRouter><SpeechProvider><Application /></SpeechProvider></BrowserRouter></ThemeProvider>
+  return <ThemeProvider><BrowserRouter><LanguageProvider><SpeechProvider><Application /></SpeechProvider></LanguageProvider></BrowserRouter></ThemeProvider>
 }

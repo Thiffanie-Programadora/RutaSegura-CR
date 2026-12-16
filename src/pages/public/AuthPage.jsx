@@ -1,3 +1,4 @@
+import { LanguageSelector } from '../../components/LanguageSelector'
 import { useState } from 'react'
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -193,7 +194,7 @@ export function AuthPage({ mode, onLogin }) {
   return (
     <div className="auth-page">
       <header className="public-header"><Brand /><div className="public-accessibility">
-        <CursorReadButton compact /><ThemeToggle />
+        <CursorReadButton compact /><ThemeToggle /><LanguageSelector />
       </div></header>
       <main className="auth-main">
         <section className="auth-story" aria-label="Transporte estudiantil">

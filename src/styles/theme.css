@@ -54,7 +54,7 @@
   background: var(--action-hover);
 }
 
-[data-theme="dark"] :is(.home-cta-primary, .home-footer, .direction, .ai-runner-icon) {
+[data-theme="dark"] :is(.home-cta-primary, .direction, .ai-runner-icon) {
   background: #102c45;
 }
 
@@ -63,8 +63,8 @@
 }
 
 [data-theme="dark"] :is(
-  .home, .home-pillar, .home-profile, .home-price-card:not(.home-price-card-featured),
-  .home-eyebrow, .home-login-dropdown, .home-guide-card, .home-faq-list details,
+  .home, .home-profile, .home-price-card:not(.home-price-card-featured),
+  .home-login-dropdown, .home-guide-card, .home-faq-list details,
   .auth-main, .auth-card, .profile-card, .panel, .metric, .bottom-nav,
   .button-light, .admin-role-dialog, .report-24h-dialog, .report-block,
   .chart-card, .expiry-card, .expiry-agent-card, .ai-agent-card, .ai-token-chart-card,
@@ -96,13 +96,8 @@
   color: var(--ink);
 }
 
-[data-theme="dark"] .home-hero-band {
-  background: radial-gradient(ellipse at 84% 18%, #1b414b 0%, transparent 48%), var(--canvas);
-  border-color: var(--line);
-}
-
 [data-theme="dark"] :is(
-  .home-description, .home-login-option-copy small, .home-login-dropdown-title,
+  .home-login-option-copy small, .home-login-dropdown-title,
   .home-section-heading p, .home-faq-list p, .legal-body p, .rag-answer-text,
   .rag-chunk-row p, .rag-doc-title-wrap span, .chat-welcome p, .chat-msg-usage,
   .chart-hero-sub, .chart-breakdown-label, .report-meta-strip span
@@ -121,7 +116,7 @@
 
 [data-theme="dark"] :is(
   .button-light:hover:not(:disabled), .home-nav-link:hover, .home-login-option:hover,
-  .home-login-option-icon, .home-pillar-icon, .home-profile-icon, .home-profile-tag,
+  .home-login-option-icon, .home-profile-icon, .home-profile-tag,
   .metric-icon, .auth-icon, .auth-role-tab:hover, .bottom-nav a.active,
   .rag-chip:hover, .rag-doc-summary:hover, .expiry-row:hover, .ai-agent-card-active,
   .chat-chip, .chat-chip:hover, .rp-swap-btn:hover, .rp-focus-btn:hover,
@@ -140,7 +135,7 @@
 [data-theme="dark"] :is(
   .notice:not(.notice-error), .panel-gold, .status-gold, .auto-live-gold,
   .custody-pin-box, .legal-rights-box, .biometric-info-card-warn,
-  .gov-info-banner, .ai-personal-box, .expiry-icon-alert, .home-step-badge
+  .gov-info-banner, .ai-personal-box, .expiry-icon-alert
 ) {
   background: var(--warning-surface);
   color: var(--warning-text);

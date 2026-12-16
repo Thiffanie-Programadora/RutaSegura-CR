@@ -1,3 +1,4 @@
+import { LanguageSelector } from '../../components/LanguageSelector'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -9,8 +10,10 @@ import {
   CreditCard,
   Fingerprint,
   House,
+  Mail,
   MapPin,
   MessageCircle,
+  Phone,
   ShieldCheck,
   Sparkles,
   Wrench,
@@ -189,7 +192,7 @@ export function Home({ portalPath }) {
           </nav>
           <div className="home-header-actions">
             <CursorReadButton compact />
-            <ThemeToggle />
+            <ThemeToggle /><LanguageSelector />
             {portalPath ? (
               <Link className="button button-primary" to={entry}>
                 {entryLabel}
@@ -239,20 +242,15 @@ export function Home({ portalPath }) {
       </header>
 
       <main id="contenido">
-        <section className="home-hero-band">
+        <section className="home-hero-band" aria-labelledby="portada-titulo">
           <div className="home-hero">
             <div className="home-hero-copy">
-              <span className="home-eyebrow">
-                <span className="home-eyebrow-dot" aria-hidden="true" />
-                Transporte estudiantil · Costa Rica
-              </span>
-              <h1>
-                Transporte estudiantil <span>claro y seguro</span> en tiempo real.
+              <h1 id="portada-titulo">
+                Transporte escolar <span>de casa a la escuela</span>
               </h1>
               <p className="home-description">
-                Acompaña cada recorrido escolar desde casa hasta el centro educativo con ubicación
-                GPS en vivo, confirmación de abordaje por huella dactilar o biometría facial, avisos
-                de llegada y ausencias en un toque, y control claro de mensualidades.
+                Sigue el recorrido en tiempo real, recibe avisos de llegada y confirma la entrega
+                con un PIN. Consulta ausencias y mensualidades desde tu portal.
               </p>
               <div className="home-hero-cta">
                 <a
@@ -267,17 +265,20 @@ export function Home({ portalPath }) {
                   Solicitar información
                   <ArrowRight size={18} aria-hidden="true" />
                 </a>
+                <a className="button button-light home-cta-secondary" href="#portales">
+                  Explorar portales
+                </a>
               </div>
             </div>
 
             <div className="home-hero-media">
-              <div className="home-art-glow" aria-hidden="true" />
               <div className="home-art-frame">
                 <img
-                  src="/hero-rutasegura.jpg?v=3"
-                  alt="Maqueta 3D del mapa de Costa Rica con rutas doradas y escudo GPS en cristal turquesa de RutaSegura CR"
-                  width="1200"
-                  height="900"
+                  className="home-hero-logo"
+                  src={`${import.meta.env.BASE_URL}rutasegura-logo.png`}
+                  alt="Logotipo de RutaSegura CR"
+                  width="478"
+                  height="346"
                   fetchPriority="high"
                 />
               </div>
@@ -285,10 +286,28 @@ export function Home({ portalPath }) {
           </div>
         </section>
 
+        <section className="home-journey home-section" aria-labelledby="recorrido-titulo">
+          <img
+            className="home-journey-photo"
+            src={`${import.meta.env.BASE_URL}portada-transporte.jpg`}
+            alt="Escena ilustrativa de dos estudiantes acercándose a un microbús escolar"
+            width="1122"
+            height="1402"
+            loading="lazy"
+          />
+          <div className="home-journey-copy">
+            <h2 id="recorrido-titulo">Así acompañas cada viaje</h2>
+            <ol>
+              <li><House aria-hidden="true" /><div><strong>Recogida</strong><span>Aviso de llegada y registro de abordaje</span></div></li>
+              <li><BusFront aria-hidden="true" /><div><strong>En ruta</strong><span>Consulta la ubicación de la unidad</span></div></li>
+              <li><ShieldCheck aria-hidden="true" /><div><strong>Entrega</strong><span>Confirma la entrega en casa con un PIN</span></div></li>
+            </ol>
+          </div>
+        </section>
+
         <section className="home-section" id="funciones" aria-labelledby="funciones-titulo">
           <div className="home-section-heading">
-            <span className="home-kicker">Seguridad verificable</span>
-            <h2 id="funciones-titulo">Todo el recorrido escolar respaldado en tiempo real</h2>
+            <h2 id="funciones-titulo">Control de cada recorrido</h2>
             <p>
               Reemplaza libretas físicas y mensajes dispersos por confirmaciones claras, trazabilidad
               horaria y herramientas pensadas para el transporte estudiantil costarricense.
@@ -310,7 +329,6 @@ export function Home({ portalPath }) {
         <section className="home-portals-band" id="portales" aria-labelledby="portales-titulo">
           <div className="home-section">
             <div className="home-section-heading">
-              <span className="home-kicker">Acceso por roles</span>
               <h2 id="portales-titulo">Un portal diseñado para cada perfil</h2>
               <p>
                 Cada usuario accede únicamente a los módulos y registros de su rol, con autorización
@@ -344,7 +362,6 @@ export function Home({ portalPath }) {
 
         <section className="home-section" id="precios" aria-labelledby="precios-titulo">
           <div className="home-section-heading">
-            <span className="home-kicker">Planes y precios</span>
             <h2 id="precios-titulo">Precios claros para tu servicio de transporte</h2>
             <p>
               RutaSegura CR se entrega como un sistema individual para cada transportista en Costa
@@ -425,13 +442,11 @@ export function Home({ portalPath }) {
         <section className="home-section" id="como-empezar" aria-labelledby="guia-titulo">
           <div className="home-guide">
             <div className="home-section-heading">
-              <span className="home-kicker">Primeros pasos</span>
               <h2 id="guia-titulo">Cómo empezar en RutaSegura CR</h2>
               <p>Elige tu opción para ingresar de inmediato a la plataforma.</p>
             </div>
             <div className="home-guide-grid">
               <article className="home-guide-card">
-                <span className="home-step-badge">01 · Acceso directo</span>
                 <h3>Ya tengo una cuenta</h3>
                 <p>
                   Ingresa con tu correo y contraseña. El sistema detectará automáticamente tu rol
@@ -450,7 +465,6 @@ export function Home({ portalPath }) {
               </article>
 
               <article className="home-guide-card">
-                <span className="home-step-badge">02 · Alta por Administración</span>
                 <h3>Cuentas para familias y choferes</h3>
                 <p>
                   Por seguridad, las cuentas de padres de familia y choferes las crea únicamente
@@ -476,7 +490,6 @@ export function Home({ portalPath }) {
         <section className="home-section home-faq-section" id="preguntas" aria-labelledby="preguntas-titulo">
           <div className="home-faq-layout">
             <div className="home-section-heading">
-              <span className="home-kicker">Dudas frecuentes</span>
               <h2 id="preguntas-titulo">Preguntas frecuentes</h2>
               <p>Respuestas claras sobre privacidad, vinculación de estudiantes y seguimiento.</p>
             </div>
@@ -521,20 +534,40 @@ export function Home({ portalPath }) {
         <div className="home-footer-inner">
           <div className="home-footer-brand">
             <div className="home-footer-mark">
-              <img src="/rutasegura-logo.png" alt="" width="40" height="40" />
+              <img src={`${import.meta.env.BASE_URL}rutasegura-logo.png`} alt="" width="48" height="48" />
             </div>
             <div>
               <strong>RutaSegura <span>CR</span></strong>
-              <p>Cada trayecto escolar, claro y seguro desde el primer toque.</p>
+              <p>Transporte estudiantil en Costa Rica</p>
             </div>
           </div>
-          <div className="home-footer-links">
-            <Link to="/login">Iniciar sesión</Link>
-            <Link to="/recuperar">Recuperar acceso</Link>
-            <Link to="/privacidad">Política de privacidad</Link>
-            <Link to="/terminos">Términos y condiciones</Link>
+          <section className="home-footer-contact" aria-labelledby="footer-contact-title">
+            <h2 id="footer-contact-title">Contacto</h2>
+            <div className="home-footer-channels">
+              <a href="mailto:rutaseguracr@gmail.com">
+                <Mail size={20} aria-hidden="true" />
+                <span><strong>Correo</strong><span>rutaseguracr@gmail.com</span></span>
+              </a>
+              <a href={`tel:+${WHATSAPP_NUMBER}`}>
+                <Phone size={20} aria-hidden="true" />
+                <span><strong>Llamar</strong><span>+506 6207 4288</span></span>
+              </a>
+              <a className="home-footer-whatsapp" target="_blank" rel="noopener noreferrer"
+                href={whatsappUrl('Hola, me gustaría recibir información sobre RutaSegura CR.')}>
+                <MessageCircle size={20} aria-hidden="true" />
+                <span><strong>WhatsApp</strong><span>Enviar un mensaje</span></span>
+              </a>
+            </div>
+          </section>
+          <div className="home-footer-bottom">
+            <small className="home-footer-copy">© 2026 RutaSegura CR</small>
+            <nav className="home-footer-utility" aria-label="Enlaces del pie de página">
+              <Link to="/login">Iniciar sesión</Link>
+              <Link to="/recuperar">Recuperar acceso</Link>
+              <Link to="/privacidad">Política de privacidad</Link>
+              <Link to="/terminos">Términos y condiciones</Link>
+            </nav>
           </div>
-          <span className="home-footer-copy">RutaSegura CR · 2026</span>
         </div>
       </footer>
     </div>
